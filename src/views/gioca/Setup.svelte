@@ -5,6 +5,7 @@
    * stand on the other side of the board.
    */
   import { auth, login } from '../../lichess/auth.svelte';
+  import { hub, playHere } from '../../lichess/events.svelte';
   import { demoRequested } from '../../lichess/mode';
   import { OPPONENTS, TIME_CONTROLS } from '../../play/options';
   import { play, startDemoGame } from '../../play/session.svelte';
@@ -75,6 +76,9 @@
     {#if demo}
       <p class="soft">Demo, senza account: parte una partita di esempio.</p>
       <button type="button" class="b primary main" onclick={startDemoGame}>{opponent.action}</button>
+    {:else if auth.me && hub.elsewhere}
+      <p class="elsewhere">La partita è nell’altra scheda: Lichess ne segue una sola alla volta.</p>
+      <button type="button" class="b primary main" onclick={playHere}>Gioca qui</button>
     {:else if auth.me}
       <button type="button" class="b primary main" onclick={startDemoGame}>Prova la demo</button>
     {:else}
@@ -167,7 +171,8 @@
     font-size: var(--small);
     text-wrap: balance;
   }
-  .go .problem {
+  .go .problem,
+  .go .elsewhere {
     font-size: 1rem;
   }
   .demo {
