@@ -2,6 +2,7 @@
 import { applyMotionLevel } from '../board/motion';
 import { applyPieceSet } from '../board/pieces';
 import { setSoundEnabled, setSoundVolume } from '../board/sound';
+import { readableOn } from '../ui/color';
 import { DEFAULT_PREFS, parsePrefs, PREFS_KEY, sanitizePrefs, type Prefs } from './prefs';
 
 function read(): Prefs {
@@ -29,11 +30,20 @@ export function initPrefs(): void {
   system.reducedMotion = query.matches;
   query.addEventListener('change', (e) => (system.reducedMotion = e.matches));
 
+  // Another tab changed the preferences: follow it, instead of overwriting
+  // its choice with ours at the next change.
+  addEventListener('storage', (e) => {
+    if (e.key === PREFS_KEY || e.key === null) Object.assign(prefs, read());
+  });
+
   $effect.root(() => {
     $effect(() => {
       const root = document.documentElement;
       root.style.setProperty('--board-light', prefs.light);
       root.style.setProperty('--board-dark', prefs.dark);
+      // Coordinates take the colour of the other squares, pushed until it reads.
+      root.style.setProperty('--coord-on-light', readableOn(prefs.light, prefs.dark));
+      root.style.setProperty('--coord-on-dark', readableOn(prefs.dark, prefs.light));
       root.classList.toggle('no-coords', !prefs.coords);
     });
     $effect(() => applyPieceSet(prefs.pieces));

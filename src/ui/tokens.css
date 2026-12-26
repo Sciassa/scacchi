@@ -39,6 +39,9 @@
   --board-light: #ebecd0;
   --board-dark: #739552;
   --last: #f0e04a;
+  /* Coordinates: the colour of the other squares, darkened or lightened until it reads. */
+  --coord-on-light: #47602f;
+  --coord-on-dark: #ffffff;
 
   /* move judgements */
   --k-brilliant: #14a7bd;
@@ -53,7 +56,14 @@
   --warn: #d3a326;
   --danger: #cf4046;
 
-  /* shape and rhythm */
+  /* shape and rhythm. Spaces come only from this scale. */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
   --radius: 6px;
   --hit: 44px;
   --nav: max(124px, 6.4vw);

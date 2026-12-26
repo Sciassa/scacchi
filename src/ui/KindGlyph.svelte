@@ -27,7 +27,7 @@
     line-height: 1;
   }
   .dark {
-    color: #16130a;
+    color: #000;
   }
   svg {
     width: 1.05em;

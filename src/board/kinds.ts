@@ -16,19 +16,22 @@ export interface KindInfo {
   readonly glyph: string;
   /** Italian name, shown in the label and read by screen readers. */
   readonly label: string;
-  /** True when the label needs dark text to stay readable on its colour. */
+  /**
+   * True when the label needs black text to reach AA contrast on its colour,
+   * false when it needs white. Checked against the tokens in color.test.ts.
+   */
   readonly darkText: boolean;
 }
 
 export const KINDS: Readonly<Record<MoveKind, KindInfo>> = {
-  brilliant: { glyph: '!!', label: 'Geniale', darkText: false },
-  great: { glyph: '!', label: 'Grande mossa', darkText: false },
-  best: { glyph: '★', label: 'La migliore', darkText: false },
+  brilliant: { glyph: '!!', label: 'Geniale', darkText: true },
+  great: { glyph: '!', label: 'Grande mossa', darkText: true },
+  best: { glyph: '★', label: 'La migliore', darkText: true },
   good: { glyph: '', label: 'Buona mossa', darkText: false },
   book: { glyph: '', label: 'Mossa di apertura', darkText: false },
   only: { glyph: '', label: 'Mossa obbligata', darkText: false },
   inacc: { glyph: '?!', label: 'Imprecisione', darkText: true },
-  mistake: { glyph: '?', label: 'Errore', darkText: false },
+  mistake: { glyph: '?', label: 'Errore', darkText: true },
   blunder: { glyph: '??', label: 'Errore grave', darkText: false },
   mate: { glyph: '#', label: 'Scacco matto', darkText: true },
 };

@@ -101,7 +101,7 @@ kbd {
   background: var(--raised);
   color: var(--ink);
   font: inherit;
-  font-size: 0.86em;
+  font-size: max(0.86em, 13px);
   font-weight: 500;
   line-height: 1.7;
   text-align: center;
