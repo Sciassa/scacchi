@@ -165,3 +165,83 @@ export function piecesOf(pos) {
   }
   return out.sort();
 }
+
+/* ---------- layout ---------- */
+
+/** The sizes of the layout skill: 21:9, with a browser bar, docked windows, 16:9, laptop, phone. */
+export const SIZES = [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]];
+
+/**
+ * What a screen must respect at every size: no text below 13 px, nothing cut
+ * or spilling, no zone over the board, no text where the line of a column of
+ * time passes.
+ */
+export const measureLayout = (page) =>
+  page.evaluate(() => {
+  const small = new Set();
+  const cut = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    const text = node.textContent.trim();
+    if (!text || !el?.checkVisibility() || el.closest('.cb, .sr-only, .skip')) continue;
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    if (size < 13) small.add(`${text.slice(0, 20)} (${size}px)`);
+    // Text beside the board must stay whole: inside the window and inside its zone.
+    const zone = el.closest('.zone');
+    if (!zone || el.closest('.moves')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    const room = zone.getBoundingClientRect();
+    if (box.left < room.left - 1 || box.right > Math.min(room.right, innerWidth) + 1) cut.add(text.slice(0, 20));
+    // Nor may it spill out of its own box, over its neighbour.
+    // (The cells of a clock are narrower than the advance of a wide zero on
+    // purpose: only the empty sides of the digits overlap.)
+    if (!el.closest('.clock') && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) cut.add(`${text.slice(0, 20)} (spills)`);
+  }
+  const board = document.querySelector('.stage .cb').getBoundingClientRect();
+  const over = [...document.querySelectorAll('.zone')].filter((zone) => {
+    const box = zone.getBoundingClientRect();
+    return !document.documentElement.classList.contains('narrow-layout') && box.left < board.right - 1 && box.right > board.left + 1;
+  }).length;
+  // The line on top of a column of time: no text may stand at its height
+  // anywhere along the way down, so no text may share its span at all.
+  const crossed = new Set();
+  for (const column of document.querySelectorAll('.light .column')) {
+    if (!column.checkVisibility()) continue;
+    const level = column.querySelector('.level');
+    const box = column.getBoundingClientRect();
+    const long = parseFloat(getComputedStyle(level, '::after').width);
+    const [from, to] = column.classList.contains('left') ? [box.right - long, box.right] : [box.left, box.left + long];
+    const texts = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.textContent.trim() || !node.parentElement?.checkVisibility() || node.parentElement.closest('.cb, .sr-only')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.left < to - 0.5 && rect.right > from + 0.5) crossed.add(node.textContent.trim().slice(0, 20));
+      }
+    }
+    if (!(long > 4)) crossed.add('no line');
+  }
+  return {
+    crossed: [...crossed],
+    columns: [...document.querySelectorAll('.light .column')].filter((el) => el.checkVisibility()).length,
+    overflow: document.documentElement.scrollWidth > innerWidth,
+    board: board.width,
+    whole: board.left >= 0 && board.right <= innerWidth && (board.top >= 0 || scrollY > 0),
+    small: [...small],
+    cut: [...cut],
+    over,
+  };
+});
+
+/** Reports the measures of a screen as checks. */
+export function reportLayout(name, w, h, seen) {
+  check(`${name} ${w}×${h}: no horizontal overflow`, !seen.overflow);
+  check(`${name} ${w}×${h}: no text below 13px`, seen.small.length === 0, seen.small.join(', '));
+  check(`${name} ${w}×${h}: nothing is cut or covers the board`, seen.cut.length === 0 && seen.over === 0 && seen.whole, `${seen.cut.join(', ')} over:${seen.over}`);
+  if (w / h > 1.5) check(`${name} ${w}×${h}: the board takes at least 90% of the height`, seen.board >= h * 0.9, `${Math.round(seen.board)}px`);
+  if (seen.columns) check(`${name} ${w}×${h}: the line of the column crosses no text`, seen.columns === 2 && seen.crossed.length === 0, seen.crossed.join(', '));
+}

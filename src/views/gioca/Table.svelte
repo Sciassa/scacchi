@@ -213,7 +213,7 @@
 <svelte:window {onkeydown} />
 
 <section class={['zone left them', { go: toMove === them }]} aria-label="Avversario" in:zoneIn out:zoneOut>
-  <p class="ask">{game.players[them].name}</p>
+  <p class="ask name" style:--n={Math.max(9, game.players[them].name.length)}>{game.players[them].name}</p>
   <p class="soft">{game.players[them].rating ?? ''}{game.players[them].provisional ? '?' : ''}</p>
   <Captured color={me} roles={game.lost[me]} />
   <div class="end">
@@ -225,7 +225,7 @@
   <MoveList sans={game.sans} />
   <div class="self">
     <Captured color={them} roles={game.lost[them]} />
-    <p class="ask">{game.players[me].name}</p>
+    <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>{game.players[me].name}</p>
     <p class="soft">
       {game.players[me].rating ?? ''}{game.players[me].provisional ? '?' : ''}{#if real}{game.players[me].rating ? ' · ' : ''}{game.control.label}
         {game.rated ? 'classificata' : 'amichevole'}{/if}
@@ -337,6 +337,11 @@
   .zone.go {
     --soft: var(--ink);
   }
+  /* A name is as long as its owner chose: it gets smaller before it would leave its zone. */
+  .name {
+    font-size: clamp(max(13px, 0.9rem), 100cqw / (var(--n) * 0.68), 1.75rem);
+    overflow-wrap: anywhere;
+  }
   .them :global(.taken) {
     margin-top: var(--s2);
   }
@@ -446,6 +451,10 @@
   }
   :global(.narrow-layout) .them {
     order: -1;
+  }
+  /* Beside the clock there is less room than the zone is wide. */
+  :global(.narrow-layout) .name {
+    font-size: clamp(13px, (100cqw - 12.5rem) / (var(--n) * 0.68), 1.4rem);
   }
   :global(.narrow-layout) .them > * {
     grid-column: 1;

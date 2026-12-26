@@ -137,6 +137,7 @@ export async function startFakeLichess() {
       res,
       stalled: false,
       closed: false,
+      queue: [],
       ...extra,
       send(value) {
         if (stream.closed || stream.stalled) return;
@@ -145,12 +146,13 @@ export async function startFakeLichess() {
         // A slow network delays what Lichess says too, and keeps its order.
         const [min, max] = Array.isArray(fake.latency) ? fake.latency : [fake.latency, fake.latency];
         stream.due = Math.max(stream.due ?? 0, Date.now() + min + Math.random() * (max - min));
-        setTimeout(() => {
-          if (!stream.closed && !stream.stalled) res.write(line);
-        }, stream.due - Date.now());
+        stream.queue.push({ line, due: stream.due });
+        if (stream.queue.length === 1) drain();
       },
       end() {
         if (stream.closed) return;
+        // What was said before the end still has to arrive, however slow the network.
+        if (stream.queue.length) return void setTimeout(() => stream.end(), 5);
         stream.closed = true;
         clearInterval(stream.timer);
         fake.streams.delete(stream);
@@ -164,6 +166,16 @@ export async function startFakeLichess() {
         fake.streams.delete(stream);
         res.destroy();
       },
+    };
+    // One line at a time, each when it is due: two timers could swap them.
+    const drain = () => {
+      const next = stream.queue[0];
+      if (!next) return;
+      setTimeout(() => {
+        stream.queue.shift();
+        if (!stream.closed && !stream.stalled) res.write(next.line);
+        drain();
+      }, Math.max(0, next.due - Date.now()));
     };
     stream.timer = setInterval(() => {
       if (!stream.stalled) res.write('\n');

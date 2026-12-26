@@ -57,7 +57,11 @@
     {#each SECTIONS as section (section.id)}
       <li data-id={section.id}>
         {#if section.ready}
-          <a href={hrefFor(section.id)} aria-current={view === section.id ? 'page' : undefined}>
+          <a
+            href={hrefFor(section.id)}
+            aria-current={view === section.id ? 'page' : undefined}
+            class={{ playing: section.id === 'gioca' && game !== null, turn: section.id === 'gioca' && myTurn }}
+          >
             <Icon name={section.icon} active={view === section.id} />
             {section.label}
             {#if section.id === 'gioca' && game}
@@ -157,8 +161,11 @@
     color: var(--ink);
     white-space: nowrap;
   }
+  .live.turn {
+    font-weight: 700;
+  }
   /* The dot sits on the corner of the icon, where a glance finds it. */
-  .live::before {
+  .playing::after {
     content: '';
     position: absolute;
     top: 0.55rem;
@@ -168,10 +175,7 @@
     border-radius: 50%;
     background: var(--soft);
   }
-  .live.turn {
-    font-weight: 700;
-  }
-  .live.turn::before {
+  .playing.turn::after {
     background: var(--board-light);
   }
   .foot {
@@ -194,6 +198,14 @@
     padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--line);
     background: var(--floor);
+  }
+  /* At the bottom of a phone there is room for the dot only; the words stay for screen readers. */
+  :global(.narrow-layout) .live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   :global(.narrow-layout) ul {
     display: flex;

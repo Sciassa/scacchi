@@ -312,6 +312,8 @@
   }
   .fine {
     display: grid;
+    /* The column is as wide as the zone, whatever its controls would like. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s3);
     justify-items: start;
     margin-bottom: var(--s5);
@@ -334,7 +336,9 @@
   }
   .challenge p {
     flex: 1 1 100%;
+    min-width: 0;
     font-size: 1.1rem;
+    overflow-wrap: anywhere;
   }
   .wait p {
     font-size: 1.1rem;
