@@ -30,6 +30,7 @@ import swordFill from '@phosphor-icons/core/assets/fill/sword-fill.svg?raw';
 import sword from '@phosphor-icons/core/assets/regular/sword.svg?raw';
 import treeStructureFill from '@phosphor-icons/core/assets/fill/tree-structure-fill.svg?raw';
 import treeStructure from '@phosphor-icons/core/assets/regular/tree-structure.svg?raw';
+import userCircle from '@phosphor-icons/core/assets/regular/user-circle.svg?raw';
 import userPlusFill from '@phosphor-icons/core/assets/fill/user-plus-fill.svg?raw';
 import userPlus from '@phosphor-icons/core/assets/regular/user-plus.svg?raw';
 import x from '@phosphor-icons/core/assets/regular/x.svg?raw';
@@ -63,6 +64,7 @@ const SOURCES = {
   'sword-fill': swordFill,
   'tree-structure': treeStructure,
   'tree-structure-fill': treeStructureFill,
+  'user-circle': userCircle,
   'user-plus': userPlus,
   'user-plus-fill': userPlusFill,
   x,

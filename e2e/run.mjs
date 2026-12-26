@@ -21,6 +21,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = join(ROOT, 'e2e', 'shots');
 const PORT = 4174;
 const BASE = `http://localhost:${PORT}/scacchi/`;
+// Everything here runs the demo: no account, and nothing asked to Lichess.
+const HOME = `${BASE}?demo`;
 const DIST = join(ROOT, 'dist');
 const ALLOWED_PROPS = new Set(['transform', 'opacity']);
 const KINDS = ['Geniale', 'Grande mossa', 'La migliore', 'Imprecisione', 'Errore', 'Errore grave', 'Scacco matto'];
@@ -164,7 +166,11 @@ try {
   process.exit(1);
 }
 const server = await startServer();
-const browser = await chromium.launch();
+// No proxy and no way out: these checks never leave this machine.
+const browser = await chromium.launch({
+  env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/proxy/i.test(name))),
+  args: ['--no-proxy-server'],
+});
 
 try {
   const context = await browser.newContext({ viewport: { width: 2560, height: 1080 } });
@@ -179,7 +185,7 @@ try {
   });
 
   /* ---------- shell ---------- */
-  await page.goto(BASE);
+  await page.goto(HOME);
   await page.waitForSelector('nav a');
   await page.waitForSelector('.stage .cb-pc');
   await page.evaluate(() => document.fonts.ready);
@@ -192,8 +198,8 @@ try {
 
   await page.keyboard.press('2');
   await sleep(200);
-  check('the key of a switched-off section does nothing', page.url().endsWith('/scacchi/') || page.url().endsWith('#/gioca'), page.url());
-  await page.goto(`${BASE}#/rivedi`);
+  check('the key of a switched-off section does nothing', page.url() === HOME || page.url().endsWith('#/gioca'), page.url());
+  await page.goto(`${HOME}#/rivedi`);
   check('the address of a switched-off section leads to Gioca', await settles(async () => (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Gioca' && (await page.locator('main h2').count()) === 2));
   check('no page of things to come', (await page.getByText(/Arriva con la fase/).count()) === 0);
 
@@ -679,7 +685,7 @@ try {
   check('the music link is kept', (await page.locator('.zone.aspetto input[type=url]').inputValue()) === 'https://example.com/playlist');
 
   /* ---------- other pages, other sizes ---------- */
-  await page.goto(`${BASE}#/crediti`);
+  await page.goto(`${HOME}#/crediti`);
   await page.waitForSelector('.credits li');
   check('credits list every piece set', (await page.locator('.credits li').count()) >= 7);
   check('credits name the typeface and the icons', (await page.getByText('Mona Sans').count()) > 0 && (await page.getByText('Phosphor Icons').count()) > 0);
@@ -765,7 +771,7 @@ try {
   const boards = {};
   for (const [w, h] of [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.goto(`${BASE}#/gioca`);
+    await page.goto(`${HOME}#/gioca`);
     await page.reload();
     await page.waitForSelector('.stage .cb-pc');
     await page.evaluate(() => document.fonts.ready);
@@ -780,7 +786,7 @@ try {
     boards[`gioca ${w}x${h}`] = game.board;
     await page.screenshot({ path: join(SHOTS, `partita-${w}x${h}.png`) });
 
-    await page.goto(`${BASE}#/aspetto`);
+    await page.goto(`${HOME}#/aspetto`);
     await page.waitForSelector('.stage .cb-pc');
     await page.getByRole('button', { name: 'Geniale', exact: true }).click();
     await sleep(3400);
@@ -806,12 +812,12 @@ try {
     });
     await page.keyboard.press('Escape');
     check(`${w}×${h}: search and shortcuts stay inside the window`, dialog && list);
-    await page.goto(`${BASE}#/crediti`);
+    await page.goto(`${HOME}#/crediti`);
     await page.waitForSelector('.credits li');
     await sleep(700);
     report('crediti', w, h, await measure());
     await page.screenshot({ path: join(SHOTS, `crediti-${w}x${h}.png`) });
-    await page.goto(`${BASE}#/aspetto`);
+    await page.goto(`${HOME}#/aspetto`);
     await page.waitForSelector('.stage .cb-pc');
     await sleep(700);
     await page.screenshot({ path: join(SHOTS, `aspetto-${w}x${h}.png`) });
@@ -821,7 +827,7 @@ try {
   await page.setViewportSize({ width: 2560, height: 1080 });
 
   /* ---------- diagnostics, two tabs ---------- */
-  await page.goto(`${BASE}?fps#/aspetto`);
+  await page.goto(`${HOME}&fps#/aspetto`);
   await page.waitForSelector('.fps');
   await sleep(1200);
   const hz = await page.locator('.fps dd').first().textContent();
@@ -829,7 +835,7 @@ try {
   await page.screenshot({ path: join(SHOTS, 'fps.png') });
 
   const other = await context.newPage();
-  await other.goto(`${BASE}#/aspetto`);
+  await other.goto(`${HOME}#/aspetto`);
   await other.getByRole('radio', { name: 'Ardesia' }).click();
   check('a second tab changes the look of the first', await settles(async () => (await boardDark(page)) === '#6c829b' && (await page.getByRole('radio', { name: 'Ardesia', checked: true }).count()) === 1));
   await other.getByRole('radio', { name: 'Verde' }).click();
@@ -846,7 +852,7 @@ try {
     const late = await browser.newContext({ viewport: { width: w, height: h } });
     const table = await late.newPage();
     await table.clock.install();
-    await table.goto(`${BASE}#/gioca`);
+    await table.goto(`${HOME}#/gioca`);
     await table.waitForSelector('.stage .cb-pc');
     await table.getByRole('button', { name: 'Cerca avversario' }).click();
     await table.getByRole('timer').first().waitFor();
@@ -891,7 +897,7 @@ try {
   /* ---------- reduced motion ---------- */
   const calm = await browser.newContext({ viewport: { width: 2560, height: 1080 }, reducedMotion: 'reduce' });
   const quiet = await calm.newPage();
-  await quiet.goto(`${BASE}#/aspetto`);
+  await quiet.goto(`${HOME}#/aspetto`);
   await quiet.waitForSelector('.stage .cb-pc');
   await quiet.getByRole('button', { name: 'Geniale', exact: true }).click();
   await sleep(100);

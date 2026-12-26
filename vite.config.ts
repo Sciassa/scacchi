@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 /**
  * The published app must not load anything from other origins. The policy is
  * added only to the production build: the dev server needs inline scripts.
- * Lichess hosts are added to connect-src when the real client lands (phase 1).
+ * The only other origin the app may talk to is Lichess, and only with fetch.
  */
 const CSP = [
   "default-src 'self'",
@@ -13,7 +13,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://lichess.org",
   "worker-src 'self' blob:",
   "base-uri 'self'",
   "form-action 'none'",

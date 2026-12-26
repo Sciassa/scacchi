@@ -4,7 +4,8 @@
    * are the biggest thing on the screen; the opponent and the one main action
    * stand on the other side of the board.
    */
-  import { currentMode } from '../../lichess/mode';
+  import { auth, login } from '../../lichess/auth.svelte';
+  import { demoRequested } from '../../lichess/mode';
   import { OPPONENTS, TIME_CONTROLS } from '../../play/options';
   import { play, startDemoGame } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
@@ -13,7 +14,12 @@
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
 
-  const demo = currentMode() === 'demo';
+  const demo = demoRequested(location.search);
+  /** The player's rating for games of a speed, as Lichess shows it. */
+  function rating(speed: string): string {
+    const found = auth.me?.ratings[speed === 'Rapid' ? 'rapid' : 'classical'];
+    return found ? ` · ${found.rating}${found.provisional ? '?' : ''}` : '';
+  }
   const opponent = $derived(OPPONENTS.find((o) => o.id === play.opponent) ?? OPPONENTS[0]!);
 
   $effect(() => {
@@ -39,7 +45,7 @@
         onkeydown={(e) => roveRadio(e, i, TIME_CONTROLS.length, (n) => (play.control = TIME_CONTROLS[n]!.id))}
       >
         <strong class="wide">{control.label}</strong>
-        <span>{control.speed}</span>
+        <span>{control.speed}{demo ? '' : rating(control.speed)}</span>
       </button>
     {/each}
   </div>
@@ -63,10 +69,20 @@
     {/each}
   </div>
   <div class="go">
+    {#if auth.problem && !demo}
+      <p class="problem" role="alert">{auth.problem}</p>
+    {/if}
     {#if demo}
       <p class="soft">Demo, senza account: parte una partita di esempio.</p>
+      <button type="button" class="b primary main" onclick={startDemoGame}>{opponent.action}</button>
+    {:else if auth.me}
+      <button type="button" class="b primary main" onclick={startDemoGame}>Prova la demo</button>
+    {:else}
+      <button type="button" class="b primary main" disabled={auth.busy} onclick={login}>
+        {auth.busy ? 'Accesso in corso…' : 'Accedi con Lichess'}
+      </button>
+      <button type="button" class="quiet demo" onclick={startDemoGame}>Prova la demo</button>
     {/if}
-    <button type="button" class="b primary main" onclick={startDemoGame}>{opponent.action}</button>
   </div>
 </section>
 
@@ -150,6 +166,12 @@
   .go p {
     font-size: var(--small);
     text-wrap: balance;
+  }
+  .go .problem {
+    font-size: 1rem;
+  }
+  .demo {
+    justify-self: start;
   }
   .who span {
     text-wrap: balance;

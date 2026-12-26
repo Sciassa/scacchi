@@ -1,0 +1,244 @@
+/**
+ * Who is logged in. The token lives in this browser's localStorage and
+ * nowhere else: never in an address, a log or an error message.
+ *
+ * Lichess has no refresh tokens: when a token stops working we forget it
+ * and ask to log in again.
+ */
+import { connectSession, LichessError, request } from './http.svelte';
+import { authorizeUrl, challengeFor, randomString, readReturn, redirectUri, withoutReturn } from './pkce';
+import { CLIENT_ID } from './config';
+
+export interface Rating {
+  readonly rating: number;
+  /** True while Lichess still considers the rating a guess. */
+  readonly provisional: boolean;
+}
+
+export interface Me {
+  readonly id: string;
+  readonly username: string;
+  readonly ratings: Readonly<Partial<Record<'rapid' | 'classical', Rating>>>;
+}
+
+const STORE = 'scacchi:lichess';
+const PENDING = 'scacchi:oauth';
+
+export const auth: {
+  me: Me | null;
+  /** True between the return from Lichess and the token. */
+  busy: boolean;
+  /** Why the last attempt failed, in words for the user. Empty when all is well. */
+  problem: string;
+} = $state({ me: null, busy: false, problem: '' });
+
+let token: string | null = null;
+let leaving = false;
+const onChange: (() => void)[] = [];
+
+/** Calls `listener` whenever somebody logs in or out. */
+export function onSessionChange(listener: () => void): () => void {
+  onChange.push(listener);
+  return () => void onChange.splice(onChange.indexOf(listener) >>> 0, 1);
+}
+
+export const loggedIn = (): boolean => token !== null;
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** Keeps of an account only what the app shows, whatever Lichess sent. */
+export function readMe(value: unknown): Me | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as { id?: unknown; username?: unknown; perfs?: unknown; ratings?: unknown };
+  const id = str(raw.id);
+  if (!id) return null;
+  const source = (raw.perfs ?? raw.ratings ?? {}) as Record<string, unknown>;
+  const ratings: Partial<Record<'rapid' | 'classical', Rating>> = {};
+  for (const key of ['rapid', 'classical'] as const) {
+    const perf = source[key] as { rating?: unknown; prov?: unknown; provisional?: unknown } | undefined;
+    if (perf && typeof perf.rating === 'number' && Number.isFinite(perf.rating)) {
+      ratings[key] = { rating: Math.round(perf.rating), provisional: perf.prov === true || perf.provisional === true };
+    }
+  }
+  return { id, username: str(raw.username) || id, ratings };
+}
+
+function save(): void {
+  try {
+    if (token) localStorage.setItem(STORE, JSON.stringify({ token, me: auth.me }));
+    else localStorage.removeItem(STORE);
+  } catch {
+    // Storage is full or forbidden: the login lasts as long as the page.
+  }
+}
+
+function forget(problem = ''): void {
+  const was = token !== null;
+  token = null;
+  auth.me = null;
+  auth.problem = problem;
+  save();
+  if (was) for (const listener of onChange) listener();
+}
+
+function accept(next: string, me: Me): void {
+  token = next;
+  auth.me = me;
+  auth.problem = '';
+  save();
+  for (const listener of onChange) listener();
+}
+
+function load(): void {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE) ?? 'null') as { token?: unknown; me?: unknown } | null;
+    const me = readMe(raw?.me);
+    if (raw && typeof raw.token === 'string' && raw.token && me) {
+      token = raw.token;
+      auth.me = me;
+    }
+  } catch {
+    token = null;
+  }
+}
+
+async function fetchMe(): Promise<Me> {
+  const me = readMe(await request('/api/account'));
+  if (!me) throw new LichessError('refused', 0);
+  return me;
+}
+
+/** Asks Lichess again who we are: ratings change after every game. */
+export async function refreshAccount(): Promise<void> {
+  if (!token) return;
+  try {
+    const me = await fetchMe();
+    if (!token) return;
+    auth.me = me;
+    save();
+  } catch {
+    // A 401 has already logged us out; anything else keeps what we knew.
+  }
+}
+
+/** Sends the user to Lichess to grant the permissions. */
+export async function login(): Promise<void> {
+  auth.problem = '';
+  try {
+    const verifier = randomString();
+    const state = randomString(16);
+    sessionStorage.setItem(PENDING, JSON.stringify({ verifier, state, back: location.hash }));
+    location.assign(authorizeUrl(redirectUri(), await challengeFor(verifier), state));
+  } catch {
+    auth.problem = 'Questo browser non permette l’accesso sicuro a Lichess. Prova con un browser aggiornato.';
+  }
+}
+
+const PROBLEMS = {
+  denied: 'Non hai dato il permesso su Lichess: senza non si può giocare da qui. Puoi riprovare quando vuoi.',
+  interrupted: 'L’accesso si è interrotto a metà. Riprova.',
+  expired: 'Il codice di accesso è scaduto o è già stato usato. Riprova.',
+  offline: 'Non riesco a raggiungere Lichess. Controlla la connessione e riprova.',
+  token: 'L’accesso a Lichess non è più valido. Accedi di nuovo.',
+} as const;
+
+/**
+ * Called once, before anything reads the address. If Lichess has just sent
+ * the user back, the code leaves the address at once and the user returns
+ * to the section they were in; the exchange for a token goes on meanwhile.
+ */
+export function startSession(): void {
+  connectSession({
+    token: () => token,
+    unauthorized: () => {
+      if (!leaving) forget(PROBLEMS.token);
+    },
+  });
+  load();
+  // Another tab logged in or out: follow it.
+  addEventListener('storage', (e) => {
+    if (e.key !== STORE) return;
+    const had = token;
+    token = null;
+    auth.me = null;
+    load();
+    if (had !== token) for (const listener of onChange) listener();
+  });
+
+  const back = readReturn(location.search);
+  const pending = takePending();
+  if (!back) {
+    if (token) void refreshAccount();
+    return;
+  }
+
+  const hash = typeof pending?.back === 'string' && pending.back.startsWith('#') ? pending.back : location.hash;
+  history.replaceState(null, '', location.pathname + withoutReturn(location.search) + hash);
+
+  if (back.type === 'error') {
+    auth.problem = back.error === 'access_denied' ? PROBLEMS.denied : PROBLEMS.interrupted;
+    return;
+  }
+  const verifier = typeof pending?.verifier === 'string' ? pending.verifier : '';
+  if (!verifier || pending?.state !== back.state) {
+    // A reload half way, or an answer that is not to our question.
+    auth.problem = PROBLEMS.interrupted;
+    return;
+  }
+  void exchange(back.code, verifier);
+}
+
+async function exchange(code: string, verifier: string): Promise<void> {
+  auth.busy = true;
+  try {
+    const answer = await request<{ access_token?: unknown }>('/api/token', {
+      method: 'POST',
+      form: {
+        grant_type: 'authorization_code',
+        code,
+        code_verifier: verifier,
+        redirect_uri: redirectUri(),
+        client_id: CLIENT_ID,
+      },
+    });
+    if (typeof answer?.access_token !== 'string' || !answer.access_token) throw new LichessError('refused', 400);
+    token = answer.access_token;
+    try {
+      accept(token, await fetchMe());
+    } catch (error) {
+      const offline = error instanceof LichessError && error.kind === 'network';
+      forget(offline ? PROBLEMS.offline : PROBLEMS.token);
+    }
+  } catch (error) {
+    token = null;
+    auth.problem = error instanceof LichessError && error.kind === 'refused' ? PROBLEMS.expired : PROBLEMS.offline;
+  } finally {
+    auth.busy = false;
+  }
+}
+
+function takePending(): { verifier?: unknown; state?: unknown; back?: unknown } | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as unknown;
+    sessionStorage.removeItem(PENDING);
+    return value && typeof value === 'object' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Revokes the token on Lichess, then forgets it here whatever Lichess answered. */
+export async function logout(): Promise<void> {
+  if (!token) return;
+  leaving = true;
+  try {
+    await request('/api/token', { method: 'DELETE', timeout: 5000 });
+  } catch {
+    // Offline or already revoked: the local copy goes all the same.
+  } finally {
+    leaving = false;
+    forget();
+  }
+}

@@ -3,6 +3,7 @@
    * The bar: narrow, icon above and name below. The highlight slides from one
    * section to the next. Sections not built yet stay in their place, switched off.
    */
+  import { auth, logout } from '../lichess/auth.svelte';
   import { prefs } from '../store/prefs.svelte';
   import { openMusic, toggleFullscreen } from './actions';
   import Icon from './Icon.svelte';
@@ -14,6 +15,21 @@
   let { onsearch }: { onsearch: () => void } = $props();
 
   let fullscreen = $state(false);
+
+  // Leaving takes two presses, like resigning: the first one only asks.
+  let leaving = $state(false);
+  let leavingTimer: ReturnType<typeof setTimeout> | undefined;
+  function askLogout(): void {
+    clearTimeout(leavingTimer);
+    if (leaving) {
+      leaving = false;
+      void logout();
+      return;
+    }
+    leaving = true;
+    leavingTimer = setTimeout(() => (leaving = false), 4000);
+  }
+  $effect(() => () => clearTimeout(leavingTimer));
   const view = $derived(route.current.view);
   let list: HTMLUListElement;
   let marker = $state({ y: 0, height: 0, shown: false });
@@ -66,6 +82,12 @@
       <Icon name={fullscreen ? 'corners-in' : 'corners-out'} />
       Schermo intero
     </button>
+    {#if auth.me}
+      <button type="button" class="account" onclick={askLogout} aria-live="polite" title="Esci da Lichess">
+        <Icon name="user-circle" active={leaving} />
+        <span>{leaving ? 'Esci?' : auth.me.username}</span>
+      </button>
+    {/if}
   </div>
 </nav>
 
@@ -126,6 +148,13 @@
   .foot {
     display: grid;
     margin-top: auto;
+  }
+  /* A long name is cut, never wrapped: the bar keeps its rhythm. */
+  .account span {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Narrow windows: the bar lies at the bottom and keeps only the sections. */
