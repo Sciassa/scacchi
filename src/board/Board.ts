@@ -2,8 +2,8 @@
  * The board. Plain DOM, driven imperatively: Svelte never re-renders it, so
  * effects keep full control of every element they animate.
  *
- * Layers, bottom to top: squares, piece shadow, pieces, colour overlays, veil,
- * lifted pieces, lines and cracks, label.
+ * Layers, bottom to top: squares, cracks, piece shadow, pieces, colour
+ * overlays, veil, lifted pieces, lines, label.
  */
 import './board.css';
 
@@ -73,7 +73,7 @@ export class Board {
     host.setAttribute('role', 'group');
     if (options.label) host.setAttribute('aria-label', options.label);
     host.innerHTML =
-      '<div class="cb-tilt"><div class="cb-squares"></div><div class="cb-shadow"></div>' +
+      '<div class="cb-tilt"><div class="cb-squares"></div><div class="cb-under"></div><div class="cb-shadow"></div>' +
       '<div class="cb-pieces"></div><div class="cb-fx"></div><div class="cb-top"></div>' +
       '<div class="cb-over"></div></div>' +
       (this.mini ? '' : '<div class="cb-live" aria-live="polite"></div>');
@@ -95,6 +95,7 @@ export class Board {
       tilt: q('cb-tilt'),
       squares: Array.from(squares.children) as HTMLElement[],
       fx: Array.from(fxLayer.children) as HTMLElement[],
+      underLayer: q('cb-under'),
       topLayer: q('cb-top'),
       overLayer: q('cb-over'),
       running: new Set(),
@@ -182,6 +183,7 @@ export class Board {
     this.#stage.running.clear();
     for (const el of this.host.querySelectorAll('.cb-veil, .cb-ghost')) el.remove();
     this.#stage.overLayer.replaceChildren();
+    this.#stage.underLayer.replaceChildren();
     // Pieces lifted above the veil go back to their layer.
     this.#piecesLayer.append(...this.#stage.topLayer.children);
     for (const el of this.#piecesLayer.querySelectorAll('.cb-moving, .cb-high, .cb-pivot')) {

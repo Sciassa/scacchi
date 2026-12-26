@@ -59,3 +59,4 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - Contrasto AA verificato dai test (`color.test.ts`): le etichette dei giudizi usano testo nero, tranne Errore grave che lo usa bianco; le coordinate si calcolano con `readableOn`.
 - La scacchiera si usa anche da tastiera (frecce, Invio, Esc) quando `attachInput` è attivo.
 - Versione breve degli effetti per le partite dal vivo (massimo 400 ms, tranne il matto): da fare in fase 1.
+- Le crepe di Errore grave sono geometria pura in `src/board/crack.ts`, con test; si disegnano nel livello `.cb-under`, sopra le case e sotto i pezzi.
