@@ -2,26 +2,36 @@
   /*
    * Before a game: two questions, answered with large type. The time controls
    * are the biggest thing on the screen; the opponent and the one main action
-   * stand on the other side of the board.
+   * stand on the other side of the board. While an opponent is being looked
+   * for the screen stays the same: only the action changes into the wait.
    */
   import { auth, login } from '../../lichess/auth.svelte';
   import { hub, playHere } from '../../lichess/events.svelte';
+  import { traffic } from '../../lichess/http.svelte';
   import { demoRequested } from '../../lichess/mode';
-  import { OPPONENTS, TIME_CONTROLS } from '../../play/options';
-  import { play, startDemoGame } from '../../play/session.svelte';
+  import { acceptChallenge, cancelWait, challengeFriend, declineChallenge, lobby, playComputer, seek } from '../../play/lobby.svelte';
+  import { AI_LEVELS, controlById, OPPONENTS, TIME_CONTROLS } from '../../play/options';
+  import { play, rememberChoices, startDemoGame } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
-  import { showLight } from '../../ui/light.svelte';
+  import { light, showLight } from '../../ui/light.svelte';
   import { roveRadio } from '../../ui/radio';
+  import Segmented from '../../ui/Segmented.svelte';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
 
   const demo = demoRequested(location.search);
+  /** Logged in, and not asked for the demo: the buttons talk to Lichess. */
+  const real = $derived(!demo && auth.me !== null);
+  const opponent = $derived(OPPONENTS.find((o) => o.id === play.opponent) ?? OPPONENTS[0]!);
+  const control = $derived(controlById(play.control));
+  const waiting = $derived(lobby.phase !== 'idle');
+  const kind = $derived(play.rated ? 'classificata' : 'amichevole');
+
   /** The player's rating for games of a speed, as Lichess shows it. */
   function rating(speed: string): string {
     const found = auth.me?.ratings[speed === 'Rapid' ? 'rapid' : 'classical'];
     return found ? ` · ${found.rating}${found.provisional ? '?' : ''}` : '';
   }
-  const opponent = $derived(OPPONENTS.find((o) => o.id === play.opponent) ?? OPPONENTS[0]!);
 
   $effect(() => {
     const board = stage.board;
@@ -31,28 +41,63 @@
     board.setPosition();
   });
   $effect(() => showLight({ type: 'ambient' }));
+  // While we look for an opponent the light breathes, slowly.
+  $effect(() => {
+    light.breathing = lobby.phase === 'seeking' || lobby.phase === 'challenging';
+    return () => (light.breathing = false);
+  });
+  $effect(() => {
+    void [play.control, play.opponent, play.rated, play.level, play.friend];
+    rememberChoices();
+  });
+
+  // The time that passes: for the wait, and for the pause Lichess asks after too many requests.
+  let now = $state(Date.now());
+  const paused = $derived(real && traffic.pausedUntil > now);
+  $effect(() => {
+    const until = traffic.pausedUntil;
+    if (!waiting && until <= Date.now()) return;
+    now = Date.now();
+    const timer = setInterval(() => {
+      now = Date.now();
+      // Nothing left to count: the timer stops with the pause.
+      if (!waiting && until <= now) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  });
+  const clock = (ms: number): string => {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  };
+
+  function start(): void {
+    if (opponent.id === 'random') seek();
+    else if (opponent.id === 'computer') playComputer();
+    else challengeFriend(play.friend);
+  }
 </script>
 
-<section class="zone left" aria-labelledby="ask-time" in:zoneIn out:zoneOut>
+<section class={['zone left', { waiting }]} aria-labelledby="ask-time" in:zoneIn out:zoneOut>
   <h2 class="ask" id="ask-time">Quanto tempo hai?</h2>
   <div class="times" role="radiogroup" aria-labelledby="ask-time">
-    {#each TIME_CONTROLS as control, i (control.id)}
+    {#each TIME_CONTROLS as option, i (option.id)}
       <button
         type="button"
         role="radio"
-        aria-checked={play.control === control.id}
-        tabindex={play.control === control.id ? 0 : -1}
-        onclick={() => (play.control = control.id)}
+        aria-checked={play.control === option.id}
+        tabindex={play.control === option.id ? 0 : -1}
+        disabled={waiting}
+        onclick={() => (play.control = option.id)}
         onkeydown={(e) => roveRadio(e, i, TIME_CONTROLS.length, (n) => (play.control = TIME_CONTROLS[n]!.id))}
       >
-        <strong class="wide">{control.label}</strong>
-        <span>{control.speed}{demo ? '' : rating(control.speed)}</span>
+        <strong class="wide">{option.label}</strong>
+        <span>{option.speed}{real ? rating(option.speed) : ''}</span>
       </button>
     {/each}
   </div>
 </section>
 
-<section class="zone right" aria-labelledby="ask-who" in:zoneIn out:zoneOut>
+<section class={['zone right', { waiting }]} aria-labelledby="ask-who" in:zoneIn out:zoneOut>
   <h2 class="ask" id="ask-who">Contro chi?</h2>
   <div class="who" role="radiogroup" aria-labelledby="ask-who">
     {#each OPPONENTS as option, i (option.id)}
@@ -61,6 +106,7 @@
         role="radio"
         aria-checked={play.opponent === option.id}
         tabindex={play.opponent === option.id ? 0 : -1}
+        disabled={waiting}
         onclick={() => (play.opponent = option.id)}
         onkeydown={(e) => roveRadio(e, i, OPPONENTS.length, (n) => (play.opponent = OPPONENTS[n]!.id))}
       >
@@ -69,23 +115,101 @@
       </button>
     {/each}
   </div>
+
+  {#if real && !waiting && !hub.elsewhere}
+    <div class="fine">
+      {#if opponent.id === 'computer'}
+        <Segmented
+          label="Livello del computer"
+          options={AI_LEVELS.map((n) => ({ id: String(n), name: String(n) }))}
+          value={String(play.level)}
+          onchange={(id) => (play.level = Number(id))}
+        />
+        <p class="soft">Livello {play.level} di 8. Contro il computer non ci sono punti in gioco.</p>
+      {:else}
+        {#if opponent.id === 'friend'}
+          <input
+            type="text"
+            class="friend"
+            aria-label="Nome utente del tuo amico su Lichess"
+            placeholder="Nome utente su Lichess"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            maxlength="30"
+            bind:value={play.friend}
+            onkeydown={(e) => e.key === 'Enter' && start()}
+          />
+        {/if}
+        <Segmented
+          label="Tipo di partita"
+          options={[
+            { id: 'rated', name: 'Classificata' },
+            { id: 'casual', name: 'Amichevole' },
+          ]}
+          value={play.rated ? 'rated' : 'casual'}
+          onchange={(id) => (play.rated = id === 'rated')}
+        />
+        {#if opponent.id === 'random' && !play.rated}
+          <p class="soft">Un’amichevole aspetta che qualcuno la scelga dalla lista: può volerci molto di più.</p>
+        {/if}
+      {/if}
+    </div>
+  {/if}
+
+  {#if real && !hub.elsewhere}
+    {#each lobby.incoming as challenge (challenge.id)}
+      <div class="challenge" role="group" aria-label="Sfida di {challenge.name}">
+        <p>
+          <strong>{challenge.name}</strong>{challenge.rating ? ` ${challenge.rating}` : ''} ti sfida:
+          <span class="wide">{challenge.time}</span>, {challenge.rated ? 'classificata' : 'amichevole'}
+        </p>
+        <button type="button" class="b primary" onclick={() => acceptChallenge(challenge.id)}>Accetta</button>
+        <button type="button" class="b" onclick={() => declineChallenge(challenge.id)}>Rifiuta</button>
+      </div>
+    {/each}
+  {/if}
+
   <div class="go">
-    {#if auth.problem && !demo}
-      <p class="problem" role="alert">{auth.problem}</p>
-    {/if}
     {#if demo}
       <p class="soft">Demo, senza account: parte una partita di esempio.</p>
       <button type="button" class="b primary main" onclick={startDemoGame}>{opponent.action}</button>
-    {:else if auth.me && hub.elsewhere}
-      <p class="elsewhere">La partita è nell’altra scheda: Lichess ne segue una sola alla volta.</p>
-      <button type="button" class="b primary main" onclick={playHere}>Gioca qui</button>
-    {:else if auth.me}
-      <button type="button" class="b primary main" onclick={startDemoGame}>Prova la demo</button>
-    {:else}
+    {:else if !auth.me}
+      {#if auth.problem}
+        <p class="problem" role="alert">{auth.problem}</p>
+      {/if}
       <button type="button" class="b primary main" disabled={auth.busy} onclick={login}>
         {auth.busy ? 'Accesso in corso…' : 'Accedi con Lichess'}
       </button>
       <button type="button" class="quiet demo" onclick={startDemoGame}>Prova la demo</button>
+    {:else if hub.elsewhere}
+      <p class="problem">La partita è nell’altra scheda: Lichess ne segue una sola alla volta.</p>
+      <button type="button" class="b primary main" onclick={playHere}>Gioca qui</button>
+    {:else if waiting}
+      <div class="wait" role="status">
+        <p class="elapsed wide" aria-hidden="true">{clock(now - lobby.since)}</p>
+        <p>
+          {#if lobby.phase === 'starting'}
+            Preparo la partita…
+          {:else if !hub.live}
+            Mi collego a Lichess…
+          {:else if lobby.phase === 'challenging'}
+            Aspetto la risposta di {lobby.friend} per una {control.label} {kind}
+          {:else}
+            Cerco un avversario per una {control.label} {kind}
+          {/if}
+        </p>
+      </div>
+      {#if lobby.phase !== 'starting'}
+        <button type="button" class="b main" onclick={cancelWait}>Annulla</button>
+      {/if}
+    {:else}
+      {#if paused}
+        <p class="problem" role="status">Troppe richieste: Lichess chiede una pausa. Si riparte tra {clock(traffic.pausedUntil - now + 999)}.</p>
+      {:else if lobby.problem}
+        <p class="problem" role="alert">{lobby.problem}</p>
+      {/if}
+      <button type="button" class="b primary main" disabled={paused} onclick={start}>{opponent.action}</button>
     {/if}
   </div>
 </section>
@@ -171,9 +295,60 @@
     font-size: var(--small);
     text-wrap: balance;
   }
-  .go .problem,
-  .go .elsewhere {
+  .go .problem {
     font-size: 1rem;
+  }
+  /* While waiting the choices stay where they are, quieter: only opacity changes. */
+  .waiting .times,
+  .waiting .who {
+    opacity: 0.5;
+  }
+  .waiting .times button[aria-checked='true'] {
+    opacity: 1;
+  }
+  .times button:disabled,
+  .who button:disabled {
+    cursor: default;
+  }
+  .fine {
+    display: grid;
+    /* The column is as wide as the zone, whatever its controls would like. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+    justify-items: start;
+    margin-bottom: var(--s5);
+  }
+  .fine p {
+    font-size: var(--small);
+    text-wrap: balance;
+  }
+  .friend {
+    width: 100%;
+  }
+  .challenge {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+    margin-bottom: var(--s4);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
+  }
+  .challenge p {
+    flex: 1 1 100%;
+    min-width: 0;
+    font-size: 1.1rem;
+    overflow-wrap: anywhere;
+  }
+  .wait p {
+    font-size: 1.1rem;
+    text-wrap: balance;
+  }
+  .wait .elapsed {
+    font-size: min(5.4rem, 100cqw / 4.2);
+    font-weight: 640;
+    line-height: 1;
+    margin-bottom: var(--s3);
   }
   .demo {
     justify-self: start;

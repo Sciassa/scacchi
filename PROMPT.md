@@ -42,6 +42,8 @@ Menu verticale a sinistra: **Gioca, Rivedi, Allenati, Aperture, Osserva, Aspetto
 
 ### Gioca
 - Partite vere su Lichess: avversario casuale (Rapid, Classical, corrispondenza), sfida a un amico, computer di Lichess (anche Blitz).
+- Tempi offerti oggi: `10+0` (predefinito), `10+5`, `15+10`, `30+0`, `30+20`, con la scelta tra Classificata e Amichevole. La corrispondenza arriva con la sua scrivania.
+- Una ricerca classificata, con variante normale, colore casuale e uno di questi tempi, viene offerta anche al gruppo dell'accoppiamento rapido di Lichess: per questo non si mandano `color` né `ratingRange`. Un'amichevole aspetta che qualcuno la scelga dalla lista e può volerci molto di più.
 - **Pareti del tempo** (21:9): ai lati della scacchiera due pareti alte quanto lo schermo si svuotano con il tempo. Sotto il 10% diventano ambra. Le percepisco con la coda dell'occhio.
 - Patta, abbandono, ripresa della mossa, premove, chat nascosta di default, riconnessione automatica.
 - **Scrivania per corrispondenza** (21:9): tutte le partite in corso in fila, la più urgente per prima. Una si ingrandisce, accanto ha le aperture, che in corrispondenza sono ammesse. Il motore no.
@@ -134,6 +136,8 @@ src/
 ### Modalità demo, obbligatoria
 Tu non puoi entrare nel mio account. Perciò tutto l'accesso a Lichess passa da un'interfaccia con due implementazioni: quella vera e una **demo** con dati registrati, attivabile con `?demo` e dal primo avvio. Ogni funzione deve essere completa e verificabile in demo, compresa una partita intera con mosse dell'avversario, rete che cade ed errore 429. È così che controlli il tuo lavoro ed è così che provo le novità senza login.
 
+Il codice vero si prova contro un **finto Lichess** (`e2e/fake-lichess.mjs`): la build di produzione, con la sua Content-Security-Policy, gira in Chromium con `lichess.org` mappato sull'indirizzo locale. Ogni funzione che parla con Lichess ha lì le sue prove, comprese rete che cade, 429 e ricarica a metà partita.
+
 ### GitHub Pages
 - L'app vive in `https://<utente>.github.io/scacchi/`: percorso base corretto e navigazione con hash.
 - Pubblicazione con GitHub Actions a ogni push su `main`, solo se passano controllo dei tipi, test e build.
@@ -159,7 +163,7 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 | Fase | Contenuto | È finita quando |
 |---|---|---|
 | **0. Base** | Progetto, pubblicazione, token di design, menu, scacchiera con tutti gli effetti, Aspetto, dati demo | Il sito è online e la scacchiera regge il confronto con il riferimento |
-| **1. Gioca** | Login, partite, sfide, computer, pareti del tempo, riconnessione | In demo gioco una partita completa, anche con la rete che cade a metà |
+| **1. Gioca** | Login, partite, sfide, computer, pareti del tempo, riconnessione | In demo gioco una partita completa, anche con la rete che cade a metà; contro il finto Lichess passano tutte le prove di `e2e/partita.mjs` |
 | **2. Rivedi** | Import partite, motore, giudizi, spiegazioni, due scacchiere, linea del tempo | Una partita di 40 mosse si rivede dall'inizio alla fine e i giudizi sono coerenti con quelli di Lichess |
 | **3. Allenati** | Palestra degli errori, punti deboli, dove perdo tempo | Da una partita importata nascono esercizi, li risolvo e tornano nel giorno giusto |
 | **4. Aperture** | Tre vie, colonne, repertorio sugli Studi | Vedo a che mossa mi stacco dai maestri e posso allenarmi su quella linea |

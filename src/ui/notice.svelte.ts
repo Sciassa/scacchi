@@ -9,3 +9,9 @@ export function notify(text: string, ms = 4500): void {
   notice.id++;
   timer = setTimeout(() => (notice.text = ''), ms);
 }
+
+/** Takes the message away: what it said no longer holds. */
+export function clearNotice(): void {
+  clearTimeout(timer);
+  notice.text = '';
+}

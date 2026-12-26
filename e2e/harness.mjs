@@ -90,6 +90,8 @@ export function launch(fake) {
 export async function openPage(browser, { viewport = { width: 2560, height: 1080 }, ...options } = {}) {
   const context = options.context ?? (await browser.newContext({ viewport, ignoreHTTPSErrors: true, ...options }));
   const page = await context.newPage();
+  // E2E_CPU=4 makes the browser four times slower: what a busy CI machine does to the timing.
+  if (Number(process.env.E2E_CPU) > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.E2E_CPU) });
   const seen = { console: [], errors: [], requests: [], urls: [] };
   page.on('console', (m) => seen.console.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => seen.errors.push(String(e)));
@@ -107,3 +109,141 @@ export function problems(seen, { network = false } = {}) {
 /** True when the app shows this text somewhere visible. */
 export const says = (page, text) =>
   settles(() => page.getByText(text, { exact: false }).first().isVisible());
+
+/* ---------- the board ---------- */
+
+/** Centre of a square such as "e4", whichever way the board is turned. */
+export async function point(page, square) {
+  const board = page.locator('.stage .cb');
+  const box = await board.boundingBox();
+  const flipped = (await board.getAttribute('data-side')) === 'black';
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]) - 1;
+  const col = flipped ? 7 - file : file;
+  const row = flipped ? rank : 7 - rank;
+  return { x: box.x + ((col + 0.5) * box.width) / 8, y: box.y + ((row + 0.5) * box.height) / 8 };
+}
+
+/** Two clicks: the piece, then its square. */
+export async function clickMove(page, from, to) {
+  const a = await point(page, from);
+  const b = await point(page, to);
+  await page.mouse.click(a.x, a.y);
+  await page.mouse.click(b.x, b.y);
+}
+
+/** Press, move, release. */
+export async function dragMove(page, from, to) {
+  const a = await point(page, from);
+  const b = await point(page, to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+  await page.mouse.move(b.x, b.y, { steps: 4 });
+  await page.mouse.up();
+}
+
+/** The pieces on the board, as "wk@e1", sorted. Ghosts of captured pieces do not count. */
+export const pieces = (page) =>
+  page.evaluate(() => {
+    const flipped = document.querySelector('.stage .cb')?.getAttribute('data-side') === 'black';
+    return [...document.querySelectorAll('.stage .cb-pieces .cb-pc, .stage .cb-top .cb-pc')]
+      .filter((el) => !el.classList.contains('cb-ghost'))
+      .map((el) => {
+        const col = Math.round(parseFloat(el.style.left) / 12.5);
+        const row = Math.round(parseFloat(el.style.top) / 12.5);
+        const file = flipped ? 7 - col : col;
+        const rank = flipped ? row + 1 : 8 - row;
+        return `${el.classList[1]}@${'abcdefgh'[file]}${rank}`;
+      })
+      .sort();
+  });
+
+/** What a chessops position would look like in the same form, to compare. */
+export function piecesOf(pos) {
+  const out = [];
+  for (const [square, piece] of pos.board) {
+    out.push(`${piece.color[0]}${{ pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' }[piece.role]}@${'abcdefgh'[square % 8]}${Math.floor(square / 8) + 1}`);
+  }
+  return out.sort();
+}
+
+/* ---------- layout ---------- */
+
+/** The sizes of the layout skill: 21:9, with a browser bar, docked windows, 16:9, laptop, phone. */
+export const SIZES = [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]];
+
+/**
+ * What a screen must respect at every size: no text below 13 px, nothing cut
+ * or spilling, no zone over the board, no text where the line of a column of
+ * time passes.
+ */
+export const measureLayout = (page) =>
+  page.evaluate(() => {
+  const small = new Set();
+  const cut = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    const text = node.textContent.trim();
+    if (!text || !el?.checkVisibility() || el.closest('.cb, .sr-only, .skip')) continue;
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    if (size < 13) small.add(`${text.slice(0, 20)} (${size}px)`);
+    // Text beside the board must stay whole: inside the window and inside its zone.
+    const zone = el.closest('.zone');
+    if (!zone || el.closest('.moves')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    const room = zone.getBoundingClientRect();
+    if (box.left < room.left - 1 || box.right > Math.min(room.right, innerWidth) + 1) cut.add(text.slice(0, 20));
+    // Nor may it spill out of its own box, over its neighbour.
+    // (The cells of a clock are narrower than the advance of a wide zero on
+    // purpose: only the empty sides of the digits overlap.)
+    if (!el.closest('.clock') && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) cut.add(`${text.slice(0, 20)} (spills)`);
+  }
+  const board = document.querySelector('.stage .cb').getBoundingClientRect();
+  const over = [...document.querySelectorAll('.zone')].filter((zone) => {
+    const box = zone.getBoundingClientRect();
+    return !document.documentElement.classList.contains('narrow-layout') && box.left < board.right - 1 && box.right > board.left + 1;
+  }).length;
+  // The line on top of a column of time: no text may stand at its height
+  // anywhere along the way down, so no text may share its span at all.
+  const crossed = new Set();
+  for (const column of document.querySelectorAll('.light .column')) {
+    if (!column.checkVisibility()) continue;
+    const level = column.querySelector('.level');
+    const box = column.getBoundingClientRect();
+    const long = parseFloat(getComputedStyle(level, '::after').width);
+    const [from, to] = column.classList.contains('left') ? [box.right - long, box.right] : [box.left, box.left + long];
+    const texts = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.textContent.trim() || !node.parentElement?.checkVisibility() || node.parentElement.closest('.cb, .sr-only')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.left < to - 0.5 && rect.right > from + 0.5) crossed.add(node.textContent.trim().slice(0, 20));
+      }
+    }
+    if (!(long > 4)) crossed.add('no line');
+  }
+  return {
+    crossed: [...crossed],
+    columns: [...document.querySelectorAll('.light .column')].filter((el) => el.checkVisibility()).length,
+    overflow: document.documentElement.scrollWidth > innerWidth,
+    board: board.width,
+    whole: board.left >= 0 && board.right <= innerWidth && (board.top >= 0 || scrollY > 0),
+    small: [...small],
+    cut: [...cut],
+    over,
+  };
+});
+
+/** Reports the measures of a screen as checks. */
+export function reportLayout(name, w, h, seen) {
+  check(`${name} ${w}×${h}: no horizontal overflow`, !seen.overflow);
+  check(`${name} ${w}×${h}: no text below 13px`, seen.small.length === 0, seen.small.join(', '));
+  check(`${name} ${w}×${h}: nothing is cut or covers the board`, seen.cut.length === 0 && seen.over === 0 && seen.whole, `${seen.cut.join(', ')} over:${seen.over}`);
+  if (w / h > 1.5) check(`${name} ${w}×${h}: the board takes at least 90% of the height`, seen.board >= h * 0.9, `${Math.round(seen.board)}px`);
+  if (seen.columns) check(`${name} ${w}×${h}: the line of the column crosses no text`, seen.columns === 2 && seen.crossed.length === 0, seen.crossed.join(', '));
+}

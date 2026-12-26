@@ -102,6 +102,18 @@
   background: #111316;
   opacity: 0.34;
 }
+/*
+ * A premove: the two squares of a move chosen during the opponent's turn.
+ * A cold slate with a frame, far from the yellow of the move just played.
+ */
+.cb-sq.pre::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #22364a;
+  box-shadow: inset 0 0 0 0.45cqw #16232f;
+  opacity: 0.62;
+}
 .cb-sq.cap::after {
   inset: 4%;
   background: none;

@@ -49,8 +49,10 @@ interface Job extends Required<Pick<RequestOptions, 'method' | 'timeout'>> {
   readonly path: string;
   readonly form: RequestOptions['form'];
   readonly rank: number;
+  /** Work of the caller's own that must hold the queue while it runs. */
+  readonly work?: () => Promise<unknown>;
   readonly resolve: (value: unknown) => void;
-  readonly reject: (error: LichessError) => void;
+  readonly reject: (error: unknown) => void;
 }
 
 interface Session {
@@ -113,6 +115,27 @@ export function request<T = unknown>(path: string, options: RequestOptions = {})
   });
 }
 
+/**
+ * Runs something of the caller's own in the queue: the start of a long
+ * answer (a seek, a challenge kept alive) is a request like the others, and
+ * must not overlap one.
+ */
+export function slot<T>(work: () => Promise<T>, priority: Priority = 'rest'): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    queue.push({
+      path: '',
+      method: 'POST',
+      form: undefined,
+      timeout: TIMEOUT,
+      rank: RANK[priority],
+      work,
+      resolve: resolve as (value: unknown) => void,
+      reject,
+    });
+    pump();
+  });
+}
+
 function pump(): void {
   if (active || queue.length === 0) return;
   const wait = pauseLeft();
@@ -130,6 +153,18 @@ async function run(job: Job): Promise<void> {
   const abort = new AbortController();
   const entry = (active = { job, abort, preempted: false });
   const timer = setTimeout(() => abort.abort(), job.timeout);
+  if (job.work) {
+    clearTimeout(timer);
+    try {
+      job.resolve(await job.work());
+    } catch (error) {
+      job.reject(error);
+    } finally {
+      active = null;
+      pump();
+    }
+    return;
+  }
   try {
     const form = job.form && new URLSearchParams(Object.entries(job.form).map(([k, v]) => [k, String(v)]));
     const response = await fetch(LICHESS + job.path, {

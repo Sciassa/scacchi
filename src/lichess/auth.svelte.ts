@@ -7,6 +7,7 @@
  */
 import { connectSession, LichessError, request } from './http.svelte';
 import { authorizeUrl, challengeFor, randomString, readReturn, redirectUri, withoutReturn } from './pkce';
+import { demoRequested } from './mode';
 import { CLIENT_ID } from './config';
 
 export interface Rating {
@@ -170,7 +171,8 @@ export function startSession(): void {
   const back = readReturn(location.search);
   const pending = takePending();
   if (!back) {
-    if (token) void refreshAccount();
+    // The demo asks nothing to Lichess, not even with an account in this browser.
+    if (token && !demoRequested(location.search)) void refreshAccount();
     return;
   }
 

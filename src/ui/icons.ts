@@ -3,6 +3,7 @@
  * Only the ones listed here end up in the build. Always shown with a label.
  */
 import arrowCounterClockwise from '@phosphor-icons/core/assets/regular/arrow-counter-clockwise.svg?raw';
+import arrowUUpLeft from '@phosphor-icons/core/assets/regular/arrow-u-up-left.svg?raw';
 import arrowUpRight from '@phosphor-icons/core/assets/regular/arrow-up-right.svg?raw';
 import arrowsDownUp from '@phosphor-icons/core/assets/regular/arrows-down-up.svg?raw';
 import barbellFill from '@phosphor-icons/core/assets/fill/barbell-fill.svg?raw';
@@ -11,6 +12,8 @@ import binocularsFill from '@phosphor-icons/core/assets/fill/binoculars-fill.svg
 import binoculars from '@phosphor-icons/core/assets/regular/binoculars.svg?raw';
 import broadcastFill from '@phosphor-icons/core/assets/fill/broadcast-fill.svg?raw';
 import broadcast from '@phosphor-icons/core/assets/regular/broadcast.svg?raw';
+import chatCircleFill from '@phosphor-icons/core/assets/fill/chat-circle-fill.svg?raw';
+import chatCircle from '@phosphor-icons/core/assets/regular/chat-circle.svg?raw';
 import cornersIn from '@phosphor-icons/core/assets/regular/corners-in.svg?raw';
 import cornersOut from '@phosphor-icons/core/assets/regular/corners-out.svg?raw';
 import cpuFill from '@phosphor-icons/core/assets/fill/cpu-fill.svg?raw';
@@ -33,10 +36,13 @@ import treeStructure from '@phosphor-icons/core/assets/regular/tree-structure.sv
 import userCircle from '@phosphor-icons/core/assets/regular/user-circle.svg?raw';
 import userPlusFill from '@phosphor-icons/core/assets/fill/user-plus-fill.svg?raw';
 import userPlus from '@phosphor-icons/core/assets/regular/user-plus.svg?raw';
+import wifiSlash from '@phosphor-icons/core/assets/regular/wifi-slash.svg?raw';
+import xCircle from '@phosphor-icons/core/assets/regular/x-circle.svg?raw';
 import x from '@phosphor-icons/core/assets/regular/x.svg?raw';
 
 const SOURCES = {
   'arrow-counter-clockwise': arrowCounterClockwise,
+  'arrow-u-up-left': arrowUUpLeft,
   'arrow-up-right': arrowUpRight,
   'arrows-down-up': arrowsDownUp,
   barbell,
@@ -45,6 +51,8 @@ const SOURCES = {
   'binoculars-fill': binocularsFill,
   broadcast,
   'broadcast-fill': broadcastFill,
+  'chat-circle': chatCircle,
+  'chat-circle-fill': chatCircleFill,
   'corners-in': cornersIn,
   'corners-out': cornersOut,
   cpu,
@@ -67,7 +75,9 @@ const SOURCES = {
   'user-circle': userCircle,
   'user-plus': userPlus,
   'user-plus-fill': userPlusFill,
+  'wifi-slash': wifiSlash,
   x,
+  'x-circle': xCircle,
 } as const;
 
 export type IconName = keyof typeof SOURCES;

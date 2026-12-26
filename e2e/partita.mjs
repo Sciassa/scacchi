@@ -1,0 +1,1251 @@
+/**
+ * Games against the fake Lichess: from looking for an opponent to the end,
+ * with everything that can go wrong on the way. The production build, with
+ * its Content-Security-Policy; no account, no real network.
+ *
+ *   npm run build && node e2e/partita.mjs [filter]
+ */
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseUci } from 'chessops/util';
+
+import { startFakeLichess } from './fake-lichess.mjs';
+import { check, clickMove, dragMove, failed, launch, measureLayout, openPage, pieces, piecesOf, point, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+
+const only = process.argv[2];
+const fake = await startFakeLichess();
+const app = await startApp(4176);
+const BASE = app.base;
+const browser = await launch(fake);
+
+async function group(name, run) {
+  if (only && !name.toLowerCase().includes(only.toLowerCase())) return;
+  console.log(`\n# ${name}`);
+  fake.reset();
+  try {
+    await run();
+  } catch (error) {
+    check(`${name}: ran to the end`, false, String(error?.stack ?? error).split('\n').slice(0, 5).join(' | '));
+    const page = browser.contexts().flatMap((c) => c.pages())[0];
+    if (page) await page.screenshot({ path: `${SHOTS}/failed-${name.slice(0, 24).replace(/\W+/g, '-')}.png` }).catch(() => {});
+  }
+  // A group that stopped half way must not leave its tabs to disturb the next one.
+  for (const context of browser.contexts()) await context.close().catch(() => {});
+}
+
+const mainButton = (page) => page.locator('.go .b.main');
+const text = (page, selector) => page.locator(selector).first().innerText();
+
+/** Counts what cannot be seen from outside: timers still pending, sounds asked for, wake locks. */
+const spy = () => {
+  const live = new Set();
+  const stacks = new Map();
+  const { setTimeout: st, clearTimeout: ct, setInterval: si, clearInterval: ci } = window;
+  const drop = (id) => live.delete(id);
+  window.setTimeout = (fn, ms, ...rest) => {
+    const id = st(() => {
+      drop(id);
+      fn(...rest);
+    }, ms);
+    live.add(id);
+    stacks.set(id, `${ms} ${new Error().stack.split('\n').slice(2, 5).join(' < ')}`);
+    return id;
+  };
+  window.setInterval = (fn, ms, ...rest) => {
+    const id = si(fn, ms, ...rest);
+    live.add(id);
+    stacks.set(id, `every ${ms} ${new Error().stack.split('\n').slice(2, 5).join(' < ')}`);
+    return id;
+  };
+  window.__pending = () => [...live].map((id) => stacks.get(id));
+  window.clearTimeout = (id) => (drop(id), ct(id));
+  window.clearInterval = (id) => (drop(id), ci(id));
+  window.__timers = () => live.size;
+  window.__sounds = 0;
+  if (window.AudioContext) {
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      window.__sounds++;
+      return create.call(this);
+    };
+  }
+  window.__wake = 0;
+  window.__awake = 0;
+  if (navigator.wakeLock) {
+    const ask = navigator.wakeLock.request.bind(navigator.wakeLock);
+    navigator.wakeLock.request = async (type) => {
+      window.__wake++;
+      const lock = await ask(type);
+      window.__awake++;
+      lock.addEventListener('release', () => window.__awake--);
+      return lock;
+    };
+  }
+};
+
+/** A logged-in page on Gioca, with the stream of events open. */
+async function start({ init, ...options } = {}) {
+  const opened = await openPage(browser, options);
+  const { page } = opened;
+  if (init) await page.addInitScript(init);
+  await page.goto(`${BASE}#/gioca`);
+  await mainButton(page).click();
+  await settles(() => page.locator('nav .account').isVisible(), 8000);
+  await settles(() => fake.open('event').length === 1, 5000);
+  return opened;
+}
+
+const game = () => [...fake.games.values()].at(-1);
+/**
+ * The screen shows this game: not the one before it, whose screen may still be on its way out.
+ * Without a game on the fake Lichess it is the demo.
+ */
+const onTable = (page, g) => settles(() => page.locator(`.zone.mine[data-game="${(g ?? game())?.id ?? 'demo'}"]`).isVisible(), 6000);
+const position = (moves) => {
+  const pos = Chess.default();
+  for (const uci of moves) pos.play(normalizeMove(pos, parseUci(uci)));
+  return pos;
+};
+/** True when the board shows exactly the position Lichess has. */
+const agrees = (page, g = game()) => settles(async () => JSON.stringify(await pieces(page)) === JSON.stringify(piecesOf(position(g.moves))), 5000);
+const moveCalls = () => fake.calls(/POST \/api\/board\/game\/\w+\/move\//);
+
+const PROMOTION = { q: 'Donna', r: 'Torre', b: 'Alfiere', n: 'Cavallo' };
+/** Plays our move (two clicks, or a drag) and waits for Lichess to have it. */
+/** Records what happens on the board, for the report of a move that got lost. */
+const trace = (page) =>
+  page.evaluate(() => {
+    if (window.__trace) return;
+    const lines = (window.__trace = []);
+    const host = document.querySelector('.stage .cb');
+    const log = (what) => lines.push(`${Math.round(performance.now())} ${what}`) > 80 && lines.shift();
+    new MutationObserver((records) => {
+      let added = 0;
+      let removed = 0;
+      for (const r of records) {
+        if (r.type === 'childList') {
+          added += r.addedNodes.length;
+          removed += r.removedNodes.length;
+        } else if (r.target === host) log(`host ${r.attributeName}=${host.getAttribute(r.attributeName)}`);
+        else if (r.target.classList?.contains('cb-sq') && r.oldValue !== r.target.className) log(`square ${r.oldValue} -> ${r.target.className}`);
+      }
+      if (added || removed) log(`nodes +${added} -${removed}`);
+    }).observe(host, { attributes: true, attributeFilter: ['class', 'data-side', 'role'], attributeOldValue: true, subtree: true, childList: true });
+    addEventListener('pointerdown', (e) => log(`down ${Math.round(e.clientX)},${Math.round(e.clientY)} on ${e.target.tagName}.${String(e.target.className).slice(0, 30)}`), true);
+    new MutationObserver(() => log(`zones ${[...document.querySelectorAll('.zone')].map((z) => z.className.replace('zone ', '').replace(/svelte-\w+/g, '').trim()).join(',')}`)).observe(document.querySelector('main'), { childList: true, subtree: false });
+  });
+
+async function mine(page, uci, { drag = false, g = game() } = {}) {
+  const before = g.moves.length;
+  await trace(page);
+  await page.evaluate((move) => window.__trace.push(`${Math.round(performance.now())} --- ${move}`), uci);
+  await (drag ? dragMove : clickMove)(page, uci.slice(0, 2), uci.slice(2, 4));
+  if (uci[4]) await page.locator('.cb-promo').getByRole('button', { name: PROMOTION[uci[4]] }).click();
+  const ok = await settles(() => g.moves.length === before + 1, 8000);
+  if (!ok) {
+    const state = await page
+      .evaluate(() => ({
+        marks: [...document.querySelectorAll('.stage .cb-sq')].filter((el) => el.className.trim() !== 'cb-sq' && !/^cb-sq (light|dark)$/.test(el.className.trim())).map((el) => el.className).slice(0, 6),
+        shown: document.querySelectorAll('.moves b').length,
+        side: document.querySelector('.stage .cb')?.getAttribute('data-side'),
+        right: document.querySelector('.zone.right')?.innerText.replace(/\n+/g, ' | ').slice(0, 300),
+        notice: document.querySelector('.notice')?.innerText,
+        trace: window.__trace?.slice(-40),
+      }))
+      .catch((e) => String(e));
+    const last = fake.log.slice(-8).map((e) => `${e.method} ${e.path} ${e.status ?? ''}`);
+    throw new Error(`our move ${uci} did not reach Lichess (moves: ${g.moves.join(' ')}; status ${g.status}; ${JSON.stringify(state)}; last calls: ${last.join(', ')})`);
+  }
+}
+/** The opponent plays, and the list of moves shows it. */
+async function theirs(page, uci, g = game()) {
+  fake.move(g.id, uci);
+  const ok = await settles(async () => (await page.locator('.moves b').count()) === g.moves.length, 8000);
+  if (!ok) throw new Error(`their move ${uci} did not reach the screen`);
+}
+/** Plays a whole line: our moves on the board, theirs from Lichess. */
+async function playLine(page, line, color, g = game()) {
+  for (let i = g.moves.length; i < line.length; i++) {
+    if ((i % 2 === 0) === (color === 'white')) await mine(page, line[i], { drag: i % 4 < 2, g });
+    else await theirs(page, line[i], g);
+  }
+}
+const seekButton = (page) => page.getByRole('button', { name: 'Cerca avversario' });
+/** Looks for an opponent and gets one. */
+async function paired(page, options = {}) {
+  await seekButton(page).click();
+  if (!(await settles(() => fake.seeks.size === 1, 6000))) throw new Error('the seek did not reach Lichess');
+  const g = fake.pair(options);
+  if (!(await onTable(page, g))) throw new Error('the game did not open');
+  return g;
+}
+const title = (page) => page.title();
+const digits = (page, side) => page.locator(`.zone.${side} .clock`).evaluate((el) => el.textContent.replace(/\s/g, ''));
+const result = (page) => page.locator('.result').innerText();
+/** Everything a secret could hide in. */
+const leaks = (seen, secrets) => {
+  const haystack = [...seen.console, ...seen.errors, ...seen.requests.filter((u) => !u.includes('/api/token') && !u.includes('?code=')), ...seen.urls.filter((u) => !u.includes('?code='))].join('\n');
+  return secrets.filter((s) => s && haystack.includes(s));
+};
+const token = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('scacchi:lichess') ?? '{}').token);
+const elsewhere = (seen) => seen.requests.filter((u) => !u.startsWith(BASE) && !u.startsWith('https://lichess.org/') && !u.startsWith('data:'));
+
+// White castles short, takes en passant, promotes and mates; Black castles long.
+const GAME_WHITE = ['e2e4', 'd7d5', 'e4e5', 'f7f5', 'e5f6', 'b8c6', 'f6g7', 'c8f5', 'g7h8q', 'd8d7', 'g1f3', 'e8c8', 'f1e2', 'e7e6', 'e1g1', 'a7a6', 'b1c3', 'f8e7', 'c3b5', 'c6b8', 'b5a7'];
+// Black takes en passant, promotes, castles long and mates; White castles short.
+const GAME_BLACK = ['h2h3', 'e7e5', 'a2a3', 'e5e4', 'd2d4', 'e4d3', 'g1f3', 'd3c2', 'd1d2', 'c2b1q', 'e2e3', 'b8c6', 'f1e2', 'd7d6', 'e1g1', 'c8f5', 'g1h1', 'd8d7', 'h1g1', 'e8c8', 'g1h1', 'b1b2', 'f3e5', 'f5e4', 'f1g1', 'd7h3'];
+const sent = (g) => moveCalls().filter((c) => c.path.includes(`/${g.id}/`)).map((c) => c.path.split('/').at(-1));
+
+
+/* ------------------------------------------------------------------ */
+
+await group('Rapid 10+0 as White and as Black, from the seek to mate', async () => {
+  const { context, page, seen } = await start();
+  await page.addInitScript(() => {});
+  check('10+0 is the first time and the chosen one', (await page.locator('.times [role=radio]').first().innerText()).startsWith('10+0') && (await page.locator('.times [aria-checked=true]').innerText()).startsWith('10+0'));
+  check('no "3 giorni" for now', !(await page.getByText('3 giorni').count()));
+  check('rated is the default kind of game', (await page.getByRole('radiogroup', { name: 'Tipo di partita' }).getByRole('radio', { checked: true }).innerText()).trim() === 'Classificata');
+  await page.screenshot({ path: `${SHOTS}/lichess-scelta.png` });
+
+  await seekButton(page).click();
+  check('seek: it reaches Lichess', await settles(() => fake.seeks.size === 1, 6000));
+  const seek = fake.lastSeek;
+  check('seek: rated, 10 minutes, no increment, no colour and no rating range', seek.rated === true && seek.time === 10 && seek.increment === 0 && seek.color === null && seek.ratingRange === null, JSON.stringify({ ...seek, stream: undefined }));
+  const order = fake.log.map((e) => `${e.method} ${e.path}`);
+  check('seek: the stream of events was open first', order.indexOf('GET /api/stream/event') >= 0 && order.indexOf('GET /api/stream/event') < order.indexOf('POST /api/board/seek'));
+  check('seek: the screen says what it is looking for', await says(page, 'Cerco un avversario per una 10+0 classificata'));
+  check('seek: "Annulla" is in evidence', await page.getByRole('button', { name: 'Annulla' }).isVisible());
+  check('seek: the time passes on screen', await settles(async () => /0:0[1-9]/.test(await text(page, '.elapsed')), 4000));
+  check('seek: the tab says so', (await title(page)).startsWith('Cerco un avversario'), await title(page));
+  await page.screenshot({ path: `${SHOTS}/lichess-ricerca.png` });
+
+  let g = fake.pair({ color: 'white' });
+  check('found: the game opens', await onTable(page));
+  check('found: the tab says it is our turn', await settles(async () => (await title(page)).startsWith('Tocca a te')), await title(page));
+  check('found: the icon of the tab is marked', (await page.locator('link[rel=icon]').getAttribute('href')).includes('icon-turn'));
+  check('found: the seek is closed, not cancelled', fake.seeks.size === 0 && fake.seeksCancelled === 0 && fake.open('seek').length === 0);
+  check('found: White at the bottom', (await page.locator('.stage .cb').getAttribute('data-side')) === 'white');
+  check('found: the opponent and the kind of game are named', (await says(page, 'Rivale')) && (await says(page, '10+0 classificata')));
+  check('before the first moves: the game can be called off', await page.getByRole('button', { name: 'Annulla partita' }).isVisible());
+  check('before the first moves: the countdown for the first move', await says(page, 'secondi per la prima mossa'));
+  await sleep(1300);
+  check('before the first moves: both clocks stand still', (await digits(page, 'mine')) === '10:00' && (await digits(page, 'them')) === '10:00');
+  await page.screenshot({ path: `${SHOTS}/lichess-inizio.png` });
+
+  await mine(page, GAME_WHITE[0]);
+  await sleep(1200);
+  check('after one move: the clocks still stand', (await digits(page, 'mine')) === '10:00' && (await digits(page, 'them')) === '10:00');
+  check('after one move: the tab no longer calls', (await title(page)).startsWith('Partita trovata') && (await page.locator('link[rel=icon]').getAttribute('href')) === './icon.svg', await title(page));
+  await theirs(page, GAME_WHITE[1]);
+  check('after two moves: resigning takes the place of calling off', (await page.getByRole('button', { name: 'Abbandona' }).isVisible()) && !(await page.getByRole('button', { name: 'Annulla partita' }).count()));
+  check('after two moves: our clock runs', await settles(async () => (await digits(page, 'mine')) !== '10:00', 3000));
+  check('after two moves: theirs does not', (await digits(page, 'them')) === '10:00');
+
+  await playLine(page, GAME_WHITE, 'white');
+  check('White: the board ends where Lichess does', await agrees(page, g));
+  check('White: every move was sent once, in its plain form', JSON.stringify(sent(g)) === JSON.stringify(GAME_WHITE.filter((_, i) => i % 2 === 0)), sent(g).join(' '));
+  check('White: en passant, promotion and short castling among them', sent(g).includes('e5f6') && sent(g).includes('g7h8q') && sent(g).includes('e1g1'));
+  check('White: the game is over on Lichess, by mate', g.status === 'mate' && g.winner === 'white');
+  check('White: "Hai vinto", by checkmate', await settles(async () => /Hai vinto[\s\S]*Scacco matto/.test(await result(page))), await result(page).catch(() => ''));
+  check('White: the rating change is shown', await settles(async () => (await result(page)).includes('+7 punti')), await result(page));
+  check('White: the list of moves is in Italian notation', (await page.locator('.moves').innerText()).includes('Ca7#') && (await page.locator('.moves').innerText()).includes('O-O-O'));
+  check('White: the stream of the game is closed', await settles(() => fake.open('game').length === 0));
+  check('White: the tab is quiet again', await settles(async () => (await title(page)) === 'Gioca · Scacchi'), await title(page));
+  const again = page.getByRole('button', { name: 'Un’altra 10+0' });
+  check('end: the main action is another 10+0', (await again.isVisible()) && (await again.evaluate((el) => el.classList.contains('main'))));
+  check('end: rematch, change of time and Lichess are at hand', (await page.getByRole('button', { name: 'Rivincita' }).isVisible()) && (await page.getByRole('button', { name: 'Cambia tempo' }).isVisible()));
+  const link = page.getByRole('link', { name: 'Apri su Lichess' });
+  check('end: the link goes to the game on Lichess, in a new window', (await link.getAttribute('href')) === `https://lichess.org/${g.id}/white` && (await link.getAttribute('target')) === '_blank' && (await link.getAttribute('rel')).includes('noopener'));
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/lichess-fine.png` });
+
+  // Another one, with the same choices: this time as Black, and Lichess writes castling as "king takes rook".
+  fake.castlingAsRook = true;
+  await again.click();
+  check('another: a new seek with the same choices', await settles(() => fake.seeks.size === 1, 6000) && fake.lastSeek !== seek && fake.lastSeek.rated && fake.lastSeek.time === 10 && fake.lastSeek.increment === 0);
+  g = fake.pair({ color: 'black' });
+  check('Black: the game opens', await onTable(page));
+  check('Black: Black at the bottom', await settles(async () => (await page.locator('.stage .cb').getAttribute('data-side')) === 'black'), `${await page.locator('.stage .cb').getAttribute('data-side')} ${await page.locator('.zone.mine').count()} ${JSON.stringify(await page.evaluate(() => document.querySelector('.zone.mine .self')?.innerText))}`);
+  check('Black: the tab says a game was found, not that it is our turn', await settles(async () => (await title(page)).startsWith('Partita trovata')), await title(page));
+  check('Black: the opponent has the countdown for the first move', await says(page, 'L’avversario ha'));
+  await playLine(page, GAME_BLACK, 'black', g);
+  check('Black: the board ends where Lichess does', await agrees(page, g));
+  check('Black: Lichess wrote castling as king takes rook, and we read it', g.moves.includes('e1h1') && g.moves.includes('e8a8'));
+  check('Black: we sent long castling as the two squares of the king', sent(g).includes('e8c8') && !sent(g).includes('e8a8'), sent(g).join(' '));
+  check('Black: every move was sent once', JSON.stringify(sent(g)) === JSON.stringify(GAME_BLACK.filter((_, i) => i % 2 === 1)), sent(g).join(' '));
+  check('Black: "Hai vinto", by checkmate', await settles(async () => /Hai vinto[\s\S]*Scacco matto/.test(await result(page))), await result(page).catch(() => ''));
+
+  check('one request at a time, for two whole games', fake.overlaps === 0, String(fake.overlaps));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  check('the token is nowhere in the console or in an address', leaks(seen, [await token(page)]).length === 0);
+  check('nothing was asked outside the app and Lichess', elsewhere(seen).length === 0, elsewhere(seen).join(' '));
+  await context.close();
+});
+
+await group('Premove: legal, illegal, cancelled, promotion', async () => {
+  const { context, page, seen } = await start();
+  let g = await paired(page, { color: 'white' });
+  await mine(page, 'e2e4');
+  // During the opponent's turn: one move, chosen in advance.
+  await clickMove(page, 'd2', 'd4');
+  check('premove: two squares are marked, in their own way', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2));
+  check('premove: nothing is sent yet', sent(g).length === 1);
+  await page.screenshot({ path: `${SHOTS}/lichess-premove.png` });
+  // Another choice replaces it: there is only one.
+  await clickMove(page, 'g1', 'f3');
+  check('premove: a new choice replaces the old one', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2));
+  await theirs(page, 'e7e5');
+  check('premove: it is played as soon as the opponent moves', await settles(() => g.moves.length === 3 && g.moves[2] === 'g1f3', 4000), g.moves.join(' '));
+  check('premove: played once', sent(g).filter((m) => m === 'g1f3').length === 1 && sent(g).length === 2);
+  check('premove: the marks are gone', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 0));
+  check('premove: the board agrees with Lichess', await agrees(page, g));
+
+  // A move that will not be legal: the queen cannot jump to d8.
+  await dragMove(page, 'd1', 'd8');
+  check('illegal premove: marked all the same, nothing is revealed', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2));
+  await theirs(page, 'b8c6');
+  await sleep(600);
+  check('illegal premove: nothing is sent', sent(g).length === 2 && g.moves.length === 4);
+  check('illegal premove: it is dropped, and it is our turn', (await page.locator('.cb-sq.pre').count()) === 0 && g.pos.turn === 'white');
+
+  // Cancelled with the right button, with Esc, and by clicking elsewhere.
+  await mine(page, 'd2d4');
+  await clickMove(page, 'f1', 'c4');
+  await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2);
+  const at = await point(page, 'a5');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  check('cancelled: the right button takes the premove back', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 0));
+  await clickMove(page, 'f1', 'c4');
+  await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2);
+  await page.keyboard.press('Escape');
+  check('cancelled: Esc takes the premove back', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 0));
+  await clickMove(page, 'f1', 'c4');
+  await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2);
+  await page.mouse.click(at.x, at.y);
+  check('cancelled: a click on an empty square takes the premove back', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 0));
+  await theirs(page, 'e5d4');
+  await sleep(600);
+  check('cancelled: nothing is played when the opponent moves', sent(g).length === 3 && g.moves.length === 6);
+  check('cancelled: the board agrees with Lichess', await agrees(page, g));
+
+  // A premove that promotes: to a queen, without asking.
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  g = fake.pair({ color: 'white', moves: GAME_WHITE.slice(0, 7) });
+  await settles(async () => (await page.locator('.moves b').count()) === 7, 6000);
+  await clickMove(page, 'g7', 'h8');
+  check('promotion: the premove is marked, and no piece is asked', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2) && (await page.locator('.cb-promo').count()) === 0);
+  await theirs(page, 'c8f5', g);
+  check('promotion: the pawn becomes a queen as soon as it can', await settles(() => g.moves[8] === 'g7h8q', 4000), g.moves.join(' '));
+  check('promotion: the board agrees with Lichess', await agrees(page, g));
+
+  // A piece chosen while the opponent thinks stays chosen when the move arrives.
+  const knight = await point(page, 'g1');
+  await page.mouse.click(knight.x, knight.y);
+  check('chosen early: its squares are offered', await settles(async () => (await page.locator('.cb-sq.dot').count()) === 3));
+  await theirs(page, 'd8d7', g);
+  check('chosen early: still chosen after the opponent has moved', await settles(async () => (await page.locator('.cb-sq.dot').count()) === 3) && sent(g).length === 1, `${await page.locator('.cb-sq.dot').count()} ${sent(g).join(' ')}`);
+  const f3 = await point(page, 'f3');
+  await page.mouse.click(f3.x, f3.y);
+  check('chosen early: one click plays it', await settles(() => g.moves[10] === 'g1f3', 4000), g.moves.join(' '));
+  check('chosen early: the board agrees with Lichess', await agrees(page, g));
+  check('one request at a time', fake.overlaps === 0);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('The network falls before, during and after a move', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'white' });
+  await mine(page, 'e2e4');
+  await theirs(page, 'e7e5');
+
+  // During: the request leaves, and the connection breaks before Lichess acts on it.
+  let streams = fake.calls(/GET \/api\/board\/game\/stream/).length;
+  fake.latency = 220;
+  fake.once(/POST \/api\/board\/game\/\w+\/move\//, 'drop');
+  await clickMove(page, 'g1', 'f3');
+  check('lost on the way: the move arrives in the end', await settles(() => g.moves.length === 3, 12_000), g.moves.join(' '));
+  check('lost on the way: the game was looked at again before sending it again', fake.calls(/GET \/api\/board\/game\/stream/).length === streams + 1);
+  check('lost on the way: it is on Lichess once', g.moves.filter((m) => m === 'g1f3').length === 1);
+  await theirs(page, 'b8c6');
+
+  // After: Lichess plays the move, and the answer never comes back.
+  fake.once(/POST \/api\/board\/game\/\w+\/move\//, 'dropAfter');
+  await clickMove(page, 'f1', 'c4');
+  check('answer lost: the move is on Lichess', await settles(() => g.moves.length === 5, 6000));
+  await sleep(1500);
+  check('answer lost: the move is on Lichess once, and nothing else was played', g.moves.length === 5 && g.moves.filter((m) => m === 'f1c4').length === 1, g.moves.join(' '));
+  check('answer lost: the board agrees with Lichess', await agrees(page, g));
+  check('answer lost: no refusal is shown', !(await page.getByText('non ha accettato').count()));
+  await theirs(page, 'g8f6');
+
+  // After, and the browser sends the request again by itself: Lichess now refuses a move it has played.
+  fake.latency = 0;
+  fake.once(/POST \/api\/board\/game\/\w+\/move\//, 'playedButRefused');
+  await clickMove(page, 'b1', 'c3');
+  check('played but refused: the move is on Lichess', await settles(() => g.moves.length === 7, 6000));
+  await sleep(1200);
+  check('played but refused: the piece stays where it is', (await agrees(page, g)) && (await pieces(page)).includes('wn@c3'));
+  check('played but refused: no refusal is shown, because there was none', !(await page.getByText('non ha accettato').count()));
+  await theirs(page, 'f8c5');
+
+  // Before: there is no network at all when the move is made.
+  await context.setOffline(true);
+  fake.cut('game');
+  fake.cut('event');
+  await clickMove(page, 'd2', 'd3');
+  check('offline: the piece has moved all the same', await settles(async () => (await pieces(page)).includes('wp@d3')));
+  check('offline: a small clear notice', await says(page, 'Connessione persa, sto riprovando'));
+  const shown = await digits(page, 'them');
+  await page.screenshot({ path: `${SHOTS}/lichess-senza-rete.png` });
+  check('offline: nothing reached Lichess', g.moves.length === 8);
+  await sleep(2500);
+  check('offline: the clock keeps running on screen', (await digits(page, 'them')) !== shown || (await digits(page, 'mine')) !== '10:00');
+  await context.setOffline(false);
+  check('back online: the move arrives, once', await settles(() => g.moves.length === 9 && g.moves[8] === 'd2d3', 15_000), g.moves.join(' '));
+  check('back online: the notice goes away', await settles(async () => !(await page.getByText('Connessione persa').count()), 6000));
+  await sleep(800);
+  check('back online: no move twice on Lichess', new Set(g.moves).size === g.moves.length);
+  check('back online: the board agrees with Lichess', await agrees(page, g));
+  await theirs(page, 'd7d6');
+  await mine(page, 'e1g1');
+  check('the game goes on as if nothing had happened', g.moves.length === 11 && (await agrees(page, g)));
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('A move Lichess refuses comes back', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'white' });
+  await mine(page, 'e2e4');
+  await theirs(page, 'e7e5');
+  fake.once(/POST \/api\/board\/game\/\w+\/move\//, { status: 400, body: { error: 'Not your turn, or game already over' } });
+  await clickMove(page, 'g1', 'f3');
+  check('refused: the player is told why', await says(page, 'Lichess non ha accettato la mossa: non è il tuo turno'));
+  check('refused: the piece is back where Lichess has it', await agrees(page, g));
+  check('refused: the list of moves is the one of Lichess', (await page.locator('.moves b').count()) === 2);
+  await mine(page, 'g1f3');
+  check('refused: the same move can be played again', g.moves[2] === 'g1f3' && (await agrees(page, g)));
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('A stream of the game that hangs is opened again', async () => {
+  const { context, page, seen } = await start();
+  fake.keepAlive = 1000;
+  const g = await paired(page, { color: 'white' });
+  await mine(page, 'e2e4');
+  const opened = fake.calls(/GET \/api\/board\/game\/stream/).length;
+  const at = Date.now();
+  fake.stall('game');
+  // The opponent moves, and nothing tells us.
+  fake.move(g.id, 'e7e5');
+  const back = await settles(async () => (await page.locator('.moves b').count()) === 2, 21_000);
+  check('hung stream: opened again within 20 seconds', back && Date.now() - at <= 20_000, `${Date.now() - at} ms`);
+  check('hung stream: one new connection, the old one closed', fake.calls(/GET \/api\/board\/game\/stream/).length === opened + 1 && fake.open('game').length === 1);
+  check('hung stream: the board has the move that was missed', await agrees(page, g));
+  await mine(page, 'g1f3');
+  check('hung stream: the game goes on', g.moves.length === 3);
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('The page is reloaded, closed and reopened in the middle of a game', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'black', time: { white: 421_000, black: 337_000 } });
+  await playLine(page, GAME_BLACK.slice(0, 9), 'black', g);
+  await page.reload();
+  check('reload: the game comes back by itself', await onTable(page));
+  check('reload: Black at the bottom', (await page.locator('.stage .cb').getAttribute('data-side')) === 'black');
+  check('reload: the position is the one of Lichess', await agrees(page, g));
+  check('reload: the moves are all there', await settles(async () => (await page.locator('.moves b').count()) === 9));
+  const near = (shown, ms) => {
+    const [m, s] = shown.split(':').map(Number);
+    return Math.abs((m * 60 + s) * 1000 - ms) <= 1500;
+  };
+  let clocks = fake.clock(g.id);
+  check('reload: the clocks are the ones of Lichess', near(await digits(page, 'mine'), clocks.black) && near(await digits(page, 'them'), clocks.white), `${await digits(page, 'mine')} ${await digits(page, 'them')} / ${JSON.stringify(clocks)}`);
+  check('reload: nothing was sent again', sent(g).length === 4);
+  await mine(page, GAME_BLACK[9], { g });
+  check('reload: the game goes on, promotion included', g.moves[9] === 'c2b1q' && (await agrees(page, g)));
+
+  // The tab is closed and another one is opened, as after a restart of the browser.
+  await page.close();
+  const second = await openPage(browser, { context });
+  await second.page.goto(`${BASE}#/aspetto`);
+  check('reopened: the game takes the screen, whatever the address was', await onTable(second.page));
+  check('reopened: we are in Gioca', second.page.url().endsWith('#/gioca'));
+  check('reopened: the position is the one of Lichess', await agrees(second.page, g));
+  clocks = fake.clock(g.id);
+  check('reopened: the clocks are the ones of Lichess', near(await digits(second.page, 'mine'), clocks.black) && near(await digits(second.page, 'them'), clocks.white));
+  check('reopened: one stream of events, one of the game', await settles(() => fake.open('event').length === 1 && fake.open('game').length === 1));
+  check('no errors in the console', problems(seen).length === 0 && problems(second.seen).length === 0, [...problems(seen), ...problems(second.seen)].join(' | '));
+  await context.close();
+});
+
+await group('429 while looking for an opponent and during a game', async () => {
+  const { context, page, seen } = await start();
+  await page.clock.install();
+  const plain = () => fake.log.filter((e) => !/stream|seek/.test(e.path)).length;
+
+  fake.once(/POST \/api\/board\/seek/, { status: 429 });
+  await seekButton(page).click();
+  check('429 on the seek: a clear message', await says(page, 'Troppe richieste'));
+  check('429 on the seek: the button waits', await settles(() => seekButton(page).isDisabled()));
+  await page.screenshot({ path: `${SHOTS}/lichess-429.png` });
+  let seeks = fake.calls(/POST \/api\/board\/seek/).length;
+  let before = plain();
+  await page.clock.runFor(50_000);
+  check('429 on the seek: nothing is asked for a minute', fake.calls(/POST \/api\/board\/seek/).length === seeks && plain() === before);
+  check('429 on the seek: the countdown is on screen', await says(page, 'Si riparte tra 0:0'));
+  await page.clock.runFor(11_000);
+  check('429 on the seek: after a minute one can try again', await settles(() => seekButton(page).isEnabled()));
+  await seekButton(page).click();
+  check('429 on the seek: the new seek goes through', await settles(() => fake.seeks.size === 1, 6000));
+  const g = fake.pair({ color: 'white' });
+  await onTable(page);
+  await mine(page, 'e2e4');
+  await theirs(page, 'e7e5');
+
+  fake.once(/POST \/api\/board\/game\/\w+\/move\//, { status: 429 });
+  await clickMove(page, 'g1', 'f3');
+  check('429 on a move: a clear message', await says(page, 'Troppe richieste'));
+  await settles(() => sent(g).length === 2);
+  before = plain();
+  await page.clock.runFor(50_000);
+  check('429 on a move: nothing is sent for a minute', sent(g).length === 2 && plain() === before, sent(g).join(' '));
+  check('429 on a move: the move is still on the board', (await pieces(page)).includes('wn@f3'));
+  await page.clock.runFor(11_000);
+  check('429 on a move: it goes as soon as the minute is over', await settles(() => g.moves.length === 3 && g.moves[2] === 'g1f3', 8000), g.moves.join(' '));
+  check('429 on a move: sent again once', sent(g).filter((m) => m === 'g1f3').length === 2);
+  check('429: the board agrees with Lichess', await agrees(page, g));
+  check('429: never two requests at once', fake.overlaps === 0);
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Looking for an opponent: cancelling, expiry, kinds of game, refusals', async () => {
+  const { context, page, seen } = await start();
+  // Cancelled just while Lichess pairs: the game wins.
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  await page.getByRole('button', { name: 'Annulla' }).click();
+  check('cancel: the seek is withdrawn by closing the connection', await settles(() => fake.seeksCancelled === 1 && fake.open('seek').length === 0));
+  check('cancel: the screen is the one before', await settles(() => seekButton(page).isVisible()));
+  let g = fake.startGame({ color: 'black', source: 'lobby' });
+  check('cancel while the opponent arrives: the game opens', await onTable(page));
+  check('cancel while the opponent arrives: it is the game of Lichess', await settles(async () => (await page.locator('.stage .cb').getAttribute('data-side')) === 'black') && (await says(page, 'Rivale')));
+  await page.getByRole('button', { name: 'Annulla partita' }).click();
+  check('called off: Lichess aborts the game', await settles(() => g.status === 'aborted'));
+  check('called off: "Annullata"', await settles(async () => /Annullata[\s\S]*nessun punto/.test(await result(page))), await result(page).catch(() => ''));
+  await page.getByRole('button', { name: 'Cambia tempo' }).click();
+  check('change of time: back to the choices', await settles(() => seekButton(page).isVisible()));
+
+  // A casual game waits in the lobby: say so, send it, remember it.
+  await page.getByRole('radio', { name: 'Amichevole' }).click();
+  check('casual: one line says it can take much longer', await says(page, 'può volerci molto di più'));
+  await page.getByRole('radio', { name: /^15\+10/ }).click();
+  await page.reload();
+  await settles(() => seekButton(page).isVisible(), 6000);
+  check('the choices are remembered between visits', (await page.locator('.times [aria-checked=true]').innerText()).startsWith('15+10') && (await page.getByRole('radio', { name: 'Amichevole' }).getAttribute('aria-checked')) === 'true');
+  await settles(() => fake.open('event').length === 1, 5000);
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  check('casual 15+10: sent as minutes and seconds, not rated', fake.lastSeek.rated === false && fake.lastSeek.time === 15 && fake.lastSeek.increment === 10);
+  check('casual 15+10: the wait names it', await says(page, 'Cerco un avversario per una 15+10 amichevole'));
+
+  // The seek ends without an opponent: once more by itself, then the player decides.
+  let posts = fake.calls(/POST \/api\/board\/seek/).length;
+  fake.expireSeek();
+  check('expired: it tries again by itself', await settles(() => fake.calls(/POST \/api\/board\/seek/).length === posts + 1 && fake.seeks.size === 1, 8000));
+  fake.expireSeek();
+  check('expired twice: it asks the player', await says(page, 'Nessun avversario per ora'));
+  check('expired twice: no third attempt by itself', fake.calls(/POST \/api\/board\/seek/).length === posts + 1 && fake.seeks.size === 0);
+
+  // Refusals of Lichess, in words.
+  fake.once(/POST \/api\/board\/seek/, { status: 400, body: { error: 'You have been temporarily banned from the lobby for aborting too many games.' } });
+  await seekButton(page).click();
+  check('refused: a suspension is explained', await says(page, 'Lichess ti ha sospeso per un po’'));
+  fake.once(/POST \/api\/board\/seek/, { status: 403, body: { error: 'Missing scope' } });
+  await seekButton(page).click();
+  check('refused: a missing permission is explained', await says(page, 'Manca il permesso per giocare'));
+  fake.once(/POST \/api\/board\/seek/, { status: 400, body: { error: 'Something new from Lichess' } });
+  await seekButton(page).click();
+  check('refused: an unknown reason is passed on as it is', await says(page, '«Something new from Lichess»'));
+  fake.once(/POST \/api\/board\/seek/, 'drop');
+  await seekButton(page).click();
+  check('refused: no network is explained', await says(page, 'Non riesco a raggiungere Lichess'));
+  check('after every refusal the screen is the normal one', await seekButton(page).isEnabled());
+
+  // A game already going on (started elsewhere) opens by itself.
+  g = fake.startGame({ color: 'white', source: 'friend', moves: ['e2e4', 'e7e5'] });
+  check('a game started elsewhere opens by itself', await onTable(page) && (await agrees(page, g)));
+  check('one request at a time', fake.overlaps === 0);
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Computer and friends', async () => {
+  const { context, page, seen } = await start();
+  // The computer: the way to try everything without risking points.
+  fake.aiColor = 'black';
+  fake.aiAuto = true;
+  await page.getByRole('radio', { name: /Computer/ }).click();
+  await page.getByRole('radiogroup', { name: 'Livello del computer' }).getByRole('radio', { name: '3' }).click();
+  await page.getByRole('radio', { name: /^30\+20/ }).click();
+  await mainButton(page).click();
+  check('computer: the game opens', await onTable(page));
+  check('computer: level, and the clock in seconds', fake.lastAi.level === 3 && fake.lastAi.limit === 1800 && fake.lastAi.increment === 20, JSON.stringify(fake.lastAi));
+  let g = game();
+  check('computer: we are Black, and it moves first by itself', await settles(() => g.moves.length === 1, 4000) && (await page.locator('.stage .cb').getAttribute('data-side')) === 'black');
+  check('computer: named with its level, not rated', (await says(page, 'Computer, livello 3')) && (await says(page, '30+20 amichevole')));
+  check('computer: no chat and no rematch with a machine', !(await page.getByRole('button', { name: 'Chat' }).count()));
+  await mine(page, 'e7e5', { g });
+  check('computer: it answers', await settles(() => g.moves.length === 3, 4000) && (await agrees(page, g)));
+  await page.getByRole('button', { name: 'Abbandona' }).click();
+  check('resign: the first press only asks', (await says(page, 'Confermi? Abbandona')) && g.status === 'started');
+  await page.getByRole('button', { name: 'Confermi? Abbandona' }).click();
+  check('resign: "Hai perso", you resigned', await settles(async () => /Hai perso[\s\S]*Hai abbandonato/.test(await result(page))), await result(page).catch(() => ''));
+  check('computer: no rating change is shown', !(await result(page)).includes('punti'));
+  check('computer: the next one is offered with the same time', await page.getByRole('button', { name: 'Un’altra 30+20' }).isVisible());
+  fake.aiAuto = false;
+  await page.getByRole('button', { name: 'Un’altra 30+20' }).click();
+  check('another against the computer: asked with the same choices', await settles(() => fake.games.size === 2 && fake.lastAi.level === 3 && fake.lastAi.limit === 1800, 5000) && (await onTable(page)));
+  fake.finish(game().id, 'aborted');
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await page.getByRole('button', { name: 'Cambia tempo' }).click();
+
+  // A friend, by username.
+  await page.getByRole('radio', { name: /Un amico/ }).click();
+  await page.getByRole('radio', { name: /^10\+0/ }).click();
+  const field = page.getByLabel('Nome utente del tuo amico su Lichess');
+  await mainButton(page).click();
+  check('friend: without a name nothing is sent', (await says(page, 'Scrivi il nome utente')) && fake.calls(/POST \/api\/challenge\/(?!ai$)\w+$/).length === 0);
+  await field.fill('nessuno');
+  await mainButton(page).click();
+  check('friend: an unknown name is explained', await says(page, 'Non trovo «nessuno» su Lichess'));
+  await field.fill('Amica');
+  await page.getByRole('radio', { name: 'Amichevole' }).click();
+  await page.screenshot({ path: `${SHOTS}/lichess-scelta-amico.png` });
+  await field.press('Enter');
+  check('friend: the challenge is kept alive by an open request', await settles(() => fake.open('challenge').length === 1, 5000));
+  const c = fake.lastChallenge;
+  check('friend: 10+0 in seconds, casual', c.limit === 600 && c.increment === 0 && c.rated === false && c.dest.id === 'amica');
+  check('friend: the wait names the friend', await says(page, 'Aspetto la risposta di Amica'));
+  fake.answerChallenge(c.id, false, 'later');
+  check('friend: a refusal is explained', await says(page, 'Amica non può adesso'));
+  await mainButton(page).click();
+  await settles(() => fake.open('challenge').length === 1, 5000);
+  const cancelled = fake.lastChallenge;
+  await page.getByRole('button', { name: 'Annulla' }).click();
+  check('friend: cancelling withdraws the challenge', await settles(() => cancelled.status === 'canceled' && fake.open('challenge').length === 0));
+  await mainButton(page).click();
+  await settles(() => fake.open('challenge').length === 1 && fake.lastChallenge !== cancelled, 5000);
+  fake.answerChallenge(fake.lastChallenge.id, true);
+  check('friend: accepted, the game opens', await onTable(page));
+  g = game();
+  check('friend: it is the game of the challenge', g.id === fake.lastChallenge.id && (await says(page, 'Amica')));
+  check('friend: the request of the challenge is closed', await settles(() => fake.open('challenge').length === 0));
+
+  // A challenge that arrives during a game does not show: never while playing.
+  const during = fake.challengeMe({ from: fake.users.rivale });
+  await sleep(700);
+  check('a challenge during a game does not disturb', !(await page.getByText('ti sfida').count()));
+  // The chat is hidden; a message leaves a discreet sign, and is always text.
+  fake.opponent(g.id).chat('<img src=x onerror=alert(1)><b>ciao</b>');
+  const chat = page.getByRole('button', { name: /Chat/ });
+  check('chat: a discreet sign says a message came', await settles(async () => (await chat.locator('.unread').count()) === 1));
+  check('chat: closed until asked', !(await page.locator('.chat').count()));
+  await chat.click();
+  check('chat: the message is text, never markup', (await page.locator('.chat li').innerText()).includes('<img src=x onerror=alert(1)><b>ciao</b>') && (await page.locator('.chat img').count()) === 0);
+  check('chat: read, the sign goes away', (await chat.locator('.unread').count()) === 0);
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  fake.opponent(g.id).resign();
+  check('they resign: "Hai vinto"', await settles(async () => /Hai vinto[\s\S]*L’avversario ha abbandonato/.test(await result(page))), await result(page).catch(() => ''));
+  check('casual: no rating change is shown', !(await result(page)).includes('punti'));
+
+  // Rematch: a new challenge to the same person.
+  await page.getByRole('button', { name: 'Rivincita' }).click();
+  check('rematch: a new challenge to the same opponent, same time and kind', await settles(() => fake.open('challenge').length === 1 && fake.lastChallenge.dest.id === 'amica' && fake.lastChallenge.limit === 600 && fake.lastChallenge.rated === false, 5000));
+  await page.getByRole('button', { name: 'Annulla' }).click();
+
+  // Challenges received: name, rating, time, accept and decline.
+  check('received: the challenge that came during the game is shown now', await says(page, 'Rivale 1540 ti sfida'));
+  await page.getByRole('group', { name: 'Sfida di Rivale' }).getByRole('button', { name: 'Rifiuta' }).click();
+  check('received: declined on Lichess', await settles(() => during.status === 'declined') && !(await page.getByRole('group', { name: /Sfida di/ }).count()));
+  const incoming = fake.challengeMe({ rated: true, limit: 900, increment: 10 });
+  check('received: name, rating, time and kind', (await says(page, 'Amica 1490 ti sfida')) && (await says(page, '15+10')) && (await page.getByRole('group', { name: 'Sfida di Amica' }).innerText()).includes('classificata'));
+  await page.screenshot({ path: `${SHOTS}/lichess-sfida-ricevuta.png` });
+  fake.cancelChallenge(incoming.id);
+  check('received: withdrawn by the challenger, it disappears', await settles(async () => !(await page.getByRole('group', { name: /Sfida di/ }).count())));
+  fake.challengeMe({ finalColor: 'black' });
+  await page.getByRole('group', { name: 'Sfida di Amica' }).getByRole('button', { name: 'Accetta' }).click();
+  check('received: accepted, the game opens with our colour', await onTable(page) && (await settles(async () => (await page.locator('.stage .cb').getAttribute('data-side')) === 'black')));
+  check('one request at a time', fake.overlaps === 0);
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Draw, takeback, time, an opponent who leaves, and the other endings', async () => {
+  const { context, page, seen } = await start();
+  const next = async (options) => {
+    if (await page.locator('.result').count()) await page.getByRole('button', { name: 'Cambia tempo' }).click();
+    await settles(() => seekButton(page).isVisible(), 5000);
+    return paired(page, options);
+  };
+  let g = await paired(page, { color: 'white' });
+  await mine(page, 'e2e4');
+  await theirs(page, 'e7e5');
+
+  // Draw: ours stays visible while it stands; theirs comes with two answers.
+  await page.getByRole('button', { name: 'Patta' }).click();
+  check('draw: our offer is on Lichess', await settles(() => g.draw === 'white'));
+  check('draw: it stays visible, and cannot be offered twice', (await says(page, 'Hai proposto la patta')) && (await page.getByRole('button', { name: 'Patta' }).isDisabled()));
+  fake.opponent(g.id).declineDraw();
+  check('draw: declined, the notice goes away', await settles(async () => !(await page.getByText('Hai proposto la patta').count())));
+  fake.opponent(g.id).offerDraw();
+  const offer = page.getByRole('group', { name: 'Proposta di patta' });
+  check('draw: their offer appears with accept and decline', (await settles(() => offer.isVisible())) && (await offer.getByRole('button').count()) === 2);
+  const box = await offer.boundingBox();
+  const board = await page.locator('.stage .cb').boundingBox();
+  check('draw: beside the board, never over it', box.x >= board.x + board.width || box.x + box.width <= board.x);
+  await page.screenshot({ path: `${SHOTS}/lichess-patta.png` });
+  await offer.getByRole('button', { name: 'Rifiuta' }).click();
+  check('draw: declined on Lichess', await settles(() => g.draw === null && fake.calls(/draw\/no/).length === 1) && (await settles(async () => !(await offer.count()))));
+
+  // Takeback, both ways: the list of moves gets shorter.
+  await mine(page, 'g1f3');
+  await page.getByRole('button', { name: 'Riprendi' }).click();
+  check('takeback: our request is on Lichess and on screen', await settles(() => g.takeback === 'white') && (await says(page, 'Hai chiesto di riprendere la mossa')));
+  fake.opponent(g.id).proposeTakeback();
+  check('takeback accepted: the move is gone from Lichess', g.moves.length === 2);
+  check('takeback accepted: the board and the list follow', (await agrees(page, g)) && (await settles(async () => (await page.locator('.moves b').count()) === 2)));
+  check('takeback accepted: it is our turn again', await settles(async () => (await title(page)).startsWith('Tocca a te')));
+  await mine(page, 'b1c3');
+  await theirs(page, 'g8f6');
+  fake.opponent(g.id).proposeTakeback();
+  const asks = page.getByRole('group', { name: 'Richiesta di riprendere la mossa' });
+  check('takeback: their request appears with accept and decline', await settles(() => asks.isVisible()));
+  await asks.getByRole('button', { name: 'Rifiuta' }).click();
+  check('takeback: declined on Lichess', await settles(() => g.takeback === null && fake.calls(/takeback\/no/).length === 1));
+  fake.opponent(g.id).proposeTakeback();
+  await settles(() => asks.isVisible());
+  await asks.getByRole('button', { name: 'Accetta' }).click();
+  check('takeback: accepted, their move is gone', await settles(() => g.moves.length === 3) && (await agrees(page, g)) && (await settles(async () => (await page.locator('.moves b').count()) === 3)));
+  await theirs(page, 'b8c6');
+
+  // The draw, accepted.
+  fake.opponent(g.id).offerDraw();
+  await settles(() => offer.isVisible());
+  await offer.getByRole('button', { name: 'Accetta' }).click();
+  check('draw accepted: "Patta", by agreement', await settles(async () => /Patta[\s\S]*Patta d’accordo/.test(await result(page))), await result(page).catch(() => ''));
+  check('draw accepted: the rating did not move', await settles(async () => (await result(page)).includes('Punteggio invariato')));
+  check('a refused offer does not linger after the game', !(await page.locator('.notice').isVisible().catch(() => false)));
+
+  // Time: decimals under 20 seconds, amber under a tenth, and the server decides.
+  g = await next({ color: 'white', time: { white: 21_500, black: 600_000 } });
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  check('time: tenths appear under 20 seconds', await settles(async () => /^0:1\d\.\d$/.test(await digits(page, 'mine')), 5000), await digits(page, 'mine'));
+  check('time: the digits are amber under a tenth of the time', await page.locator('.zone.mine .clock').evaluate((el) => el.classList.contains('low')));
+  // The drift from Lichess, read when a tenth turns on screen.
+  let worst = 0;
+  for (let i = 0; i < 12; i++) {
+    const shown = await digits(page, 'mine');
+    await page.waitForFunction((was) => document.querySelector('.zone.mine .clock').textContent.replace(/\s/g, '') !== was, shown, { polling: 'raf' });
+    const server = fake.clock(g.id).white;
+    const now = await digits(page, 'mine');
+    const [, s, t] = /^0:(\d\d)\.(\d)$/.exec(now).map(Number);
+    worst = Math.max(worst, Math.abs(server - (s * 1000 + (t + 1) * 100)));
+  }
+  check('time: the clock is within 100 ms of the one of Lichess', worst <= 100, `${Math.round(worst)} ms`);
+  await mine(page, 'g1f3', { g });
+  const stopped = await digits(page, 'mine');
+  await sleep(600);
+  check('time: our clock stops when we move', (await digits(page, 'mine')) === stopped);
+  await theirs(page, 'b8c6', g);
+  check('time: out of time, "Hai perso"', await settles(async () => /Hai perso[\s\S]*Hai finito il tempo/.test(await result(page)), 25_000), await result(page).catch(() => ''));
+  check('time: Lichess decided it', g.status === 'outoftime' && g.winner === 'black');
+  check('time: the rating change of a loss', await settles(async () => (await result(page)).includes('−8 punti')));
+
+  // The opponent leaves: a countdown, then the claim.
+  g = await next({ color: 'white' });
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  fake.opponent(g.id).gone(3);
+  check('gone: the countdown to the claim', await says(page, 'Potrai reclamare la vittoria tra'));
+  const claim = page.getByRole('button', { name: 'Reclama la vittoria' });
+  check('gone: no claim before the time', !(await claim.count()));
+  check('gone: then the claim is offered', await settles(() => claim.isVisible(), 6000));
+  await page.screenshot({ path: `${SHOTS}/lichess-reclama.png` });
+  fake.opponent(g.id).back();
+  check('gone: if they come back the claim goes away', await settles(async () => !(await claim.count())));
+  fake.opponent(g.id).gone(1);
+  await settles(() => claim.isVisible(), 5000);
+  await claim.click();
+  check('gone: claimed, "Hai vinto" because they left', await settles(async () => /Hai vinto[\s\S]*L’avversario ha lasciato la partita/.test(await result(page))), await result(page).catch(() => ''));
+
+  // Stalemate, played on the board (the shortest one known).
+  const STALEMATE = ['e2e3', 'a7a5', 'd1h5', 'a8a6', 'h5a5', 'h7h5', 'h2h4', 'a6h6', 'a5c7', 'f7f6', 'c7d7', 'e8f7', 'd7b7', 'd8d3', 'b7b8', 'd3h7', 'b8c8', 'f7g6'];
+  g = await next({ color: 'white', moves: STALEMATE });
+  await settles(async () => (await page.locator('.moves b').count()) === STALEMATE.length, 6000);
+  await mine(page, 'c8e6', { g });
+  check('stalemate: "Patta", by stalemate', await settles(async () => /Patta[\s\S]*Stallo/.test(await result(page))), await result(page).catch(() => ''));
+
+  // Endings Lichess decides by itself.
+  g = await next({ color: 'white' });
+  fake.finish(g.id, 'noStart', 'black');
+  check('no first move: said in its own words', await settles(async () => /Hai perso[\s\S]*Non hai fatto la prima mossa in tempo/.test(await result(page))), await result(page).catch(() => ''));
+  g = await next({ color: 'black' });
+  fake.finish(g.id, 'noStart', 'black');
+  check('the opponent does not start: said in its own words', await settles(async () => /Hai vinto[\s\S]*L’avversario non ha iniziato la partita/.test(await result(page))), await result(page).catch(() => ''));
+  g = await next({ color: 'white' });
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  fake.finish(g.id, 'cheat', 'white');
+  check('closed by Lichess: said in its own words', await settles(async () => /Partita chiusa da Lichess/.test(await result(page))), await result(page).catch(() => ''));
+  g = await next({ color: 'white' });
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  fake.finish(g.id, 'draw');
+  check('draw without an offer: said in its own words', await settles(async () => /Patta[\s\S]*La partita finisce in parità/.test(await result(page))), await result(page).catch(() => ''));
+  fake.withoutRatingDiff = true;
+  g = await next({ color: 'white' });
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await sleep(500);
+  check('no rating change from Lichess: none is invented', !(await result(page)).includes('punt'), await result(page));
+
+  check('one request at a time', fake.overlaps === 0);
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('A draw claimed by repetition', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'white' });
+  const claim = page.getByRole('group', { name: 'Patta da reclamare' });
+  await playLine(page, ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1'], 'white', g);
+  check('repetition: nothing to claim before the third time', (await claim.count()) === 0);
+  await page.getByRole('button', { name: 'Patta' }).waitFor();
+  await theirs(page, 'f6g8', g);
+  check('repetition: the third time the draw can be claimed', await settles(async () => (await claim.count()) === 1 && (await claim.innerText()).includes('La stessa posizione per la terza volta')));
+  await sleep(500);
+  await page.screenshot({ path: `${SHOTS}/lichess-patta-ripetizione.png` });
+  await mine(page, 'e2e4', { g });
+  check('repetition: the claim goes away when the position changes', await settles(async () => (await claim.count()) === 0));
+  await theirs(page, 'e7e5', g);
+  for (const [white, black] of [['g1f3', 'g8f6'], ['f3g1', 'f6g8'], ['g1f3', 'g8f6'], ['f3g1', 'f6g8']]) {
+    await mine(page, white, { g });
+    await theirs(page, black, g);
+  }
+  await settles(async () => (await claim.count()) === 1);
+  await claim.getByRole('button', { name: 'Reclama la patta' }).click();
+  check('repetition: claimed, the game is a draw on Lichess and on screen', await settles(async () => g.status === 'draw' && /Patta/.test(await result(page)), 6000), await result(page).catch(() => ''));
+  check('repetition: the claim was asked once', fake.calls(/POST .*\/claim-draw$/).length === 1);
+  check('one request at a time', fake.overlaps === 0);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Game after game through the choice of time', async () => {
+  const { context, page, seen } = await start();
+  let g = await paired(page, { color: 'white' });
+  for (let i = 0; i < 9; i++) {
+    await mine(page, 'e2e4', { g });
+    if (i % 3 === 0) fake.opponent(g.id).resign();
+    else if (i % 3 === 1) fake.finish(g.id, 'aborted');
+    else {
+      await theirs(page, 'e7e5', g);
+      fake.opponent(g.id).resign();
+    }
+    if (!(await settles(async () => (await page.locator('.result').count()) === 1, 6000))) throw new Error(`game ${i}: no result`);
+    await page.getByRole('button', { name: 'Cambia tempo' }).click();
+    await settles(() => seekButton(page).isVisible(), 5000);
+    g = await paired(page, { color: 'white' });
+  }
+  check('nine games through the choice: the first move always goes through', fake.games.size === 10);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Ten games in a row without reloading', async () => {
+  const { context, page, seen } = await start({ init: spy });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const measure = async () => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    await sleep(300);
+    await cdp.send('HeapProfiler.collectGarbage');
+    const { metrics } = await cdp.send('Performance.getMetrics');
+    const of = (name) => metrics.find((m) => m.name === name).value;
+    return { heap: of('JSHeapUsedSize'), nodes: of('Nodes'), listeners: of('JSEventListeners'), timers: await page.evaluate(() => window.__timers()) };
+  };
+  const marks = [];
+  for (let i = 1; i <= 10; i++) {
+    if (i === 1) await seekButton(page).click();
+    else await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
+    if (!(await settles(() => fake.seeks.size === 1, 6000))) throw new Error(`game ${i}: the seek did not reach Lichess`);
+    const color = i % 2 ? 'white' : 'black';
+    const g = fake.pair({ color });
+    if (!(await onTable(page, g))) throw new Error(`game ${i}: did not open`);
+    await playLine(page, GAME_WHITE.slice(0, 6), color, g);
+    if (i % 3 === 0) fake.opponent(g.id).resign();
+    else {
+      await page.getByRole('button', { name: 'Abbandona' }).click();
+      await page.getByRole('button', { name: 'Confermi? Abbandona' }).click();
+    }
+    if (!(await settles(async () => (await page.locator('.result').count()) === 1 && fake.open('game').length === 0, 6000))) throw new Error(`game ${i}: did not end cleanly`);
+    await sleep(400);
+    if (i === 2 || i === 10) marks.push(await measure());
+  }
+  const [early, late] = marks;
+  check('ten games: all played and ended', fake.games.size === 10 && [...fake.games.values()].every((g) => g.status === 'resign'));
+  check('ten games: one stream of events for all of them, never opened again', fake.calls(/GET \/api\/stream\/event/).length === 1 && fake.open('event').length === 1);
+  check('ten games: no stream of a game or seek is left open', fake.open('game').length === 0 && fake.open('seek').length === 0 && fake.seeks.size === 0);
+  check('ten games: one stream per game', fake.calls(/GET \/api\/board\/game\/stream/).length === 10);
+  check('ten games: no timer is left behind', late.timers <= early.timers, `${early.timers} -> ${late.timers} ${JSON.stringify(await page.evaluate(() => window.__pending()))}`);
+  check('ten games: the page does not grow', late.nodes <= early.nodes * 1.05 && late.listeners <= early.listeners + 5, `nodes ${early.nodes} -> ${late.nodes}, listeners ${early.listeners} -> ${late.listeners}`);
+  check('ten games: memory is stable', late.heap - early.heap < 2_500_000, `${Math.round(early.heap / 1024)} kB -> ${Math.round(late.heap / 1024)} kB`);
+  check('ten games: one request at a time', fake.overlaps === 0);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('A whole game on a slow and irregular network', async () => {
+  const { context, page, seen } = await start();
+  fake.latency = [150, 450];
+  const began = Date.now();
+  const g = await paired(page, { color: 'white' });
+  let instant = 0;
+  let mineCount = 0;
+  for (let i = 0; i < GAME_WHITE.length; i++) {
+    const uci = GAME_WHITE[i];
+    if (i % 2) {
+      await theirs(page, uci, g);
+      continue;
+    }
+    mineCount++;
+    const before = g.moves.length;
+    await clickMove(page, uci.slice(0, 2), uci.slice(2, 4));
+    if (uci[4]) await page.locator('.cb-promo').getByRole('button', { name: PROMOTION[uci[4]] }).click();
+    // The piece is on its square at once, long before Lichess has the move.
+    const shown = await settles(async () => (await page.locator('.moves b').count()) === before + 1, 140);
+    if (shown && g.moves.length === before) instant++;
+    if (!(await settles(() => g.moves.length === before + 1, 8000))) throw new Error(`move ${uci} did not arrive`);
+  }
+  check('slow network: every move is on screen before Lichess answers', instant === mineCount, `${instant}/${mineCount}`);
+  check('slow network: the game ends in mate, on Lichess and on screen', g.status === 'mate' && (await settles(async () => /Hai vinto[\s\S]*Scacco matto/.test(await result(page)), 6000)));
+  check('slow network: every move was sent once', JSON.stringify(sent(g)) === JSON.stringify(GAME_WHITE.filter((_, i) => i % 2 === 0)), sent(g).join(' '));
+  check('slow network: the board agrees with Lichess', await agrees(page, g));
+  check('slow network: no refusal, no lost connection on the way', !(await page.getByText('non ha accettato').count()) && !(await page.getByText('Connessione persa').count()));
+  check('slow network: one request at a time', fake.overlaps === 0);
+  check('slow network: the rating change arrives', await settles(async () => (await result(page)).includes('+7 punti'), 4000));
+  console.log(`     (21 moves with 150-450 ms of delay each way: ${Math.round((Date.now() - began) / 100) / 10} s)`);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Fair play: nothing helps during a game', async () => {
+  const { context, page, seen } = await start();
+  const effects = page.locator('.effects button');
+  const aspetto = () => page.locator('nav a', { hasText: 'Aspetto' }).click();
+  const gioca = () => page.locator('nav a', { hasText: 'Gioca' }).click();
+  const off = () => settles(async () => (await effects.count()) === 9 && (await page.locator('.effects button:disabled').count()) === 9);
+  const on = () => settles(async () => (await effects.count()) === 9 && (await page.locator('.effects button:disabled').count()) === 0);
+
+  await aspetto();
+  check('no game: the trial effects can be tried', await on());
+  await gioca();
+  const g = await paired(page, { color: 'black' });
+
+  // The short version of a move: everything that moves ends within 400 ms.
+  const watch = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          let first = 0;
+          let last = 0;
+          let fastest = 1;
+          const began = performance.now();
+          const tick = () => {
+            const running = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('.stage .cb'));
+            if (running.length) {
+              first ||= performance.now();
+              last = performance.now();
+              fastest = Math.max(fastest, ...running.map((a) => a.playbackRate));
+            }
+            if (performance.now() - began < 1400) requestAnimationFrame(tick);
+            else resolve({ ms: Math.round(last - first), fastest });
+          };
+          tick();
+        }),
+    );
+  await theirs(page, 'b2b3', g);
+  await mine(page, 'g7g6', { g });
+  await theirs(page, 'c1b2', g);
+  await mine(page, 'g8f6', { g });
+  await sleep(500);
+  let watching = watch();
+  fake.move(g.id, 'b2f6');
+  let seenMove = await watching;
+  check('live: a long capture ends within 400 ms', seenMove.ms > 100 && seenMove.ms <= 400, JSON.stringify(seenMove));
+  check('live: it is the same move, played faster', seenMove.fastest > 1.2, JSON.stringify(seenMove));
+  check('live: no judgement of the move is shown', (await page.locator('.stage .cb-tag').count()) === 0 && (await page.locator('.stage .cb-crack, .stage .cb-veil').count()) === 0);
+  watching = watch();
+  await clickMove(page, 'e7', 'f6');
+  seenMove = await watching;
+  check('live: our own capture too', seenMove.ms <= 400, JSON.stringify(seenMove));
+  check('live: the light shows time and nothing else', (await page.locator('.light .column').count()) === 2 && (await page.evaluate(() => [...document.querySelectorAll('.light .lamp')].every((el) => !/k-|kind|flash/.test(el.className) || getComputedStyle(el).opacity === '0'))));
+
+  // In Aspetto, during the game: no trial effects, no second board to try moves on.
+  await aspetto();
+  check('Aspetto during a game: every trial effect is switched off', await off());
+  check('Aspetto during a game: and it says why', await says(page, 'Spenti durante la partita'));
+  await page.screenshot({ path: `${SHOTS}/lichess-aspetto-in-partita.png` });
+  const before = JSON.stringify(await pieces(page));
+  await effects.first().click({ force: true }).catch(() => {});
+  await sleep(400);
+  check('Aspetto during a game: a click on an effect does nothing', (await page.locator('.stage .cb-tag').count()) === 0 && JSON.stringify(await pieces(page)) === before);
+  const a = await point(page, 'e2');
+  const b = await point(page, 'e4');
+  await page.mouse.click(a.x, a.y);
+  await page.mouse.click(b.x, b.y);
+  await sleep(400);
+  check('Aspetto during a game: the preview cannot be played on', JSON.stringify(await pieces(page)) === before && (await page.locator('.cb-sq.dot, .cb-sq.cap').count()) === 0);
+  check('elsewhere: the bar says the game goes on', (await page.locator('nav .live').innerText()).trim() === 'In partita');
+  fake.move(g.id, 'e2e3');
+  check('elsewhere: the bar and the tab say when it is our turn', await settles(async () => (await page.locator('nav .live').innerText()).trim() === 'Tocca a te' && (await title(page)).startsWith('Tocca a te')), await title(page));
+  await page.screenshot({ path: `${SHOTS}/lichess-barra-tocca-a-te.png`, clip: { x: 0, y: 0, width: 320, height: 300 } });
+  await gioca();
+  check('back in Gioca: the board is the game again', await agrees(page, g));
+  await mine(page, 'd7d5', { g });
+
+  // Without the stream of events what goes on is not known: the strict rule holds.
+  await aspetto();
+  fake.opponent(g.id).resign();
+  check('after the game: the effects come back', await on());
+  await context.setOffline(true);
+  fake.cut('event');
+  check('state unknown (no network): the effects are switched off', await off());
+  await context.setOffline(false);
+  check('state known again: the effects come back', await settles(async () => (await page.locator('.effects button:disabled').count()) === 0, 15_000));
+
+  // A game started on the site of Lichess, of a kind this client does not play: it still counts.
+  const bullet = fake.startGame({ limit: 60, increment: 0, color: 'white' });
+  check('a game started on Lichess: the effects are switched off', await off());
+  await gioca();
+  await sleep(600);
+  check('a bullet game is not opened here', fake.open('game').length === 0 && (await page.locator('.result').innerText()).includes('L’avversario ha abbandonato'));
+  fake.finish(bullet.id, 'resign', 'white');
+  await aspetto();
+  check('when it ends the effects come back', await on());
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Two tabs during a game', async () => {
+  const first = await start();
+  const g = await paired(first.page, { color: 'white' });
+  await mine(first.page, 'e2e4', { g });
+  const second = await openPage(browser, { context: first.context });
+  await second.page.goto(`${BASE}#/gioca`);
+  check('second tab: it says the game is in the other tab', await says(second.page, 'La partita è nell’altra scheda'));
+  check('second tab: it opened no stream', fake.open('event').length === 1 && fake.open('game').length === 1);
+  await sleep(600);
+  await second.page.screenshot({ path: `${SHOTS}/lichess-altra-scheda.png` });
+  await second.page.getByRole('button', { name: 'Gioca qui' }).click();
+  check('"Gioca qui": the game opens in the second tab', await onTable(second.page) && (await agrees(second.page, g)));
+  check('"Gioca qui": the first tab lets go, and says where the game is', await settles(async () => (await first.page.locator('.zone.mine').count()) === 0 && (await first.page.getByText('La partita è nell’altra scheda').count()) === 1, 6000));
+  check('"Gioca qui": still one stream of events and one of the game', await settles(() => fake.open('event').length === 1 && fake.open('game').length === 1, 6000));
+  await theirs(second.page, 'e7e5', g);
+  await mine(second.page, 'g1f3', { g });
+  check('the game goes on in the second tab', g.moves.length === 3 && sent(g).length === 2);
+  check('one request at a time, across tabs', fake.overlaps === 0);
+  check('no errors in the console', problems(first.seen).length === 0 && problems(second.seen).length === 0, [...problems(first.seen), ...problems(second.seen)].join(' | '));
+  await first.context.close();
+});
+
+await group('Comfort: sounds, screen awake, full screen, closing the tab', async () => {
+  const { context, page, seen } = await start({ init: spy });
+  check('no sound before a click that leads to one', (await page.evaluate(() => window.__sounds)) === 0);
+  // Full screen stays through the search, the game and the next game.
+  await page.keyboard.press('f');
+  const full = await settles(() => page.evaluate(() => !!document.fullscreenElement), 2000);
+  if (!full) console.log('     (full screen is not available in this browser: not checked)');
+  const g = await paired(page, { color: 'white' });
+  check('found: a sound says so', await settles(async () => (await page.evaluate(() => window.__sounds)) >= 3), String(await page.evaluate(() => window.__sounds)));
+  const wake = await page.evaluate(() => ('wakeLock' in navigator ? window.__wake : null));
+  if (wake === null) console.log('     (no Wake Lock in this browser: not checked)');
+  else check('in a game: the screen is asked to stay awake', await settles(() => page.evaluate(() => window.__wake >= 1)), String(wake));
+  let sounds = await page.evaluate(() => window.__sounds);
+  await mine(page, 'e2e4', { g });
+  check('a move makes a sound', await settles(async () => (await page.evaluate(() => window.__sounds)) > sounds, 1500));
+  await theirs(page, 'd7d5', g);
+  await sleep(500);
+  sounds = await page.evaluate(() => window.__sounds);
+  await mine(page, 'e4d5', { g });
+  check('a capture makes a sound', await settles(async () => (await page.evaluate(() => window.__sounds)) > sounds, 1500));
+  if (full) check('full screen: kept during the game', await page.evaluate(() => !!document.fullscreenElement));
+  await sleep(500);
+  sounds = await page.evaluate(() => window.__sounds);
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  check('the end makes a sound', await settles(async () => (await page.evaluate(() => window.__sounds)) > sounds));
+  if (wake !== null) check('after the game: the screen may sleep again', await settles(() => page.evaluate(() => window.__awake === 0)));
+  await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  if (full) check('full screen: kept into the next search', await page.evaluate(() => !!document.fullscreenElement));
+  const next = fake.pair({ color: 'black' });
+  await onTable(page, next);
+  if (full) check('full screen: kept into the next game', await page.evaluate(() => !!document.fullscreenElement));
+
+  // One warning, once, when a tenth of the time is left.
+  fake.finish(next.id, 'aborted');
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  const short = fake.pair({ color: 'white', time: { white: 61_200, black: 600_000 } });
+  await onTable(page, short);
+  await mine(page, 'e2e4', { g: short });
+  await theirs(page, 'e7e5', short);
+  await sleep(500);
+  sounds = await page.evaluate(() => window.__sounds);
+  check('low time: no warning above a tenth of the time', (await digits(page, 'mine')).startsWith('1:0'));
+  check('low time: a warning when a tenth is left', await settles(async () => (await page.evaluate(() => window.__sounds)) === sounds + 2, 3000), `${sounds} -> ${await page.evaluate(() => window.__sounds)}`);
+  await mine(page, 'g1f3', { g: short });
+  await sleep(600);
+  await theirs(page, 'b8c6', short);
+  await sleep(1200);
+  // A move and its answer make one sound each: nothing more.
+  check('low time: the warning is not repeated', (await page.evaluate(() => window.__sounds)) === sounds + 4, String((await page.evaluate(() => window.__sounds)) - sounds));
+
+  // Closing the tab during a game asks first.
+  let asked = '';
+  page.once('dialog', (dialog) => {
+    asked = dialog.type();
+    void dialog.dismiss();
+  });
+  await page.close({ runBeforeUnload: true });
+  check('closing the tab during a game: the browser asks first', await settles(() => asked === 'beforeunload', 3000), asked);
+  check('closing refused: the game is still there', !page.isClosed() && (await agrees(page, short)));
+  fake.finish(short.id, 'aborted');
+  await settles(async () => (await page.locator('.result').count()) === 1);
+
+  // After the game the tab closes without asking.
+  await page.close({ runBeforeUnload: true });
+  check('closing the tab after the game: nothing is asked', await settles(() => page.isClosed(), 3000));
+
+  // With the sounds switched off in Aspetto there is none.
+  const quiet = await openPage(browser, { context });
+  await quiet.page.addInitScript(spy);
+  await quiet.page.addInitScript(() => localStorage.setItem('scacchi:aspetto', JSON.stringify({ sounds: false })));
+  await quiet.page.goto(`${BASE}#/gioca`);
+  await settles(() => seekButton(quiet.page).isVisible(), 6000);
+  await settles(() => fake.open('event').length === 1, 5000);
+  const silent = await paired(quiet.page, { color: 'white' });
+  await mine(quiet.page, 'e2e4', { g: silent });
+  check('sounds off in Aspetto: none is played', (await quiet.page.evaluate(() => window.__sounds)) === 0);
+  check('no errors in the console', problems(seen).length === 0 && problems(quiet.seen).length === 0, [...problems(seen), ...problems(quiet.seen)].join(' | '));
+  await context.close();
+});
+
+await group('The demo, with an account and without', async () => {
+  // Logged in, the demo is still there with ?demo, and asks nothing to Lichess.
+  const { context, page, seen } = await start();
+  const asked = fake.log.length;
+  await page.goto(`${BASE}?demo#/gioca`);
+  await page.getByRole('button', { name: 'Cerca avversario' }).click();
+  check('?demo: the example game starts', await onTable(page) && (await says(page, 'avversario')));
+  await page.getByRole('button', { name: 'Patta' }).click();
+  check('?demo: the draw is declined with a notice', await says(page, 'rifiuta la patta'));
+  await page.getByRole('button', { name: 'Abbandona' }).click();
+  await page.getByRole('button', { name: 'Confermi? Abbandona' }).click();
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  check('the notice of the declined draw does not outlive the game', await settles(async () => !(await page.getByText('rifiuta la patta').isVisible().catch(() => false)), 1500));
+  check('?demo: nothing was asked to Lichess', fake.log.length === asked && fake.open('event').length === 0, fake.log.slice(asked).map((e) => e.path).join(' '));
+  check('?demo: the end of the demo offers a new game, not Lichess', (await page.getByRole('button', { name: 'Nuova partita' }).isVisible()) && !(await page.getByText('Apri su Lichess').count()));
+  await page.getByRole('button', { name: 'Nuova partita' }).click();
+  await page.getByRole('button', { name: 'Cerca avversario' }).click();
+  await onTable(page);
+  await page.getByRole('button', { name: 'Patta' }).click();
+  await says(page, 'rifiuta la patta');
+  await page.locator('nav a', { hasText: 'Aspetto' }).click();
+  check('the notice of the declined draw does not follow to another section', await settles(async () => !(await page.getByText('rifiuta la patta').isVisible().catch(() => false)), 1500));
+  check('the demo does not switch off the trial effects', await settles(async () => (await page.locator('.effects button:disabled').count()) === 0 && (await page.locator('.effects button').count()) === 9));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+
+  // Without an account, one discreet step from the login.
+  fake.reset();
+  const anon = await openPage(browser);
+  await anon.page.goto(`${BASE}#/gioca`);
+  await anon.page.getByRole('button', { name: 'Prova la demo' }).click();
+  check('logged out: the demo starts from the discreet button', await onTable(anon.page) && (await says(anon.page, 'avversario')));
+  check('logged out: nothing was asked to Lichess', fake.log.length === 0);
+  await anon.context.close();
+});
+
+await group('Every new screen at every size', async () => {
+  const names = { '2560x1080': true, '3440x1440': true, '1720x1080': true, '1920x1080': true, '1366x768': true, '390x844': true };
+  for (const [w, h] of SIZES) {
+    fake.reset();
+    const { context, page, seen } = await start({ viewport: { width: w, height: h } });
+    const shot = async (name) => {
+      await page.evaluate(() => document.fonts.ready);
+      await sleep(650);
+      reportLayout(name, w, h, await measureLayout(page));
+      if (names[`${w}x${h}`]) await page.screenshot({ path: `${SHOTS}/lichess-${name}-${w}x${h}.png` });
+    };
+    const narrow = await page.evaluate(() => document.documentElement.classList.contains('narrow-layout'));
+    // The choice, with a friend's name, the kind of game and a challenge received.
+    await page.getByRole('radio', { name: /Un amico/ }).click();
+    await page.getByLabel('Nome utente del tuo amico su Lichess').fill('Amica');
+    fake.challengeMe({ from: { id: 'nome_lungo_di_venti0', name: 'Nome_Lungo_Di_Venti0', rating: 2210 }, rated: true, limit: 900, increment: 10 });
+    await settles(async () => (await page.getByRole('group', { name: /Sfida di/ }).count()) === 1);
+    await shot('scelta');
+    await page.getByRole('group', { name: /Sfida di/ }).getByRole('button', { name: 'Rifiuta' }).click();
+    await page.getByRole('radio', { name: /Avversario casuale/ }).click();
+    await page.getByRole('radio', { name: 'Amichevole' }).click();
+    await shot('scelta-amichevole');
+    await page.getByRole('radio', { name: 'Classificata' }).click();
+    // The wait.
+    await seekButton(page).click();
+    await settles(() => fake.seeks.size === 1, 6000);
+    await shot('ricerca');
+    // The game: before the first moves, then with everything that can be asked at once.
+    const g = fake.pair({ color: 'white', opponent: { id: 'nome_lungo_di_venti0', name: 'Nome_Lungo_Di_Venti0', rating: 2210 } });
+    await onTable(page);
+    await shot('inizio');
+    await playLine(page, GAME_WHITE.slice(0, 12), 'white', g);
+    fake.opponent(g.id).offerDraw();
+    fake.opponent(g.id).chat('Bella partita!');
+    await settles(async () => (await page.getByRole('group', { name: 'Proposta di patta' }).count()) === 1);
+    await shot('partita-patta');
+    await page.getByRole('group', { name: 'Proposta di patta' }).getByRole('button', { name: 'Rifiuta' }).click();
+    fake.opponent(g.id).proposeTakeback();
+    fake.opponent(g.id).gone(1);
+    await settles(async () => (await page.getByRole('button', { name: 'Reclama la vittoria' }).count()) === 1, 5000);
+    await page.getByRole('button', { name: /Chat/ }).click();
+    await shot('partita-piena');
+    fake.opponent(g.id).resign();
+    await settles(async () => (await page.locator('.result').count()) === 1);
+    await settles(async () => (await result(page)).includes('punti'));
+    await shot('fine');
+    check(`${w}×${h}: no errors in the console`, problems(seen).length === 0, problems(seen).join(' | '));
+    void narrow;
+    await context.close();
+  }
+});
+
+await browser.close();
+await app.close();
+await fake.close();
+
+console.log(failed() ? `\n${failed()} check(s) failed` : '\nAll checks passed');
+process.exit(failed() ? 1 : 0);

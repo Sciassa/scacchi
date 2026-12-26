@@ -49,7 +49,7 @@
 </script>
 
 <div class={['light', { calm }]} aria-hidden="true" style:--amber-active={amber.active} style:--amber-idle={amber.idle}>
-  <div class="halo" bind:this={halo}>
+  <div class={['halo', { breathing: light.breathing && !calm }]} bind:this={halo}>
     {#each lamps as lamp, i (i)}
       <i class="lamp" style:--c={lamp.color} style:opacity={lamp.opacity}></i>
     {/each}
@@ -76,6 +76,15 @@
     width: var(--bs);
     height: var(--bs);
     transform-origin: 0 0;
+  }
+  /* Waiting for an opponent: the lamps breathe. Only opacity moves. */
+  .halo.breathing {
+    animation: breathe 4.4s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.45;
+    }
   }
   .lamp {
     position: absolute;

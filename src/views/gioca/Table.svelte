@@ -10,8 +10,27 @@
   import { untrack } from 'svelte';
 
   import { attachInput } from '../../board/input';
-  import { timeLeft, untilNextSecond } from '../../play/clock';
-  import { leaveGame, offerDraw, onOpponentMove, play, playMine, resign, type Ending, type Game } from '../../play/session.svelte';
+  import { timeLeft, untilNextTick } from '../../play/clock';
+  import { cancelWait, challengeFriend, playComputer, seek } from '../../play/lobby.svelte';
+  import { TIME_CONTROLS } from '../../play/options';
+  import { verdict } from '../../play/outcome';
+  import {
+    abortGame,
+    answerDraw,
+    answerTakeback,
+    claimDraw,
+    claimVictory,
+    leaveGame,
+    offerDraw,
+    onBoard,
+    play,
+    playMine,
+    proposeTakeback,
+    readChat,
+    resign,
+    setPremove,
+    type Game,
+  } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
   import { isLow } from '../../ui/light';
   import { light, type ColumnState } from '../../ui/light.svelte';
@@ -23,28 +42,37 @@
 
   let { game }: { game: Game } = $props();
 
+  /** Changes only when another game takes this screen, not at every move. */
+  const serial = $derived(game.serial);
   const me = $derived(game.me);
   const them = $derived(opposite(game.me));
   const toMove = $derived(game.ending ? null : game.turn);
+  /** A game on Lichess, with everything a real game can do. */
+  const real = $derived(game.id !== null);
+  /** Until both sides have moved the game can still be called off. */
+  const early = $derived(game.sans.length < 2);
 
   /* ---------- time ---------- */
-  // Advances exactly when a shown second changes: one timer, no polling.
+  // Advances exactly when what a clock shows changes: one timer, no polling.
   let now = $state(performance.now());
   $effect(() => {
     const clock = game.clock;
+    // The countdowns before the first move and for a claim count in seconds.
+    const counting = game.firstMoveBy !== null || game.claimAt !== null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = (): void => {
       // A local copy: reading `now` here would make this effect depend on what it writes.
       const at = performance.now();
       now = at;
-      const wait = clock && untilNextSecond(clock, at);
-      if (wait) timer = setTimeout(tick, wait + 4);
+      const wait = untilNextTick(clock, at) ?? (counting ? 250 : null);
+      if (wait) timer = setTimeout(tick, Math.min(wait, counting ? 250 : wait) + 4);
     };
     tick();
     return () => clearTimeout(timer);
   });
-  const left = (color: Color): number => (game.clock ? timeLeft(game.clock, color, now) : 0);
-  const low = (color: Color): boolean => !!game.clock && isLow(left(color), game.clock.initial);
+  const left = (color: Color): number => timeLeft(game.clock, color, now);
+  const low = (color: Color): boolean => isLow(left(color), game.clock.initial);
+  const seconds = (until: number): number => Math.max(0, Math.ceil((until - now) / 1000));
 
   /* ---------- light: the two columns, and nothing else ---------- */
   $effect(() => {
@@ -56,12 +84,12 @@
   });
   $effect(() => {
     const clock = game.clock;
-    // Correspondence counts days: the column is the time for this move.
-    const days = (game.control.days ?? 0) * 86_400_000;
-    const column = (color: Color): ColumnState =>
-      clock
-        ? { remaining: clock.remaining[color], total: clock.initial, running: clock.running === color, at: clock.at }
-        : { remaining: days, total: days, running: toMove === color, at: performance.now() };
+    const column = (color: Color): ColumnState => ({
+      remaining: clock.remaining[color],
+      total: clock.initial,
+      running: clock.running === color,
+      at: clock.at,
+    });
     light.columns = { left: column(them), right: column(me) };
   });
 
@@ -69,12 +97,19 @@
   $effect(() => {
     const board = stage.board;
     if (!board) return;
+    // A new game may arrive while this screen is still leaving with the old
+    // one (another game, found at once): the board is taken again for it.
+    void serial;
     // The position comes from the game only when this screen takes the board;
     // after that every move is played on it, one by one.
+    const show = (): void => {
+      const current = play.game;
+      if (current) board.setPosition(current.fen, current.lastMove, 'good');
+    };
     untrack(() => {
       board.host.setAttribute('aria-label', 'Scacchiera della partita');
       board.setOrientation(game.me);
-      board.setPosition(game.fen, game.lastMove, 'good');
+      show();
     });
     const detach = attachInput(board, {
       movable: () => {
@@ -83,21 +118,37 @@
       },
       onMove: (move, meta) => {
         const kind = playMine(move);
-        if (kind) void board.play(move, kind, meta);
-        else if (play.game) board.setPosition(play.game.fen, play.game.lastMove, 'good');
+        if (kind) void board.play(move, kind, { ...meta, brief: true });
+        else show();
       },
+      // While the opponent thinks, one move can be chosen in advance.
+      premovable: () => {
+        const current = play.game;
+        return current && !current.ending && current.turn !== current.me ? current.me : null;
+      },
+      onPremove: setPremove,
     });
-    const forget = onOpponentMove((move, kind) => void board.play(move, kind));
+    const forget = onBoard((event) => {
+      if (event.type === 'sync') show();
+      // A move may arrive while another one is still on its way: the new one starts at once.
+      else void board.play(event.move, event.kind, { brief: true });
+    });
     return () => {
       detach();
       forget();
+      board.setPremove(null);
     };
   });
+  $effect(() => stage.board?.setPremove(game.premove));
 
   // In one column the game starts from the top: the opponent, then the board.
   $effect(() => {
     if (document.documentElement.classList.contains('narrow-layout')) window.scrollTo(0, 0);
   });
+
+  function onkeydown(e: KeyboardEvent): void {
+    if (e.key === 'Escape' && game.premove) setPremove(null);
+  }
 
   /* ---------- actions ---------- */
   // Resigning takes two presses: the first one only asks.
@@ -114,64 +165,176 @@
     sureTimer = setTimeout(() => (sure = false), 4000);
   }
   $effect(() => () => clearTimeout(sureTimer));
+  // Nothing of a game is carried into the next one.
+  $effect(() => {
+    void serial;
+    sure = false;
+    chatOpen = false;
+  });
 
-  const HEADLINE: Readonly<Record<'won' | 'lost' | 'drawn', string>> = { won: 'Hai vinto', lost: 'Hai perso', drawn: 'Patta' };
-  const result = $derived(game.ending ? outcome(game.ending) : null);
-  function outcome(ending: Ending): { headline: string; detail: string } {
-    const result = ending.winner === null ? 'drawn' : ending.winner === me ? 'won' : 'lost';
-    const detail = {
-      mate: 'Scacco matto',
-      resign: result === 'won' ? 'L’avversario ha abbandonato' : 'Hai abbandonato',
-      time: result === 'won' ? 'L’avversario ha finito il tempo' : 'Hai finito il tempo',
-      stalemate: 'Stallo',
-      draw: 'Materiale insufficiente per dare matto',
-    }[ending.reason];
-    return { headline: HEADLINE[result], detail };
+  let chatOpen = $state(false);
+  function toggleChat(): void {
+    chatOpen = !chatOpen;
+    readChat();
+  }
+  $effect(() => {
+    if (chatOpen && game.unread) readChat();
+  });
+
+  const result = $derived(game.ending ? verdict(game.ending, me) : null);
+  const points = $derived(
+    game.ratingDiff === null ? '' : game.ratingDiff === 0 ? 'Punteggio invariato' : `${game.ratingDiff > 0 ? '+' : '−'}${Math.abs(game.ratingDiff)} punti`,
+  );
+  const vsComputer = $derived(real && game.opponentId === null);
+
+  /** The same game again: same time, same kind, same sort of opponent. */
+  function another(): void {
+    const control = game.control.id;
+    leaveGame();
+    if (TIME_CONTROLS.some((c) => c.id === control)) play.control = control;
+    if (play.opponent === 'computer') playComputer();
+    else if (play.opponent === 'friend' && play.friend) challengeFriend(play.friend);
+    else seek();
+  }
+
+  /** A new challenge to who we have just played. */
+  function rematch(): void {
+    const { opponentId, control, rated } = game;
+    if (!opponentId) return;
+    leaveGame();
+    cancelWait();
+    if (TIME_CONTROLS.some((c) => c.id === control.id)) play.control = control.id;
+    play.rated = rated;
+    play.opponent = 'friend';
+    play.friend = opponentId;
+    challengeFriend(opponentId);
   }
 </script>
 
+<svelte:window {onkeydown} />
+
 <section class={['zone left them', { go: toMove === them }]} aria-label="Avversario" in:zoneIn out:zoneOut>
-  <p class="ask">{game.players[them].name}</p>
-  <p class="soft">{game.players[them].rating}</p>
+  <p class="ask name" style:--n={Math.max(9, game.players[them].name.length)}>{game.players[them].name}</p>
+  <p class="soft">{game.players[them].rating ?? ''}{game.players[them].provisional ? '?' : ''}</p>
   <Captured color={me} roles={game.lost[me]} />
   <div class="end">
-    {#if game.clock}
-      <ClockFace ms={left(them)} label="Tempo dell’avversario" active={toMove === them} low={low(them)} />
-    {:else}
-      <p class={['days wide', { active: toMove === them }]}>{game.control.label}</p>
-      <p class="soft">per ogni mossa</p>
-    {/if}
+    <ClockFace ms={left(them)} label="Tempo dell’avversario" active={toMove === them} low={low(them)} />
   </div>
 </section>
 
-<section class={['zone right mine', { go: toMove === me }]} aria-label="La tua partita" in:zoneIn out:zoneOut>
+<section class={['zone right mine', { go: toMove === me }]} aria-label="La tua partita" data-game={game.id ?? 'demo'} in:zoneIn out:zoneOut>
   <MoveList sans={game.sans} />
   <div class="self">
     <Captured color={them} roles={game.lost[them]} />
-    <p class="ask">{game.players[me].name}</p>
-    <p class="soft">{game.players[me].rating}</p>
+    <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>{game.players[me].name}</p>
+    <p class="soft">
+      {game.players[me].rating ?? ''}{game.players[me].provisional ? '?' : ''}{#if real}{game.players[me].rating ? ' · ' : ''}{game.control.label}
+        {game.rated ? 'classificata' : 'amichevole'}{/if}
+    </p>
   </div>
   {#if game.ending}
     <div class="result" role="status">
       <p class="headline wide">{result?.headline}</p>
       <p>{result?.detail}</p>
+      {#if points}<p class="points wide">{points}</p>{/if}
     </div>
-    <button type="button" class="b primary main" onclick={leaveGame}>Nuova partita</button>
-  {:else}
-    {#if game.clock}
-      <ClockFace ms={left(me)} label="Il tuo tempo" active={toMove === me} low={low(me)} />
-    {:else}
-      <div>
-        <p class={['days wide', { active: toMove === me }]}>{game.control.label}</p>
-        <p class="soft">per ogni mossa</p>
+    {#if real}
+      <button type="button" class="b primary main" onclick={another}>Un’altra {game.control.label}</button>
+      <div class="after">
+        {#if !vsComputer}
+          <button type="button" class="quiet" onclick={rematch}><Icon name="arrows-down-up" />Rivincita</button>
+        {/if}
+        <button type="button" class="quiet" onclick={leaveGame}><Icon name="skip-back" />Cambia tempo</button>
+        <a class="quiet" href="https://lichess.org/{game.id}/{me}" target="_blank" rel="noopener noreferrer">
+          <Icon name="arrow-up-right" />Apri su Lichess
+        </a>
       </div>
+    {:else}
+      <button type="button" class="b primary main" onclick={leaveGame}>Nuova partita</button>
     {/if}
-    <div class="actions">
-      <button type="button" class="b" onclick={offerDraw}><Icon name="handshake" />Patta</button>
-      <button type="button" class="b" onclick={askResign} aria-live="polite">
-        <Icon name="flag" />{sure ? 'Confermi? Abbandona' : 'Abbandona'}
-      </button>
+  {:else}
+    <ClockFace ms={left(me)} label="Il tuo tempo" active={toMove === me} low={low(me)} />
+
+    <div class="status">
+      {#if game.offline}
+        <p class="line" role="status"><Icon name="wifi-slash" />Connessione persa, sto riprovando</p>
+      {/if}
+      {#if game.firstMoveBy !== null}
+        <p class="line" role="status">
+          {#if toMove === me}
+            Hai {seconds(game.firstMoveBy)} secondi per la prima mossa, poi la partita si annulla
+          {:else}
+            L’avversario ha {seconds(game.firstMoveBy)} secondi per la prima mossa
+          {/if}
+        </p>
+      {/if}
+      {#if game.claimAt !== null}
+        <div class="offer" role="group" aria-label="Avversario assente">
+          {#if seconds(game.claimAt) > 0}
+            <p>L’avversario ha lasciato la partita. Potrai reclamare la vittoria tra {seconds(game.claimAt)} secondi</p>
+          {:else}
+            <p>L’avversario ha lasciato la partita</p>
+            <button type="button" class="b primary" onclick={claimVictory}>Reclama la vittoria</button>
+          {/if}
+        </div>
+      {/if}
+      {#if game.drawable}
+        <div class="offer" role="group" aria-label="Patta da reclamare">
+          <p>
+            {game.drawable === 'repetition' ? 'La stessa posizione per la terza volta' : 'Cinquanta mosse senza catture né spinte di pedone'}
+          </p>
+          <button type="button" class="b" onclick={claimDraw}>Reclama la patta</button>
+        </div>
+      {/if}
+      {#if game.draw === 'theirs'}
+        <div class="offer" role="group" aria-label="Proposta di patta">
+          <p>L’avversario propone la patta</p>
+          <button type="button" class="b primary" onclick={() => answerDraw(true)}>Accetta</button>
+          <button type="button" class="b" onclick={() => answerDraw(false)}>Rifiuta</button>
+        </div>
+      {:else if game.draw === 'mine'}
+        <p class="line" role="status"><Icon name="handshake" />Hai proposto la patta</p>
+      {/if}
+      {#if game.takeback === 'theirs'}
+        <div class="offer" role="group" aria-label="Richiesta di riprendere la mossa">
+          <p>L’avversario chiede di riprendere la mossa</p>
+          <button type="button" class="b primary" onclick={() => answerTakeback(true)}>Accetta</button>
+          <button type="button" class="b" onclick={() => answerTakeback(false)}>Rifiuta</button>
+        </div>
+      {:else if game.takeback === 'mine'}
+        <p class="line" role="status"><Icon name="arrow-u-up-left" />Hai chiesto di riprendere la mossa</p>
+      {/if}
     </div>
+
+    <div class="actions">
+      {#if real && early}
+        <button type="button" class="b" onclick={abortGame}><Icon name="x-circle" />Annulla partita</button>
+      {:else}
+        <button type="button" class="b" disabled={game.draw === 'mine'} onclick={offerDraw}><Icon name="handshake" />Patta</button>
+        {#if real}
+          <button type="button" class="b" disabled={game.takeback === 'mine'} onclick={proposeTakeback}>
+            <Icon name="arrow-u-up-left" />Riprendi
+          </button>
+        {/if}
+        <button type="button" class="b" onclick={askResign} aria-live="polite">
+          <Icon name="flag" />{sure ? 'Confermi? Abbandona' : 'Abbandona'}
+        </button>
+      {/if}
+      {#if real && !vsComputer}
+        <button type="button" class="quiet chat-toggle" aria-expanded={chatOpen} onclick={toggleChat}>
+          <Icon name="chat-circle" active={game.unread > 0} />Chat{#if game.unread > 0}<span class="sr-only">, {game.unread} nuovi messaggi</span><i class="unread" aria-hidden="true"></i>{/if}
+        </button>
+      {/if}
+    </div>
+    {#if chatOpen}
+      <ul class="chat" aria-label="Messaggi dell’avversario">
+        {#each game.chat as message, i (i)}
+          <li><b>{message.from}</b> {message.text}</li>
+        {:else}
+          <li class="soft">Nessun messaggio</li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
 </section>
 
@@ -182,6 +345,11 @@
    */
   .zone.go {
     --soft: var(--ink);
+  }
+  /* A name is as long as its owner chose: it gets smaller before it would leave its zone. */
+  .name {
+    font-size: clamp(max(13px, 0.9rem), 100cqw / (var(--n) * 0.68), 1.75rem);
+    overflow-wrap: anywhere;
   }
   .them :global(.taken) {
     margin-top: var(--s2);
@@ -195,24 +363,73 @@
   .self {
     margin-top: var(--s4);
   }
-  .mine > :global(.clock),
-  .mine > div:has(.days) {
-    margin: 1.3rem 0 1.7rem;
+  .mine > :global(.clock) {
+    margin: 1.3rem 0 1.2rem;
   }
-  .days {
-    color: var(--soft);
-    font-size: min(5.4rem, 100cqw / 4.6);
-    font-weight: 640;
-    line-height: 1;
-    white-space: nowrap;
+  /* What is going on besides the moves: one calm line each, under the clock. */
+  .status {
+    display: grid;
+    gap: var(--s2);
+    margin-bottom: var(--s3);
   }
-  .days.active {
-    color: var(--ink);
+  .status:empty {
+    display: none;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    font-size: 1.05rem;
+    text-wrap: balance;
+  }
+  .line :global(.icon) {
+    flex: none;
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+  }
+  .offer p {
+    flex: 1 1 100%;
+    font-size: 1.15rem;
+    font-weight: 600;
+    text-wrap: balance;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--s2);
+  }
+  .chat-toggle {
+    position: relative;
+  }
+  /* A message has arrived: a small dot, nothing that asks to be read now. */
+  .unread {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--board-light);
+  }
+  .chat {
+    display: grid;
+    gap: var(--s1);
+    max-height: 7rem;
+    margin-top: var(--s3);
+    overflow-y: auto;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+  .points {
+    font-weight: 640;
+  }
+  .after {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+    margin-top: var(--s4);
   }
 
   .result {
@@ -244,6 +461,10 @@
   :global(.narrow-layout) .them {
     order: -1;
   }
+  /* Beside the clock there is less room than the zone is wide. */
+  :global(.narrow-layout) .name {
+    font-size: clamp(13px, (100cqw - 12.5rem) / (var(--n) * 0.68), 1.4rem);
+  }
   :global(.narrow-layout) .them > * {
     grid-column: 1;
   }
@@ -254,12 +475,14 @@
   :global(.narrow-layout) .self {
     margin: 0;
   }
-  :global(.narrow-layout) .mine > :global(.clock),
-  :global(.narrow-layout) .mine > div:has(.days) {
+  :global(.narrow-layout) .mine > :global(.clock) {
     margin: 0;
   }
   :global(.narrow-layout) .mine > :global(.moves),
   :global(.narrow-layout) .actions,
+  :global(.narrow-layout) .status,
+  :global(.narrow-layout) .chat,
+  :global(.narrow-layout) .after,
   :global(.narrow-layout) .result,
   :global(.narrow-layout) .mine > :global(.b.main) {
     grid-column: 1 / -1;

@@ -67,6 +67,19 @@ export function untilNextSecond(clock: Clock, now: number): number | null {
   return rest === 0 ? 1000 : rest;
 }
 
+/** Below this much time the clock also shows tenths of a second. */
+export const TENTHS_BELOW = 20_000;
+
+/** Milliseconds until what the clock shows for the running side changes: a second, or a tenth when time is short. */
+export function untilNextTick(clock: Clock, now: number): number | null {
+  if (!clock.running) return null;
+  const left = timeLeft(clock, clock.running, now);
+  if (left <= 0) return null;
+  if (left > TENTHS_BELOW) return Math.min(untilNextSecond(clock, now) ?? 1000, left - TENTHS_BELOW);
+  const rest = left % 100;
+  return rest === 0 ? 100 : rest;
+}
+
 const two = (n: number): string => String(n).padStart(2, '0');
 
 /** "12:21", "0:07", "1:02:03". */
@@ -76,6 +89,13 @@ export function formatClock(ms: number): string {
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
   return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
+/** The clock of a game: as `formatClock`, with tenths below twenty seconds ("0:07.4"). */
+export function formatLiveClock(ms: number): string {
+  if (ms >= TENTHS_BELOW) return formatClock(ms);
+  const tenths = Math.floor(Math.max(0, ms) / 100);
+  return `0:${two(Math.floor(tenths / 10))}.${tenths % 10}`;
 }
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;

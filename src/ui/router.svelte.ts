@@ -1,3 +1,4 @@
+import { clearNotice } from './notice.svelte';
 import { hrefFor, parseHash, type Route } from './route';
 import type { ViewId } from './sections';
 
@@ -8,6 +9,8 @@ export function initRouter(): void {
   route.current = parseHash(location.hash);
   addEventListener('hashchange', () => {
     route.current = parseHash(location.hash);
+    // A message belongs to the screen it appeared on.
+    clearNotice();
     scrollTo(0, 0);
   });
 }

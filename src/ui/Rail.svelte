@@ -4,6 +4,7 @@
    * section to the next. Sections not built yet stay in their place, switched off.
    */
   import { auth, logout } from '../lichess/auth.svelte';
+  import { play } from '../play/session.svelte';
   import { prefs } from '../store/prefs.svelte';
   import { openMusic, toggleFullscreen } from './actions';
   import Icon from './Icon.svelte';
@@ -31,6 +32,9 @@
   }
   $effect(() => () => clearTimeout(leavingTimer));
   const view = $derived(route.current.view);
+  /** A game is going on: the bar says so from every section, and when it is our turn. */
+  const game = $derived(play.game && !play.game.ending ? play.game : null);
+  const myTurn = $derived(game !== null && game.turn === game.me);
   let list: HTMLUListElement;
   let marker = $state({ y: 0, height: 0, shown: false });
 
@@ -53,9 +57,16 @@
     {#each SECTIONS as section (section.id)}
       <li data-id={section.id}>
         {#if section.ready}
-          <a href={hrefFor(section.id)} aria-current={view === section.id ? 'page' : undefined}>
+          <a
+            href={hrefFor(section.id)}
+            aria-current={view === section.id ? 'page' : undefined}
+            class={{ playing: section.id === 'gioca' && game !== null, turn: section.id === 'gioca' && myTurn }}
+          >
             <Icon name={section.icon} active={view === section.id} />
             {section.label}
+            {#if section.id === 'gioca' && game}
+              <span class={['live', { turn: myTurn }]}>{myTurn ? 'Tocca a te' : 'In partita'}</span>
+            {/if}
           </a>
         {:else}
           <!-- A link without a destination: announced as unavailable, skipped by Tab. -->
@@ -145,6 +156,28 @@
   .marker.shown {
     opacity: 1;
   }
+  /* A game goes on: said under Gioca, from every section. Stronger when it is our turn. */
+  .live {
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .live.turn {
+    font-weight: 700;
+  }
+  /* The dot sits on the corner of the icon, where a glance finds it. */
+  .playing::after {
+    content: '';
+    position: absolute;
+    top: 0.55rem;
+    left: calc(50% + 0.55rem);
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--soft);
+  }
+  .playing.turn::after {
+    background: var(--board-light);
+  }
   .foot {
     display: grid;
     margin-top: auto;
@@ -165,6 +198,14 @@
     padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--line);
     background: var(--floor);
+  }
+  /* At the bottom of a phone there is room for the dot only; the words stay for screen readers. */
+  :global(.narrow-layout) .live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   :global(.narrow-layout) ul {
     display: flex;

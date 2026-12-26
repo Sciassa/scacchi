@@ -4,7 +4,7 @@
    * fixed width, so the digits never shift when the time changes; no slashed
    * zeros. It is read aloud only when asked: a timer is not a live region.
    */
-  import { formatClock, speakClock } from '../../play/clock';
+  import { formatLiveClock, speakClock } from '../../play/clock';
 
   interface Props {
     /** Milliseconds left. */
@@ -19,17 +19,19 @@
 
   let { ms, label, active, low }: Props = $props();
 
-  const DIGIT = 0.7;
+  // The widest digit of the wide face, the zero, is 0.77em: every cell holds it with room to spare.
+  const DIGIT = 0.8;
   const COLON = 0.34;
-  const text = $derived(formatClock(ms));
+  const text = $derived(formatLiveClock(ms));
   const chars = $derived([...text]);
+  const narrow = (c: string): boolean => c === ':' || c === '.';
   /** Width of the whole clock in em, to size it on the room it has. */
-  const em = $derived(chars.reduce((sum, c) => sum + (c === ':' ? COLON : DIGIT), 0.1));
+  const em = $derived(chars.reduce((sum, c) => sum + (narrow(c) ? COLON : DIGIT), 0.1));
 </script>
 
 <p class={['clock wide', { active, low }]} role="timer" aria-label="{label}: {speakClock(ms)}" style:--em={em}>
   {#each chars as char, i (i)}
-    <span class={{ colon: char === ':' }} aria-hidden="true">{char}</span>
+    <span class={{ colon: narrow(char) }} aria-hidden="true">{char}</span>
   {/each}
 </p>
 
@@ -48,7 +50,7 @@
   }
   span {
     display: inline-block;
-    width: 0.7em;
+    width: 0.8em;
     text-align: center;
   }
   span.colon {
