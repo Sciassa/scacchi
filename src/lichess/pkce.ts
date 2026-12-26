@@ -2,7 +2,7 @@
  * OAuth2 with PKCE (RFC 7636), with nothing but WebCrypto.
  * The verifier never leaves the browser; Lichess only sees its hash.
  */
-import { CLIENT_ID, LICHESS, SCOPES } from './config';
+import { ALL_SCOPES, CLIENT_ID, LICHESS } from './config';
 
 function base64url(bytes: Uint8Array): string {
   let text = '';
@@ -26,14 +26,14 @@ export function redirectUri(at: { origin: string; pathname: string } = location)
   return at.origin + at.pathname;
 }
 
-export function authorizeUrl(redirect: string, challenge: string, state: string): string {
+export function authorizeUrl(redirect: string, challenge: string, state: string, scopes: readonly string[] = ALL_SCOPES): string {
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: CLIENT_ID,
     redirect_uri: redirect,
     code_challenge_method: 'S256',
     code_challenge: challenge,
-    scope: SCOPES.join(' '),
+    scope: scopes.join(' '),
     state,
   });
   return `${LICHESS}/oauth?${params}`;

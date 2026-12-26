@@ -39,6 +39,8 @@ export type FailureKind =
   | 'refused'
   /** The caller withdrew the request. */
   | 'cancelled'
+  /** Fair play: it would help during a game. It never left. */
+  | 'forbidden'
   /** A long read gave way to something more urgent: ask again from where it stopped. */
   | 'interrupted';
 
@@ -54,6 +56,20 @@ export class LichessError extends Error {
 }
 
 type Fields = Readonly<Record<string, string | number | boolean | undefined>>;
+
+/**
+ * What a request is for. Everything that is not playing says so, and the
+ * fair-play gate decides, before it waits and again before it leaves.
+ */
+export type Purpose = 'play' | 'review' | 'openings' | 'tablebase' | 'eval' | 'puzzles' | 'watch';
+
+let gate: (purpose: Purpose) => boolean = () => true;
+/** Who decides what may be asked during a game: `play/assistance`. */
+export function setGate(next: (purpose: Purpose) => boolean): void {
+  gate = next;
+}
+/** True if a request for this purpose may leave now. */
+export const mayAsk = (purpose: Purpose): boolean => purpose === 'play' || gate(purpose);
 
 export interface RequestOptions {
   readonly method?: 'GET' | 'POST' | 'DELETE';
@@ -71,6 +87,8 @@ export interface RequestOptions {
   readonly timeout?: number;
   /** Withdraws the request, waiting or in flight. */
   readonly signal?: AbortSignal;
+  /** Anything but playing must say what it is for. */
+  readonly purpose?: Purpose;
 }
 
 interface Job {
@@ -79,6 +97,7 @@ interface Job {
   readonly host: Host;
   readonly timeout: number;
   readonly rank: number;
+  readonly purpose: Purpose;
   readonly signal: AbortSignal | undefined;
   /** Each line of an ndjson answer, as it arrives. The job lasts until the answer ends. */
   readonly onLine?: (value: unknown) => void;
@@ -170,12 +189,14 @@ function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' 
     },
     timeout: options.timeout ?? TIMEOUT,
     rank: RANK[options.priority ?? 'rest'],
+    purpose: options.purpose ?? 'play',
     signal: options.signal,
     ...rest,
   };
 }
 
 function enqueue(job: Job): void {
+  if (!mayAsk(job.purpose)) return job.reject(new LichessError('forbidden', 0));
   if (job.signal?.aborted) return job.reject(new LichessError('cancelled', 0));
   queue.push(job);
   job.signal?.addEventListener(
@@ -225,6 +246,7 @@ export function slot<T>(work: () => Promise<T>, priority: Priority = 'rest'): Pr
       init: { method: 'POST' },
       timeout: TIMEOUT,
       rank: RANK[priority],
+      purpose: 'play',
       signal: undefined,
       work,
       resolve: resolve as (value: unknown) => void,
@@ -262,6 +284,8 @@ async function run(job: Job): Promise<void> {
   }
   let timer = setTimeout(() => abort.abort(), job.timeout);
   try {
+    // A game may have started while this waited for its turn.
+    if (!mayAsk(job.purpose)) throw new LichessError('forbidden', 0);
     const response = await send(job.url, { ...job.init, headers: { ...(job.init.headers as Record<string, string>), ...authorization(job.host) }, signal: abort.signal });
     if (response.status === 429) {
       startPause();
@@ -285,7 +309,8 @@ async function run(job: Job): Promise<void> {
       job.resolve(response.status === 204 ? undefined : await readBody(response));
     }
   } catch {
-    if (job.signal?.aborted) job.reject(new LichessError('cancelled', 0));
+    if (!mayAsk(job.purpose)) job.reject(new LichessError('forbidden', 0));
+    else if (job.signal?.aborted) job.reject(new LichessError('cancelled', 0));
     else if (entry.preempted && job.onLine) job.reject(new LichessError('interrupted', 0));
     else if (entry.preempted) queue.unshift(job);
     else job.reject(new LichessError('network', 0));
@@ -294,6 +319,20 @@ async function run(job: Job): Promise<void> {
     active = null;
     pump();
   }
+}
+
+/**
+ * A game has started: whatever could help and has not left yet never
+ * leaves, and what is in flight is dropped.
+ */
+export function dropForbidden(): void {
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const job = queue[i]!;
+    if (mayAsk(job.purpose)) continue;
+    queue.splice(i, 1);
+    job.reject(new LichessError('forbidden', 0));
+  }
+  if (active && !mayAsk(active.job.purpose)) active.abort.abort();
 }
 
 /* ---------- a request whose answer stays open ---------- */
@@ -403,5 +442,6 @@ export function resetQueue(): void {
   active = null;
   resumeAt = 0;
   traffic.pausedUntil = 0;
+  gate = () => true;
   clearTimeout(wake);
 }
