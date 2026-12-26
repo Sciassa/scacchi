@@ -27,6 +27,8 @@ Le case di arrivo del pezzo toccato, l'ultima mossa, lo scacco, i pezzi catturat
 
 Non si può mostrare: giudizi sulle mosse, valutazione, pezzi minacciati o indifesi, nome dell'apertura con le statistiche, avvisi del tipo "attenzione".
 
+**La luce ai lati della scacchiera** durante una partita dal vivo mostra solo il tempo: niente colore di giudizio, niente lampo. Lo decide `allowedScene` in `src/ui/light.ts`, con i suoi test.
+
 ## Test obbligatori
 
 Scrivi test automatici per ogni riga della tabella e per il cambio di stato a partita che inizia e finisce.
