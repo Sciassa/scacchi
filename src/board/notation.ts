@@ -1,3 +1,6 @@
+import type { Piece, Role, Square } from 'chessops/types';
+import { makeSquare } from 'chessops/util';
+
 /** Italian piece letters: Cavallo, Alfiere, Torre, Donna, Re. */
 const LETTERS: Readonly<Record<string, string>> = { N: 'C', B: 'A', R: 'T', Q: 'D', K: 'R' };
 
@@ -8,6 +11,26 @@ const NAMES: Readonly<Record<string, string>> = {
   Q: 'donna',
   K: 're',
 };
+
+/** Italian name of a piece role, as a screen reader says it. */
+export const ROLE_NAMES: Readonly<Record<Role, string>> = {
+  pawn: 'pedone',
+  knight: 'cavallo',
+  bishop: 'alfiere',
+  rook: 'torre',
+  queen: 'donna',
+  king: 're',
+};
+
+/** "e4, pedone bianco" or "e5, vuota": what stands on a square, said aloud. */
+export function speakSquare(square: Square, piece: Piece | undefined): string {
+  const name = makeSquare(square);
+  if (!piece) return `${name}, vuota`;
+  // "torre" and "donna" are feminine.
+  const feminine = piece.role === 'rook' || piece.role === 'queen';
+  const colour = piece.color === 'white' ? (feminine ? 'bianca' : 'bianco') : feminine ? 'nera' : 'nero';
+  return `${name}, ${ROLE_NAMES[piece.role]} ${colour}`;
+}
 
 /** English SAN to Italian SAN: Nxb5 becomes Cxb5, e8=Q becomes e8=D. */
 export function toItalian(san: string): string {

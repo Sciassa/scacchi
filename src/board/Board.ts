@@ -17,7 +17,7 @@ import * as fx from './effects';
 import { cellIndex, cellOf, isDarkCell, ringDistances, type Cell } from './geometry';
 import { hasLabel, KINDS, kindColor, type MoveKind } from './kinds';
 import { planMove, targetsFrom, type Target } from './legal';
-import { motion } from './motion';
+import { amp, motion, scaleBy } from './motion';
 import { speakSan } from './notation';
 import { playSound } from './sound';
 
@@ -53,8 +53,6 @@ export class Board {
   #pos: Chess = Chess.default();
   #orientation: Color;
   #at = new Map<Square, PieceNode>();
-  /** Bumped by stop(): a running effect checks it before each step. */
-  #run = 0;
   #last: { from: Square; to: Square; kind: MoveKind } | null = null;
   #tag: HTMLElement | null = null;
   #onStop = new Set<() => void>();
@@ -99,6 +97,8 @@ export class Board {
       fx: Array.from(fxLayer.children) as HTMLElement[],
       topLayer: q('cb-top'),
       overLayer: q('cb-over'),
+      running: new Set(),
+      epoch: 0,
     };
     this.#marks = this.#stage.squares.map((s) => s.firstElementChild as HTMLElement);
 
@@ -174,21 +174,24 @@ export class Board {
    * animation interruptible.
    */
   stop(): number {
-    this.#run++;
+    // The epoch tells a running effect that its next step is no longer wanted.
+    const epoch = ++this.#stage.epoch;
     for (const listener of this.#onStop) listener();
-    for (const a of this.host.getAnimations({ subtree: true })) a.cancel();
+    // Cancelled from our own list: asking the document would force a layout.
+    for (const animation of this.#stage.running) animation.cancel();
+    this.#stage.running.clear();
     for (const el of this.host.querySelectorAll('.cb-veil, .cb-ghost')) el.remove();
     this.#stage.overLayer.replaceChildren();
     // Pieces lifted above the veil go back to their layer.
     this.#piecesLayer.append(...this.#stage.topLayer.children);
-    for (const el of this.#piecesLayer.querySelectorAll('.cb-moving, .cb-pivot')) {
-      el.classList.remove('cb-moving', 'cb-pivot');
+    for (const el of this.#piecesLayer.querySelectorAll('.cb-moving, .cb-high, .cb-pivot')) {
+      el.classList.remove('cb-moving', 'cb-high', 'cb-pivot');
     }
     this.#tag?.remove();
     this.#tag = null;
     this.clearTargets();
-    for (const m of this.#marks) m.style.opacity = '0';
-    return this.#run;
+    this.#clearMarks();
+    return epoch;
   }
 
   /**
@@ -199,6 +202,24 @@ export class Board {
   onStop(listener: () => void): () => void {
     this.#onStop.add(listener);
     return () => this.#onStop.delete(listener);
+  }
+
+  /**
+   * Animates an element of this board. Whoever adds motion to the board from
+   * outside (the input layer) starts it here, so that stop() can cancel it.
+   */
+  animate(el: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions): Animation {
+    return fx.run(this.#stage, el, keyframes, options);
+  }
+
+  /** Cancels whatever is still moving one element, before taking it over. */
+  cancelAnimations(el: Element): void {
+    fx.cancelOn(this.#stage, el);
+  }
+
+  /** Says something to screen readers through the board's live region. */
+  say(text: string): void {
+    if (this.#live) this.#live.textContent = text;
   }
 
   destroy(): void {
@@ -219,7 +240,7 @@ export class Board {
     if (!piece || !this.#pos.isLegal(move)) throw new Error(`Illegal move: ${makeUci(move)}`);
 
     const me = this.stop();
-    const alive = (): boolean => me === this.#run;
+    const alive = (): boolean => me === this.#stage.epoch;
     const plan = planMove(this.#pos, move);
     const san = makeSan(this.#pos, move);
     const mover = this.#at.get(move.from)!;
@@ -269,14 +290,19 @@ export class Board {
       const b = this.cellOf(plan.rook.to);
       const shift = b.col - a.col;
       this.#place(rook.el, plan.rook.to);
-      rook.el.animate(
-        [
-          { transform: `translate(${-shift * 100}%,0)` },
-          { transform: `translate(${-shift * 50}%,-34%) scale(1.1)`, offset: 0.5 },
-          { transform: 'none' },
-        ],
-        { duration: 380, delay: 90, fill: 'backwards', easing: 'ease-in-out' },
-      );
+      // King and rook leave together; the rook passes above the king.
+      const rookEl = rook.el;
+      rookEl.classList.add('cb-moving', 'cb-high');
+      const settled = (): void => rookEl.classList.remove('cb-moving', 'cb-high');
+      fx.run(this.#stage, rookEl, 
+          [
+            { transform: `translate(${-shift * 100}%,0)` },
+            { transform: `translate(${-shift * 50}%,${-amp(34)}%) scale(${scaleBy(1.1)})`, offset: 0.5 },
+            { transform: 'none' },
+          ],
+          { duration: 380, easing: 'ease-in-out' },
+        )
+        .finished.then(settled, () => {});
     }
 
     if (kind === 'brilliant') {
@@ -284,28 +310,45 @@ export class Board {
       return;
     }
 
+    // A promoting pawn travels as a pawn: a temporary copy slides in place of
+    // the piece, which is already the new one and stays hidden until the swap.
+    let pawn: HTMLElement | undefined;
+    let hidden: Animation | undefined;
+    if (move.promotion) {
+      pawn = document.createElement('b');
+      pawn.className = `cb-pc ${piece.color[0]}p cb-ghost cb-moving`;
+      this.#place(pawn, plan.dest);
+      this.#piecesLayer.append(pawn);
+      hidden = fx.run(this.#stage, el, [{ opacity: 0 }, { opacity: 0 }], { duration: 2000 });
+    }
+
     if (!options.dropped) {
       const slide = 170 + Math.hypot(dx, dy) * 22;
-      el.classList.add('cb-moving');
-      if (kind === 'great' || kind === 'mate') fx.line(this.#stage, from, to, kindColor(kind), slide + 430);
-      el.animate(
+      const slider = pawn ?? el;
+      slider.classList.add('cb-moving');
+      if (kind === 'great') fx.line(this.#stage, from, to, kindColor(kind), slide + 430);
+      fx.run(this.#stage, slider, 
         [
           { transform: origin },
-          { transform: `translate(${-dx * 48}%,${-dy * 48}%) scale(1.09)`, offset: 0.5 },
+          { transform: `translate(${-dx * 48}%,${-dy * 48}%) scale(${scaleBy(1.09)})`, offset: 0.5 },
           { transform: 'none' },
         ],
         { duration: slide, easing: 'cubic-bezier(.35,.05,.2,1)' },
       );
       await fx.wait(slide * 0.78);
       if (!alive()) return;
-      if (victim) fx.flyOut(victim.el, dx, dy);
+      if (victim) fx.flyOut(this.#stage, victim.el, dx, dy);
       await fx.wait(slide * 0.22);
       if (!alive()) return;
       el.classList.remove('cb-moving');
     } else if (victim) {
-      fx.flyOut(victim.el, dx, dy);
+      fx.flyOut(this.#stage, victim.el, dx, dy);
     }
     land();
+    if (pawn) {
+      hidden?.cancel();
+      fx.promote(this.#stage, pawn, el);
+    }
 
     switch (kind) {
       case 'great':
@@ -323,8 +366,8 @@ export class Board {
         await fx.wait(500);
         break;
       case 'inacc':
-        el.animate(
-          [0, -5, 4, -2, 0].map((x) => ({ transform: `translateX(${x}%)` })),
+        fx.run(this.#stage, el, 
+          [0, -5, 4, -2, 0].map((x) => ({ transform: `translateX(${amp(x)}%)` })),
           { duration: 420 },
         );
         this.#label(to, kind);
@@ -343,11 +386,11 @@ export class Board {
         await this.#blunder(from, to, alive);
         break;
       case 'mate':
-        await this.#mate(el, to, alive);
+        await this.#mate(plan.dest, alive);
         break;
       default:
         this.#markCheck(true);
-        await fx.wait(120);
+        await fx.wait(move.promotion ? 400 : 120);
     }
   }
 
@@ -367,12 +410,12 @@ export class Board {
     fx.flash(this.#stage, b, WRONG, 0.85, 600);
     el.classList.add('cb-moving');
     const done = (): void => el.classList.remove('cb-moving');
-    el.animate(
+    fx.run(this.#stage, el, 
       [
         { transform: 'none' },
         { transform: `translate(${x}%,${y}%)`, offset: 0.35 },
-        { transform: `translate(${x + 6}%,${y}%)`, offset: 0.45 },
-        { transform: `translate(${x - 6}%,${y}%)`, offset: 0.55 },
+        { transform: `translate(${x + amp(6)}%,${y}%)`, offset: 0.45 },
+        { transform: `translate(${x - amp(6)}%,${y}%)`, offset: 0.55 },
         { transform: 'none' },
       ],
       { duration: 620, easing: 'ease-in-out' },
@@ -385,7 +428,7 @@ export class Board {
     if (motion.calm) {
       const el = this.#stage.fx[cellIndex(cell)]!;
       el.style.background = HINT;
-      el.animate([{ opacity: 0.9 }, { opacity: 0.9 }], { duration: 2400 });
+      fx.run(this.#stage, el, [{ opacity: 0.9 }, { opacity: 0.9 }], { duration: 2400 });
       return;
     }
     fx.flash(this.#stage, cell, HINT, 0.9, 800, 3);
@@ -407,25 +450,26 @@ export class Board {
     const dy = to.row - from.row;
     const curtain = fx.veil(stage, [from, to], 0.74, 150);
     stage.topLayer.append(el);
+    el.classList.add('cb-moving');
     playSound('rise');
     // On the top rank the piece rises less, so it never leaves the board by much.
-    const up = to.row === 0 ? 46 : 92;
+    const up = amp(to.row === 0 ? 46 : 92);
     this.#shadow.style.left = el.style.left;
     this.#shadow.style.top = el.style.top;
-    this.#shadow.animate(
+    fx.run(this.#stage, this.#shadow, 
       [
-        { transform: `${origin === 'none' ? '' : origin} scale(.8)`, opacity: 0.3 },
-        { transform: 'translateY(18%) scale(1.35)', opacity: 0.75, offset: 0.5 },
-        { transform: 'translateY(18%) scale(1.4)', opacity: 0.75, offset: 0.86 },
+        { transform: `${origin === 'none' ? '' : origin} scale(.8)`, opacity: amp(0.3) },
+        { transform: `translateY(${amp(18)}%) scale(${scaleBy(1.35)})`, opacity: amp(0.75), offset: 0.5 },
+        { transform: `translateY(${amp(18)}%) scale(${scaleBy(1.4)})`, opacity: amp(0.75), offset: 0.86 },
         { transform: 'scale(.8)', opacity: 0 },
       ],
       { duration: 900, easing: 'ease-out' },
     );
-    el.animate(
+    fx.run(this.#stage, el, 
       [
         { transform: origin, easing: 'cubic-bezier(.3,0,.1,1)' },
-        { transform: `translateY(${-up}%) scale(1.42)`, offset: 0.5, easing: 'ease-in-out' },
-        { transform: `translateY(${-up - 7}%) scale(1.46)`, offset: 0.87, easing: 'cubic-bezier(.7,0,1,.6)' },
+        { transform: `translateY(${-up}%) scale(${scaleBy(1.42)})`, offset: 0.5, easing: 'ease-in-out' },
+        { transform: `translateY(${-up - amp(7)}%) scale(${scaleBy(1.46)})`, offset: 0.87, easing: 'cubic-bezier(.7,0,1,.6)' },
         { transform: 'none' },
       ],
       { duration: 900 },
@@ -434,13 +478,17 @@ export class Board {
     if (!alive()) return;
 
     playSound('slam');
-    if (victim) fx.flyOut(victim, dx, dy, 1.7);
+    if (victim) fx.flyOut(stage, victim, dx, dy, 1.7);
     fx.tilt(stage, to, 3.6);
-    el.animate(
-      [{ transform: 'scale(1.07,.92)' }, { transform: 'scale(.985,1.03)', offset: 0.45 }, { transform: 'none' }],
+    fx.run(this.#stage, el, 
+      [
+        { transform: `scale(${scaleBy(1.07)},${scaleBy(0.92)})` },
+        { transform: `scale(${scaleBy(0.985)},${scaleBy(1.03)})`, offset: 0.45 },
+        { transform: 'none' },
+      ],
       { duration: 320, easing: 'ease-out' },
     );
-    fx.unveil(curtain, to);
+    fx.unveil(stage, curtain, to);
     fx.wave(stage, to, this.#hoppers(), { color: kindColor('brilliant'), hop: 0.14, tile: 0.84 });
     await fx.wait(90);
     if (!alive()) return;
@@ -451,19 +499,21 @@ export class Board {
     await fx.wait(420);
     if (!alive()) return;
     this.#piecesLayer.append(el);
+    el.classList.remove('cb-moving');
     this.#markCheck(true);
-    await fx.wait(1700);
+    // The effect lasts about 2.2 s; the label closes on its own after that.
+    await fx.wait(770);
   }
 
   /** The squares around the move give way under it. */
   #sink(el: HTMLElement, to: Cell): void {
     const dist = ringDistances(to);
-    const depth = 0.4 + 0.6 * motion.force;
+    const depth = motion.force;
     const low = (d: number): number => 1 - (d ? 0.16 - 0.05 * d : 0.2) * depth;
     this.#stage.squares.forEach((sq, i) => {
       const d = dist[i]!;
       if (d > 2) return;
-      sq.animate(
+      fx.run(this.#stage, sq, 
         [
           { transform: 'none' },
           { transform: `scale(${low(d)})`, offset: 0.3 },
@@ -473,7 +523,7 @@ export class Board {
         { duration: 760, delay: d * 45, easing: 'ease-out' },
       );
     });
-    el.animate(
+    fx.run(this.#stage, el, 
       [
         { transform: 'none' },
         { transform: `scale(${1 - 0.16 * depth})`, offset: 0.3 },
@@ -492,40 +542,49 @@ export class Board {
     fx.shake(stage, 1.1);
     fx.crack(stage, to);
     const curtain = fx.veil(stage, [from, to], 0.6);
-    fx.veilRings(curtain, to, 38, 170);
+    fx.veilRings(stage, curtain, to, 38, 170);
     this.#label(to, 'blunder');
     await fx.wait(1050);
     if (!alive()) return;
-    fx.unveil(curtain, to, 42, true);
+    fx.unveil(stage, curtain, to, 42, true);
     this.#markCheck(true);
     await fx.wait(600);
   }
 
-  /** The mated king falls over, then the winning side celebrates. */
-  async #mate(el: HTMLElement, to: Cell, alive: () => boolean): Promise<void> {
+  /**
+   * A line runs from the piece that gives mate to the king, the board goes
+   * dark around them, the king falls over, then the winning side celebrates.
+   */
+  async #mate(dest: Square, alive: () => boolean): Promise<void> {
     const stage = this.#stage;
     const loser = this.#pos.turn;
     const kingSquare = this.#pos.board.kingOf(loser);
     const king = kingSquare === undefined ? undefined : this.#at.get(kingSquare)?.el;
     if (kingSquare === undefined || !king) return;
     const kingCell = this.cellOf(kingSquare);
+    // Whoever gives check stays lit. The line starts from the piece that moved
+    // when it is one of them, otherwise from the piece it uncovered.
+    const checkers = [...this.#pos.ctx().checkers];
+    const striker = checkers.includes(dest) ? dest : (checkers[0] ?? dest);
+    const strikers = checkers.flatMap((square) => this.#at.get(square)?.el ?? []);
 
     this.#markCheck(true);
+    fx.line(stage, this.cellOf(striker), kingCell, kindColor('mate'), 620);
     await fx.wait(260);
     if (!alive()) return;
-    const curtain = fx.veil(stage, [kingCell, to], 0.8, 260);
-    stage.topLayer.append(king, el);
+    const curtain = fx.veil(stage, [kingCell, ...checkers.map((square) => this.cellOf(square))], 0.8, 260);
+    stage.topLayer.append(king, ...strikers);
     await fx.wait(420);
     if (!alive()) return;
 
     king.classList.add('cb-pivot');
     const side = kingCell.col > 4 ? -1 : 1;
-    king.animate(
+    fx.run(this.#stage, king, 
       [
         { transform: 'none' },
-        { transform: `rotate(${-7 * side}deg)`, offset: 0.28, easing: 'cubic-bezier(.6,0,1,.7)' },
-        { transform: `rotate(${92 * side}deg)`, offset: 0.68 },
-        { transform: `rotate(${80 * side}deg)`, offset: 0.82 },
+        { transform: `rotate(${amp(-7) * side}deg)`, offset: 0.28, easing: 'cubic-bezier(.6,0,1,.7)' },
+        { transform: `rotate(${(90 + amp(2)) * side}deg)`, offset: 0.68 },
+        { transform: `rotate(${(90 - amp(10)) * side}deg)`, offset: 0.82 },
         { transform: `rotate(${90 * side}deg)` },
       ],
       { duration: 760, fill: 'forwards' },
@@ -535,22 +594,22 @@ export class Board {
 
     playSound('slam');
     fx.tilt(stage, kingCell, 3);
-    fx.unveil(curtain, kingCell, 70);
+    fx.unveil(stage, curtain, kingCell, 70);
     fx.wave(stage, kingCell, this.#hoppers(king), { color: '#fff', gap: 74, hop: 0.16, tile: 0.84, peak: 0.8 });
     playSound('mate');
     await fx.wait(160);
     if (!alive()) return;
-    this.#label(to, 'mate');
+    this.#label(this.cellOf(dest), 'mate');
     await fx.wait(900);
     if (!alive()) return;
-    this.#piecesLayer.append(el);
+    this.#piecesLayer.append(...strikers);
 
     for (let round = 0; round < 2 && alive(); round++) {
       let i = 0;
       for (const node of this.#at.values()) {
         if (node.piece.color === loser) continue;
-        node.el.animate(
-          [{ transform: 'none' }, { transform: 'translateY(-10%)', offset: 0.45 }, { transform: 'none' }],
+        fx.run(this.#stage, node.el, 
+          [{ transform: 'none' }, { transform: `translateY(${-amp(10)}%)`, offset: 0.45 }, { transform: 'none' }],
           { duration: 380, delay: i++ * 45, easing: 'ease-in-out' },
         );
       }
@@ -602,7 +661,7 @@ export class Board {
 
   /** Last move, check and label, without animation. */
   #restoreMarks(): void {
-    for (const m of this.#marks) m.style.opacity = '0';
+    this.#clearMarks();
     this.#tag?.remove();
     this.#tag = null;
     if (this.#last) {
@@ -614,12 +673,31 @@ export class Board {
     this.#markCheck(false);
   }
 
+  #clearMarks(): void {
+    for (const m of this.#marks) {
+      m.style.opacity = '0';
+      m.parentElement?.classList.remove('mk', 'mk-w');
+    }
+  }
+
+  /**
+   * Colours a square. Its coordinate turns black, which reads on every mark
+   * colour; only the red of a blunder on a dark square needs white.
+   */
+  #paint(square: Square, background: string, opacity: string, whiteInk = false): HTMLElement {
+    const m = this.#mark(square);
+    m.style.background = background;
+    m.style.opacity = opacity;
+    const cls = m.parentElement?.classList;
+    cls?.remove('mk', 'mk-w');
+    cls?.add(whiteInk && cls.contains('d') ? 'mk-w' : 'mk');
+    return m;
+  }
+
   #markMove(from: Square, to: Square, kind: MoveKind): void {
     const strong = hasLabel(kind) && kind !== 'mate';
     for (const square of [from, to]) {
-      const m = this.#mark(square);
-      m.style.background = kindColor(kind);
-      m.style.opacity = strong ? '.92' : '.62';
+      this.#paint(square, kindColor(kind), strong ? '.92' : '.62', kind === 'blunder');
     }
   }
 
@@ -627,11 +705,9 @@ export class Board {
     if (!this.#pos.isCheck()) return;
     const king = this.#pos.board.kingOf(this.#pos.turn);
     if (king === undefined) return;
-    const m = this.#mark(king);
-    m.style.background = CHECK;
-    m.style.opacity = '.95';
+    const m = this.#paint(king, CHECK, '.95');
     if (animated) {
-      m.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0.35 }, { opacity: 0.95 }], { duration: 520 });
+      fx.run(this.#stage, m, [{ opacity: 0 }, { opacity: 1 }, { opacity: 0.35 }, { opacity: 0.95 }], { duration: 520 });
     }
   }
 

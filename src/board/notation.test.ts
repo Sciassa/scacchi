@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { moveNumber, speakSan, toItalian } from './notation';
+import { moveNumber, speakSan, speakSquare, toItalian } from './notation';
 
 describe('toItalian', () => {
   it('uses the letters C A T D R', () => {
@@ -36,5 +36,14 @@ describe('speakSan', () => {
     expect(speakSan('O-O-O')).toBe('arrocco lungo');
     expect(speakSan('O-O+')).toBe('arrocco corto, scacco');
     expect(speakSan('exd8=Q+')).toBe('pedone da e prende d8 e promuove a donna, scacco');
+  });
+});
+
+describe('speakSquare', () => {
+  it('names the square and what stands on it', () => {
+    expect(speakSquare(28, { role: 'pawn', color: 'white' })).toBe('e4, pedone bianco');
+    expect(speakSquare(59, { role: 'queen', color: 'black' })).toBe('d8, donna nera');
+    expect(speakSquare(0, { role: 'rook', color: 'white' })).toBe('a1, torre bianca');
+    expect(speakSquare(36, undefined)).toBe('e5, vuota');
   });
 });

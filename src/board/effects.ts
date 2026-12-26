@@ -8,7 +8,7 @@
  */
 import { cellIndex, ringDistances, type Cell } from './geometry';
 import { KINDS, type MoveKind } from './kinds';
-import { motion } from './motion';
+import { amp, scaleBy } from './motion';
 
 export interface Stage {
   readonly host: HTMLElement;
@@ -20,6 +20,48 @@ export interface Stage {
   readonly fx: readonly HTMLElement[];
   readonly topLayer: HTMLElement;
   readonly overLayer: HTMLElement;
+  /** Every animation still running or still holding its last frame. */
+  readonly running: Set<Animation>;
+  /** Bumped when the board stops everything: later steps of an effect check it. */
+  epoch: number;
+}
+
+/**
+ * Starts an animation and remembers it, so the board can cancel them all
+ * without asking the document (which would force a style and layout pass).
+ * Every animation on a board goes through here.
+ */
+export function run(
+  stage: Stage,
+  el: Element,
+  keyframes: Keyframe[],
+  options: KeyframeAnimationOptions,
+): Animation {
+  const animation = el.animate(keyframes, options);
+  stage.running.add(animation);
+  // An animation that keeps its last frame is still in effect after it ends.
+  const holds = options.fill === 'forwards' || options.fill === 'both';
+  const forget = (): boolean => stage.running.delete(animation);
+  animation.finished.then(() => holds || forget(), forget);
+  return animation;
+}
+
+const targetOf = (animation: Animation): Element | null =>
+  animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+
+/** True while a remembered animation is still playing on the element. */
+export function isAnimating(stage: Stage, el: Element): boolean {
+  for (const animation of stage.running) {
+    if (animation.playState === 'running' && targetOf(animation) === el) return true;
+  }
+  return false;
+}
+
+/** Cancels the remembered animations of one element. */
+export function cancelOn(stage: Stage, el: Element): void {
+  for (const animation of stage.running) {
+    if (targetOf(animation) === el) animation.cancel();
+  }
 }
 
 const STAR =
@@ -42,9 +84,17 @@ export interface WaveOptions {
   peak?: number;
 }
 
+/** Rings up to this distance start at once; the outer ones a little later. */
+const NEAR_RINGS = 3;
+
 /**
  * A ring wave from a cell: squares light up and bounce, pieces jump.
  * `pieceAt` returns the piece standing on a grid index, if it should jump.
+ *
+ * The animations are not created all in one go: that would be a burst of work
+ * in the very frame of an impact. The inner rings start in the next task, the
+ * outer ones shortly before their turn, each with its delay adjusted to the
+ * time already gone.
  */
 export function wave(
   stage: Stage,
@@ -52,59 +102,77 @@ export function wave(
   pieceAt: (index: number) => HTMLElement | undefined,
   { color, gap = 62, hop = 0.16, tile = 0.86, max = 8, peak = 0.95 }: WaveOptions,
 ): void {
-  const force = motion.force;
-  const jump = hop * force;
-  const shrink = 1 - (1 - tile) * force;
-  const glow = peak * (0.4 + 0.6 * force);
+  const jump = amp(hop);
+  const shrink = scaleBy(tile);
+  const glow = amp(peak);
   const dist = ringDistances(origin);
+  const epoch = stage.epoch;
+  const began = performance.now();
 
-  for (let i = 0; i < 64; i++) {
-    const d = dist[i]!;
-    if (d === 0 || d > max) continue;
-    const delay = d * gap;
-    const fade = Math.max(0.25, 1 - d * 0.07);
+  const start = (from: number, to: number): void => {
+    if (stage.epoch !== epoch) return;
+    const late = performance.now() - began;
+    for (let i = 0; i < 64; i++) {
+      const d = dist[i]!;
+      if (d < from || d > to) continue;
+      const delay = Math.max(0, d * gap - late);
+      const fade = Math.max(0.25, 1 - d * 0.07);
 
-    const cell = stage.fx[i]!;
-    cell.style.background = color;
-    cell.animate([{ opacity: 0 }, { opacity: glow * fade, offset: 0.22 }, { opacity: 0 }], {
-      duration: 560,
-      delay,
-      easing: 'ease-out',
-    });
-    stage.squares[i]!.animate(
-      [
-        { transform: 'none' },
-        { transform: `scale(${1 - (1 - shrink) * fade})`, offset: 0.25 },
-        { transform: 'scale(1.03)', offset: 0.6 },
-        { transform: 'none' },
-      ],
-      { duration: 520, delay, easing: 'ease-out' },
-    );
+      const cell = stage.fx[i]!;
+      cell.style.background = color;
+      run(stage, cell, [{ opacity: 0 }, { opacity: glow * fade, offset: 0.22 }, { opacity: 0 }], {
+        duration: 560,
+        delay,
+        easing: 'ease-out',
+      });
+      run(
+        stage,
+        stage.squares[i]!,
+        [
+          { transform: 'none' },
+          { transform: `scale(${1 - (1 - shrink) * fade})`, offset: 0.25 },
+          { transform: `scale(${scaleBy(1.03)})`, offset: 0.6 },
+          { transform: 'none' },
+        ],
+        { duration: 520, delay, easing: 'ease-out' },
+      );
 
-    const piece = jump > 0 ? pieceAt(i) : undefined;
-    piece?.animate(
-      [
-        { transform: 'none' },
-        { transform: `translateY(${-jump * fade * 100}%) scale(1.06)`, offset: 0.35, easing: 'ease-in' },
-        { transform: 'scale(1.04,.94)', offset: 0.72 },
-        { transform: 'none' },
-      ],
-      { duration: 430, delay: delay + 30, easing: 'ease-out' },
-    );
-  }
+      const piece = jump > 0 ? pieceAt(i) : undefined;
+      if (piece) {
+        run(
+          stage,
+          piece,
+          [
+            { transform: 'none' },
+            { transform: `translateY(${-jump * fade * 100}%) scale(${scaleBy(1.06)})`, offset: 0.35, easing: 'ease-in' },
+            { transform: `scale(${scaleBy(1.04)},${scaleBy(0.94)})`, offset: 0.72 },
+            { transform: 'none' },
+          ],
+          { duration: 430, delay: delay + 30, easing: 'ease-out' },
+        );
+      }
+    }
+  };
+
+  const near = Math.min(max, NEAR_RINGS);
+  setTimeout(() => start(1, near), 0);
+  if (max > near) setTimeout(() => start(near + 1, max), Math.max(0, (near + 1) * gap - 50));
 }
 
-/** Darkens the board except the cells to keep. Returns the veil to lift later. */
+/**
+ * Darkens the board except the cells to keep. Returns the veil to lift later.
+ * `alpha` is the darkness at full intensity.
+ */
 export function veil(stage: Stage, keep: readonly Cell[], alpha: number, fadeIn = 0): HTMLElement {
   const el = document.createElement('div');
   el.className = 'cb-veil';
   el.innerHTML = '<i></i>'.repeat(64);
   const lit = new Set(keep.map(cellIndex));
   Array.from(el.children as HTMLCollectionOf<HTMLElement>).forEach((cell, i) => {
-    const target = lit.has(i) ? 0 : alpha;
+    const target = lit.has(i) ? 0 : amp(alpha);
     cell.style.opacity = String(target);
     if (fadeIn > 0 && target > 0) {
-      cell.animate([{ opacity: 0 }, { opacity: target }], { duration: fadeIn, easing: 'ease-out' });
+      run(stage, cell, [{ opacity: 0 }, { opacity: target }], { duration: fadeIn, easing: 'ease-out' });
     }
   });
   stage.topLayer.before(el);
@@ -112,12 +180,12 @@ export function veil(stage: Stage, keep: readonly Cell[], alpha: number, fadeIn 
 }
 
 /** Fades a veil in ring by ring, starting from a cell. */
-export function veilRings(el: HTMLElement, origin: Cell, gap: number, duration: number): void {
+export function veilRings(stage: Stage, el: HTMLElement, origin: Cell, gap: number, duration: number): void {
   const dist = ringDistances(origin);
   Array.from(el.children as HTMLCollectionOf<HTMLElement>).forEach((cell, i) => {
     const target = Number(cell.style.opacity);
     if (target > 0) {
-      cell.animate([{ opacity: 0 }, { opacity: target }], {
+      run(stage, cell, [{ opacity: 0 }, { opacity: target }], {
         duration,
         delay: dist[i]! * gap,
         fill: 'backwards',
@@ -127,12 +195,12 @@ export function veilRings(el: HTMLElement, origin: Cell, gap: number, duration: 
 }
 
 /** Lifts a veil ring by ring from a cell (or towards it, when reversed). */
-export function unveil(el: HTMLElement, origin: Cell, gap = 62, reverse = false): void {
+export function unveil(stage: Stage, el: HTMLElement, origin: Cell, gap = 62, reverse = false): void {
   const dist = ringDistances(origin);
   const far = Math.max(...dist);
   const done = Array.from(el.children as HTMLCollectionOf<HTMLElement>).map(
     (cell, i) =>
-      cell.animate([{ opacity: cell.style.opacity }, { opacity: 0 }], {
+      run(stage, cell, [{ opacity: cell.style.opacity }, { opacity: 0 }], {
         duration: 200,
         delay: (reverse ? far - dist[i]! : dist[i]!) * gap,
         fill: 'both',
@@ -143,14 +211,26 @@ export function unveil(el: HTMLElement, origin: Cell, gap = 62, reverse = false)
   Promise.all(done).then(remove, remove);
 }
 
+/**
+ * The board is promoted to its own layer only while it tilts or shakes:
+ * `will-change` goes on when the effect starts and off when the last one ends.
+ */
+function onOwnLayer(stage: Stage, animation: Animation): void {
+  stage.tilt.style.willChange = 'transform';
+  const clear = (): void => {
+    if (!isAnimating(stage, stage.tilt)) stage.tilt.style.willChange = '';
+  };
+  animation.finished.then(clear, clear);
+}
+
 /** The whole board leans towards a cell and settles back. */
 export function tilt(stage: Stage, cell: Cell, degrees = 5): void {
-  const a = degrees * motion.force;
+  const a = amp(degrees);
   const x = (cell.col - 3.5) / 3.5;
   const y = (cell.row - 3.5) / 3.5;
   const pose = (m: number): string =>
-    `rotateX(${-y * a * m}deg) rotateY(${x * a * m}deg) scale(${1 - 0.012 * Math.abs(m)})`;
-  stage.tilt.animate(
+    `rotateX(${-y * a * m}deg) rotateY(${x * a * m}deg) scale(${1 - amp(0.012) * Math.abs(m)})`;
+  const animation = run(stage, stage.tilt, 
     [
       { transform: pose(0) },
       { transform: pose(1), offset: 0.14 },
@@ -160,25 +240,26 @@ export function tilt(stage: Stage, cell: Cell, degrees = 5): void {
     ],
     { duration: 820, easing: 'ease-out' },
   );
+  onOwnLayer(stage, animation);
 }
 
 /** A short horizontal shake. Amplitude in hundredths of the board width. */
 export function shake(stage: Stage, amplitude: number): void {
-  const a = amplitude * (0.4 + 0.6 * motion.force);
-  stage.tilt.animate(
+  const a = amp(amplitude);
+  const animation = run(stage, stage.tilt, 
     [0, 1, -1, 0.8, -0.6, 0.35, 0].map((q) => ({ transform: `translateX(${q * a}cqw)` })),
     { duration: 380 },
   );
+  onOwnLayer(stage, animation);
 }
 
 /** A captured piece flies off in the direction of the capturing move. */
-export function flyOut(piece: HTMLElement, dx: number, dy: number, strength = 1): void {
+export function flyOut(stage: Stage, piece: HTMLElement, dx: number, dy: number, strength = 1): void {
   const len = Math.hypot(dx, dy) || 1;
   const spin = (dx || 1) > 0 ? 34 * strength : -34 * strength;
   piece.classList.add('cb-ghost');
   const remove = (): void => piece.remove();
-  piece
-    .animate(
+  run(stage, piece, 
       [
         { transform: 'none', opacity: 1 },
         {
@@ -210,13 +291,13 @@ export function line(stage: Stage, from: Cell, to: Cell, color: string, duration
   slot.append(bar);
   stage.overLayer.append(slot);
   const remove = (): void => slot.remove();
-  bar
-    .animate(
+  const strong = amp(0.9);
+  run(stage, bar, 
       [
-        { transform: 'translateX(-101%)', opacity: 0.9 },
-        { transform: 'none', opacity: 0.9, offset: 0.35 },
-        { transform: 'none', opacity: 0.9, offset: 0.6 },
-        { transform: 'translateX(101%)', opacity: 0.6 },
+        { transform: 'translateX(-101%)', opacity: strong },
+        { transform: 'none', opacity: strong, offset: 0.35 },
+        { transform: 'none', opacity: strong, offset: 0.6 },
+        { transform: 'translateX(101%)', opacity: amp(0.6) },
       ],
       { duration, fill: 'both', easing: 'ease-in-out' },
     )
@@ -250,12 +331,12 @@ export function crack(stage: Stage, cell: Cell): void {
   holder.innerHTML = `<svg viewBox="0 0 8 8" aria-hidden="true">${paths}</svg>`;
   stage.overLayer.prepend(holder);
   const remove = (): void => holder.remove();
-  holder
-    .animate(
+  const dark = amp(1);
+  run(stage, holder, 
       [
-        { transform: 'scale(.05)', opacity: 1, easing: 'cubic-bezier(.1,.8,.2,1)' },
-        { transform: 'none', opacity: 1, offset: 0.14 },
-        { transform: 'none', opacity: 1, offset: 0.6 },
+        { transform: 'scale(.05)', opacity: dark, easing: 'cubic-bezier(.1,.8,.2,1)' },
+        { transform: 'none', opacity: dark, offset: 0.14 },
+        { transform: 'none', opacity: dark, offset: 0.6 },
         { transform: 'none', opacity: 0 },
       ],
       { duration: 1300, fill: 'both', easing: 'ease-out' },
@@ -282,17 +363,19 @@ export function label(stage: Stage, cell: Cell, kind: MoveKind, animated: boolea
   stage.tilt.append(tag);
   if (!animated) return tag;
 
-  tag.animate(
+  run(stage, tag, 
     [
       { transform: 'translate(-50%,-50%) scale(0)' },
-      { transform: 'translate(-50%,-50%) scale(1.25)', offset: 0.6 },
+      { transform: `translate(-50%,-50%) scale(${scaleBy(1.25)})`, offset: 0.6 },
       { transform: 'translate(-50%,-50%) scale(1)' },
     ],
     { duration: 260, easing: 'ease-out' },
   );
   const hidden = `translateX(${opensLeft ? 101 : -101}%)`;
   const hold = kind === 'brilliant' || kind === 'mate' ? 1900 : 1150;
-  tag.querySelector('.cb-tag-name')?.animate(
+  run(
+    stage,
+    tag.querySelector('.cb-tag-name')!,
     [
       { transform: hidden, easing: 'cubic-bezier(.2,.9,.2,1)' },
       { transform: 'none', offset: 0.12, easing: 'linear' },
@@ -304,11 +387,37 @@ export function label(stage: Stage, cell: Cell, kind: MoveKind, animated: boolea
   return tag;
 }
 
+/**
+ * A pawn turns into the piece it promotes to, in 400 ms: the pawn is squeezed
+ * flat while the new piece opens in its place. `pawn` is a temporary copy and
+ * is removed at the end; `piece` is the real element, already on its square.
+ */
+export function promote(stage: Stage, pawn: HTMLElement, piece: HTMLElement): void {
+  const remove = (): void => pawn.remove();
+  run(stage, pawn, 
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: 'scale(1.14,.32)', opacity: 1, offset: 0.8 },
+        { transform: 'scale(1.2,.1)', opacity: 0 },
+      ],
+      { duration: 180, easing: 'ease-in', fill: 'both' },
+    )
+    .finished.then(remove, remove);
+  run(stage, piece, 
+    [
+      { transform: 'scale(1.2,.1)', opacity: 0 },
+      { transform: 'scale(.95,1.08)', opacity: 1, offset: 0.6 },
+      { transform: 'none', opacity: 1 },
+    ],
+    { duration: 240, delay: 160, easing: 'ease-out', fill: 'backwards' },
+  );
+}
+
 /** A short colour flash on one cell. */
 export function flash(stage: Stage, cell: Cell, color: string, peak: number, duration: number, times = 1): void {
   const el = stage.fx[cellIndex(cell)]!;
   el.style.background = color;
-  el.animate(
+  run(stage, el, 
     times > 1 ? [{ opacity: 0 }, { opacity: peak }, { opacity: 0 }] : [{ opacity: peak }, { opacity: 0 }],
     { duration, iterations: times },
   );

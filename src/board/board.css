@@ -7,8 +7,31 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.cb-live-input {
+.cb-live-input,
+.cb-live-input .cb-pc {
   touch-action: none;
+}
+.cb:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* keyboard cursor: only while the board has keyboard focus */
+.cb-cursor {
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  left: 0;
+  width: 12.5%;
+  height: 12.5%;
+  box-shadow:
+    inset 0 0 0 0.45cqw #fff,
+    inset 0 0 0 0.9cqw #111316;
+  opacity: 0;
+  pointer-events: none;
+}
+.cb:focus-visible .cb-cursor {
+  opacity: 1;
 }
 .cb i,
 .cb em,
@@ -58,13 +81,20 @@
 }
 .cb-sq span {
   position: absolute;
-  font-size: 1.75cqw;
-  font-weight: 500;
+  font-size: max(1.75cqw, 13px);
+  font-weight: 600;
   line-height: 1;
-  color: var(--board-dark);
+  color: var(--coord-on-light);
 }
 .cb-sq.d span {
-  color: var(--board-light);
+  color: var(--coord-on-dark);
+}
+/* On a coloured square (last move, judgement, check) the coordinate changes ink. */
+.cb-sq.mk span {
+  color: #000;
+}
+.cb-sq.mk-w span {
+  color: #fff;
 }
 .cb-sq .f {
   right: 0.6cqw;
@@ -76,6 +106,12 @@
 }
 .no-coords .cb-sq span {
   display: none;
+}
+/* On a board this small a readable coordinate would cover the pieces. */
+@container (max-width: 480px) {
+  .cb-sq span {
+    display: none;
+  }
 }
 
 /* layers */
@@ -140,6 +176,11 @@
 .cb-pc.bp { background-image: var(--pc-bp); }
 .cb-pc.cb-moving {
   z-index: 2;
+  /* The class is there only while the piece travels. */
+  will-change: transform;
+}
+.cb-pc.cb-high {
+  z-index: 3;
 }
 .cb-pc.cb-drag {
   z-index: 9;
@@ -185,21 +226,21 @@
 
 /* label of a judged move */
 .cb-tag {
-  --h: 4.4cqw;
+  --h: max(4.4cqw, 24px);
   position: absolute;
   z-index: 6;
   width: var(--h);
   height: var(--h);
   transform: translate(-50%, -50%);
   color: #fff;
-  font-size: 2.5cqw;
+  font-size: max(2.5cqw, 13px);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
 }
 .cb-tag.dk {
-  color: #16130a;
+  color: #000;
 }
 .cb-tag em {
   position: absolute;
@@ -211,8 +252,8 @@
   box-shadow: 0 0.3cqw 1.4cqw #0007;
 }
 .cb-tag svg {
-  width: 2.7cqw;
-  height: 2.7cqw;
+  width: 1.08em;
+  height: 1.08em;
   fill: currentColor;
 }
 .cb-tag-slot {
