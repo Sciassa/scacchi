@@ -1,0 +1,17 @@
+/** Hash navigation: GitHub Pages serves one file, so the address lives after the #. */
+import { DEFAULT_VIEW, PAGE_IDS, SECTION_IDS, type ViewId } from './sections';
+
+export interface Route {
+  readonly view: ViewId;
+  /** Whatever follows the view in the address, for views that need it. */
+  readonly rest: readonly string[];
+}
+
+const VIEWS: readonly string[] = [...SECTION_IDS, ...PAGE_IDS];
+
+export function parseHash(hash: string): Route {
+  const [view = '', ...rest] = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  return VIEWS.includes(view) ? { view: view as ViewId, rest } : { view: DEFAULT_VIEW, rest: [] };
+}
+
+export const hrefFor = (view: ViewId): string => `#/${view}`;
