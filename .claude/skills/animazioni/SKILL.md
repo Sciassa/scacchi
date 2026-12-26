@@ -30,8 +30,18 @@ A 240 Hz un fotogramma dura 4,17 ms. Il browser disegna alla frequenza del monit
 
 - Il movimento spiega: da dove viene il pezzo, cosa ha colpito, quanto conta la mossa.
 - Più la mossa è importante, più spazio occupa l'effetto. Le mosse normali sono quasi invisibili: 170 ms più 22 ms per casa di distanza.
-- Curva di base `cubic-bezier(.35,.05,.2,1)`. Gli elementi dell'interfaccia entrano in 120-200 ms. Niente rimbalzi nell'interfaccia: il rimbalzo appartiene ai pezzi.
+- Sulla scacchiera la curva di base è `cubic-bezier(.35,.05,.2,1)`. Nell'interfaccia è `cubic-bezier(.2,.85,.2,1)`: risposta entro 100 ms, controlli in 150-340 ms. Niente rimbalzi nell'interfaccia: il rimbalzo appartiene ai pezzi.
+- L'interfaccia si muove solo in risposta a un gesto. Fa eccezione la colonna del tempo, che scende con l'orologio.
 - Un solo effetto importante alla volta.
+
+## Interfaccia
+
+- **Viaggio della scacchiera.** Al cambio di sezione la stessa scacchiera va al nuovo posto e alla nuova misura in circa 600 ms: il layout cambia subito e un solo `transform` parte dalla posizione vista prima (`travel` in `ui/stage.svelte.ts`). Un secondo viaggio a metà del primo parte da dove si trova la scacchiera in quel momento.
+- **Cambio dei contenuti.** Le zone ai lati escono in 220 ms ed entrano in 340 ms con 140 ms di ritardo. Solo opacità.
+- **Luce.** Livelli già disegnati di cui cambia l'opacità, in 700 ms. Il colore si cambia solo sul livello spento. Mai `filter`, `backdrop-filter` o sfumature animate.
+- **Colonna del tempo.** Una sfumatura alta quanto la finestra che scorre con `translateY` dentro un ritaglio: una sola animazione lineare per tutto il tempo rimasto, niente aggiornamenti a ogni fotogramma. Con le animazioni spente fa un passo al secondo.
+- **Colori e sfondi non hanno transizioni**, nemmeno al passaggio del mouse: cambiano subito. Per sfumare un cambio di stato usa l'opacità.
+- **Durante una partita dal vivo la luce mostra solo il tempo.** Niente colore di giudizio, niente lampo. Vedi `fair-play`.
 
 ## Effetti
 

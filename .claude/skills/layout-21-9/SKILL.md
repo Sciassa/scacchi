@@ -13,13 +13,15 @@ La scacchiera è quadrata: su un 21:9 la limita l'altezza. Larga quanto lo scher
 2. **Vicino alla scacchiera ciò che guardo spesso, lontano ciò che percepisco.** Testi e pulsanti entro circa 500 px dal bordo della scacchiera. Ai margini solo forme grandi leggibili con la coda dell'occhio.
 3. **Affiancare, non sovrapporre.** Prima di aprire una finestra modale o una scheda, chiediti se può stare accanto.
 4. **Il vuoto è ammesso.** Se una zona non ha niente di utile da dire, resta vuota.
-5. **La scacchiera non si sposta** quando cambia il contenuto attorno.
+5. **La scacchiera non si sposta** quando cambia il contenuto attorno, dentro una sezione. Tra una sezione e l'altra è la stessa scacchiera che viaggia: si sposta e cambia misura in circa 600 ms con un solo `transform`, e non sparisce mai.
+6. **Niente schede e riquadri.** I contenuti poggiano sul fondo, in due zone ai lati della scacchiera, e si organizzano con dimensione, spazio e qualche linea sottile. In ogni schermata una cosa è grandissima e le altre sono tranquille.
 
 ## Schermate
 
 | Sezione | Sinistra | Centro | Destra | Sotto |
 |---|---|---|---|---|
-| Gioca | parete del tempo avversaria | scacchiera | parete del mio tempo, mosse, azioni | |
+| Gioca, prima | "Quanto tempo hai?" con i tempi enormi | scacchiera | "Contro chi?" e l'azione principale | |
+| Gioca, partita | avversario, orologio enorme sulla sua colonna di luce | scacchiera | mosse, io, orologio enorme sulla mia colonna, azioni | |
 | Corrispondenza | | partite in fila, una grande | aperture | |
 | Rivedi | giudizio, mossa, spiegazione | scacchiera | linea migliore | partita intera |
 | Allenati | testo dell'esercizio, risolti | scacchiera | prossimi due | |
@@ -42,17 +44,21 @@ Dimensioni in funzione della finestra: il testo base cresce da 15-16 px fino a c
 
 ## Token
 
-Parti da questi, presi dal mockup:
+Vengono da `riferimento/nuovo-stile/` e stanno in `src/ui/tokens.css`:
 
 ```
-sfondo #111316   superficie #181b20   rilievo #23272e
-testo #f1f2f4    testo secondario #a0a7b1
+fondo #0c0d0c   testo #f5f5ec   testo secondario #a3a79c
+controlli: bianco al 7%, al 12% se premuti o attivi   linee: bianco al 10%
 case #ebecd0 / #739552   ultima mossa #f0e04a al 62%
-raggio 6px   spazi 4 8 12 16 24 32 48
+raggi: scacchiera circa 7px, controlli 14px, azione principale 18px
+spazi 4 8 12 16 24 32 48 (in rem)
+carattere Mona Sans: largo 125%, normale 100-112%, stretto 80-88%
 ```
 
-La parete del tempo attiva prende il colore delle case scure, mescolato con lo sfondo: se l'utente cambia scacchiera, tutta l'app la segue.
+L'azione principale ha il colore delle case chiare con testo scuro, e la luce ai lati della scacchiera ha il colore delle case: se l'utente cambia scacchiera, tutta l'app la segue. Non usare lo stesso raggio ovunque.
+
+**La luce.** In Gioca una colonna per lato, alta quanto il tempo rimasto, più forte dal lato di chi muove e ambra sotto il 10%. In Rivedi il colore del giudizio. Altrove una luce tenue. L'intensità ha un tetto calcolato (`glowFor`) perché il testo sopra resti AA: non alzarlo a mano.
 
 ## Prova del nove
 
-Guarda la schermata a 2560×1080 e chiediti: se fosse 16:9, cosa perderei? Se la risposta è "niente", la schermata non sta usando il monitor.
+Guarda la schermata a 2560×1080 e chiediti: se fosse 16:9, cosa perderei? Se la risposta è "niente", la schermata non sta usando il monitor. Poi chiediti: potrebbe appartenere a un'app qualunque? Se sì, non è finita.

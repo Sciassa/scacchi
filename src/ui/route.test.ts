@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { hrefFor, parseHash } from './route';
+import { SECTIONS } from './sections';
 
 describe('parseHash', () => {
   it('reads the view and what follows it', () => {
     expect(parseHash('#/aspetto')).toEqual({ view: 'aspetto', rest: [] });
-    expect(parseHash('#/rivedi/abc123/19')).toEqual({ view: 'rivedi', rest: ['abc123', '19'] });
+    expect(parseHash('#/aspetto/abc123/19')).toEqual({ view: 'aspetto', rest: ['abc123', '19'] });
     expect(parseHash('#crediti')).toEqual({ view: 'crediti', rest: [] });
   });
 
@@ -15,7 +16,15 @@ describe('parseHash', () => {
     }
   });
 
+  it('does not open a section that is not built yet', () => {
+    for (const section of SECTIONS.filter((s) => !s.ready)) {
+      expect(parseHash(hrefFor(section.id)).view, section.id).toBe('gioca');
+    }
+  });
+
   it('round-trips with hrefFor', () => {
-    expect(parseHash(hrefFor('allenati')).view).toBe('allenati');
+    for (const section of SECTIONS.filter((s) => s.ready)) {
+      expect(parseHash(hrefFor(section.id)).view).toBe(section.id);
+    }
   });
 });

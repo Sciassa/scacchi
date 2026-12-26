@@ -1,6 +1,10 @@
 <script lang="ts">
   import { PIECE_SET_IDS, PIECE_SETS } from '../../board/pieces';
+  import Icon from '../../ui/Icon.svelte';
+  import { showLight } from '../../ui/light.svelte';
   import { hrefFor } from '../../ui/route';
+  import { stage } from '../../ui/stage.svelte';
+  import { zoneIn, zoneOut } from '../../ui/transitions';
 
   interface Credit {
     readonly what: string;
@@ -20,11 +24,18 @@
     },
     { what: 'Svelte', who: 'Autori di Svelte', license: 'MIT', link: 'https://svelte.dev', note: 'Interfaccia.' },
     {
-      what: 'Geist',
-      who: 'The Geist Project Authors',
+      what: 'Mona Sans',
+      who: 'The Mona Sans Project Authors',
       license: 'SIL Open Font License 1.1',
-      link: 'https://github.com/vercel/geist-font',
-      note: 'Il carattere di tutta l’app.',
+      link: 'https://github.com/github/mona-sans',
+      note: 'Il carattere di tutta l’app, in tre larghezze.',
+    },
+    {
+      what: 'Phosphor Icons',
+      who: 'Phosphor Icons',
+      license: 'MIT',
+      link: 'https://phosphoricons.com',
+      note: 'Le icone.',
     },
   ];
 
@@ -38,24 +49,32 @@
       note: id === 'merida' ? 'Colori modificati: toni crema e nero sfumato.' : 'Invariati.',
     };
   });
+
+  $effect(() => showLight({ type: 'ambient' }));
+  // Nothing can be played here: the board only keeps the place company.
+  $effect(() => stage.board?.host.setAttribute('aria-label', 'Scacchiera'));
 </script>
 
-<section class="credits" aria-labelledby="credits-title">
+<section class="zone right credits" aria-labelledby="credits-title" in:zoneIn out:zoneOut>
   <header>
-    <h1 class="title" id="credits-title">Crediti</h1>
+    <h2 id="credits-title">Software libero.</h2>
     <p class="lead">
-      Scacchi è software libero, distribuito con licenza GNU GPL versione 3 o successiva. Non è affiliato a Lichess.
+      Scacchi è distribuito con licenza GNU GPL versione 3 o successiva. Non è affiliato a Lichess.
     </p>
-    <div class="actions">
-      <a class="button" href="https://github.com/sciassa/scacchi" rel="noreferrer">Codice sorgente</a>
-      <a class="button" href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noreferrer">Testo della licenza</a>
-      <a class="button" href={hrefFor('aspetto')}>Torna ad Aspetto</a>
+    <div class="links">
+      <a class="quiet" href="https://github.com/sciassa/scacchi" rel="noreferrer">
+        <Icon name="arrow-up-right" />Codice sorgente
+      </a>
+      <a class="quiet" href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noreferrer">
+        <Icon name="arrow-up-right" />Testo della licenza
+      </a>
+      <a class="quiet" href={hrefFor('aspetto')}><Icon name="palette" />Torna ad Aspetto</a>
     </div>
   </header>
 
   {#snippet table(title: string, rows: readonly Credit[])}
     <div class="group">
-      <h2>{title}</h2>
+      <h3>{title}</h3>
       <ul>
         {#each rows as row (row.what)}
           <li>
@@ -71,11 +90,13 @@
     </div>
   {/snippet}
 
-  {@render table('Pezzi', PIECES)}
-  {@render table('Software e carattere', SOFTWARE)}
+  <div class="groups">
+    {@render table('Pezzi', PIECES)}
+    {@render table('Software, carattere e icone', SOFTWARE)}
+  </div>
 
   <div class="group">
-    <h2>Dati</h2>
+    <h3>Dati</h3>
     <p class="soft text">
       I file dei pezzi provengono dalla repository di Lichess (lichess-org/lila), che ne elenca le licenze. La partita, i
       puzzle e le statistiche di apertura della modalità demo sono dati di esempio: partite storiche di pubblico dominio
@@ -86,56 +107,73 @@
 
 <style>
   .credits {
-    display: grid;
-    align-content: start;
-    gap: 36px;
-    padding: 24px 18px 48px;
+    gap: 2.6rem;
+    padding-left: calc(var(--gutter-right) * 1.3);
+    overflow-y: auto;
+    scrollbar-width: none;
   }
-  header {
-    display: grid;
-    gap: 14px;
+  /* One large sentence says what matters; the lists are quiet. */
+  h2 {
+    font-size: clamp(2.2rem, 100cqw / 13, 4.4rem);
+    font-weight: 700;
+    line-height: 1;
   }
   .lead {
-    max-width: 60ch;
-    font-size: 1.1em;
+    max-width: 44ch;
+    margin-top: 1.1rem;
+    font-size: 1.32rem;
     text-wrap: pretty;
   }
-  h2 {
-    margin-bottom: 10px;
-    font-size: 1.08em;
-    font-weight: 600;
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2.2rem;
+    margin-top: 0.8rem;
+  }
+  .groups {
+    display: grid;
+    gap: 2.6rem 3.4rem;
+  }
+  h3 {
+    margin-bottom: 0.7rem;
+    font-size: 1.35rem;
+    font-weight: 640;
+    font-stretch: 108%;
   }
   li {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px 24px;
-    padding: 12px 0;
+    gap: 0.1rem 1.4rem;
+    padding: 0.75rem 0;
     border-top: 1px solid var(--line);
   }
+  li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
   .what {
-    font-weight: 600;
+    font-weight: 620;
   }
   .text {
-    max-width: 70ch;
+    max-width: 72ch;
     text-wrap: pretty;
   }
-  @media (min-width: 760px) {
-    .credits {
-      min-height: 100dvh;
-      padding: 4vh 4vw 6vh;
-    }
+  /* Sized on the zone, not on the window: the board beside it never shrinks. */
+  @container (min-width: 30rem) {
     li {
-      grid-template-columns: 12em minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr);
-      align-items: baseline;
+      grid-template-columns: 9.5rem minmax(0, 1fr);
+    }
+    li .soft {
+      grid-column: 2;
     }
   }
-  @media (min-width: 1500px) and (min-aspect-ratio: 19/10) {
-    .credits {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 5vh 4vw;
+  @container (min-width: 66rem) {
+    .groups {
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
     }
-    header {
-      grid-column: 1 / -1;
-    }
+  }
+  :global(.narrow-layout) .credits {
+    overflow: visible;
+    padding-left: 1.1rem;
   }
 </style>

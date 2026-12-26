@@ -6,13 +6,13 @@
 }
 html {
   overflow-x: clip;
+  background: var(--floor);
 }
 body {
   margin: 0;
   overflow-x: clip;
-  background: var(--bg);
   color: var(--ink);
-  font: var(--text) / 1.5 var(--font);
+  font: 450 1rem / 1.5 var(--font);
   -webkit-font-smoothing: antialiased;
 }
 h1,
@@ -25,6 +25,11 @@ dl,
 dd {
   margin: 0;
 }
+h1,
+h2,
+h3 {
+  font: inherit;
+}
 ul,
 ol {
   padding: 0;
@@ -33,59 +38,147 @@ ol {
 [hidden] {
   display: none !important;
 }
-
 a {
   color: inherit;
 }
 :focus-visible {
   outline: 2px solid var(--ink);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  border-radius: 0.5rem;
 }
 
-button,
+/*
+ * Controls are the only things with a surface of their own. Colours change at
+ * once, without a transition: only transform and opacity ever animate.
+ */
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.b,
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5em;
+  gap: 0.6rem;
   min-height: var(--hit);
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--raised);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
+  padding: 0 1.25rem;
+  border-radius: var(--r-control);
+  background: var(--fill);
+  font-weight: 560;
   text-decoration: none;
-  cursor: pointer;
+  transition: transform var(--quick) var(--out);
 }
-button:hover,
+.b:hover,
 .button:hover {
-  background: var(--raised-hover);
+  background: var(--fill-2);
 }
-button:disabled {
+.b:active,
+.button:active {
+  transform: scale(0.98);
+}
+.b:disabled {
   opacity: 0.45;
   cursor: default;
 }
-button.primary,
-.button.primary,
-button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
+.b.icon {
+  width: var(--hit);
+  padding: 0;
 }
-button.primary:hover,
+/* The main action wears the colour of the light squares. */
+.b.primary,
+.button.primary {
+  background: var(--board-light);
+  color: var(--on-light);
+}
+.b.primary:hover,
 .button.primary:hover {
-  background: var(--ink-hover);
+  background: color-mix(in oklab, var(--board-light), #fff 55%);
+}
+.b.main {
+  width: 100%;
+  min-height: 4.6rem;
+  border-radius: var(--r-main);
+  padding-inline: 0.9rem;
+  font-size: clamp(1rem, (100cqw - 1.8rem) / 12.8, 1.35rem);
+  text-align: center;
+  text-wrap: balance;
+  font-weight: 680;
+  font-stretch: 108%;
+}
+
+/*
+ * A quiet action: text and an icon, without a surface. For what is used
+ * rarely and must not compete with the controls.
+ */
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--hit);
+  color: var(--soft);
+  font-weight: 540;
+  text-decoration: none;
+}
+.quiet:hover {
+  color: var(--ink);
+}
+.quiet .icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+/* A slider: a thin line and a knob. */
+input[type='range'] {
+  height: var(--hit);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fill-2);
+}
+input[type='range']::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fill-2);
+}
+input[type='range']::-webkit-slider-thumb {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: calc(1px - 0.55rem);
+  border-radius: 50%;
+  background: var(--ink);
+  appearance: none;
+}
+input[type='range']::-moz-range-thumb {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+input[type='range']:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 input[type='text'],
 input[type='url'],
 input[type='search'] {
   min-height: var(--hit);
-  padding: 0 14px;
+  padding: 0 1rem;
   border: 0;
-  border-radius: var(--radius);
-  background: var(--raised);
+  border-radius: var(--r-control);
+  background: var(--fill);
   color: var(--ink);
   font: inherit;
 }
@@ -97,32 +190,64 @@ kbd {
   display: inline-block;
   min-width: 1.9em;
   padding: 0 0.45em;
-  border-radius: 4px;
-  background: var(--raised);
+  border-radius: 0.4rem;
+  background: var(--fill-2);
   color: var(--ink);
   font: inherit;
-  font-size: max(0.86em, 13px);
-  font-weight: 500;
+  font-size: var(--small);
+  font-weight: 560;
   line-height: 1.7;
   text-align: center;
 }
 
+/*
+ * A sheet: what opens above the app for a moment (search, shortcuts). The only
+ * surface that is not a control.
+ */
+dialog.sheet {
+  max-height: 84vh;
+  padding: 0;
+  border: 0;
+  border-radius: 1.4rem;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow:
+    0 2.4rem 5rem -1rem #000c,
+    0 0 0 1px #ffffff14;
+}
+dialog.sheet::backdrop {
+  background: #060706c4;
+}
+dialog.sheet[open] {
+  animation: sheet-in var(--settle) var(--out);
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.6rem) scale(0.985);
+  }
+}
+.calm dialog.sheet[open] {
+  animation: none;
+}
+
+/* One typeface, three widths. */
+.wide {
+  font-stretch: 125%;
+  letter-spacing: -0.035em;
+}
+.narrow {
+  font-stretch: 88%;
+}
 .soft {
   color: var(--soft);
 }
-.num {
-  font-variant-numeric: tabular-nums;
-}
-.title {
-  font-size: var(--title);
+.ask {
+  /* Shrinks with a narrow zone before it would break onto two lines. */
+  font-size: clamp(max(13px, 1.1rem), 100cqw / 9.9, 1.75rem);
   font-weight: 600;
-  line-height: 1.04;
-  letter-spacing: -0.03em;
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  font-stretch: 108%;
+  line-height: 1.2;
 }
 .sr-only {
   position: absolute;
@@ -131,4 +256,59 @@ kbd {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/*
+ * Zones: what stands to the left and to the right of the board. They rest on
+ * the floor, without a surface. Their place follows the board (--bx, --bs).
+ */
+.zone {
+  position: fixed;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.zone.left {
+  left: var(--rail);
+  width: calc(var(--bx) - var(--rail));
+  /* Side padding gives way first when a docked window leaves little room. */
+  --room: calc(var(--bx) - var(--rail));
+  padding: 3vh var(--gutter-left) 3vh clamp(0.7rem, var(--room) * 0.07, 2rem);
+}
+.zone.right {
+  left: calc(var(--bx) + var(--bs));
+  right: 0;
+  --room: calc(100vw - var(--bx) - var(--bs));
+  padding: 3vh clamp(0.8rem, var(--room) * 0.08, 2.4rem) 3vh var(--gutter-right);
+}
+
+/* Narrow windows: one column, the board in the flow, the bar at the bottom. */
+.narrow-layout .zone {
+  position: relative;
+  inset: auto;
+  width: auto;
+  padding: 1.2rem 1.1rem;
+}
+.narrow-layout .zone.left,
+.narrow-layout .zone.right {
+  left: auto;
+  width: auto;
+}
+
+/*
+ * At the peak of a judgement the light is strong: it bears primary text only,
+ * so for that moment secondary text is primary too (set by Light.svelte).
+ */
+.lit {
+  --soft: var(--ink);
+}
+
+/* Animations switched off, here or in the system: every state is reached at once. */
+.calm *,
+.calm *::before,
+.calm *::after {
+  transition-duration: 0.01ms !important;
 }

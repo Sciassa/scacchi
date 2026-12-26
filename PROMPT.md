@@ -9,7 +9,8 @@ Rispondimi e scrivi l'interfaccia **in italiano**. Codice, nomi di file e commit
 Leggi, in quest'ordine:
 
 1. `CLAUDE.md`: le regole permanenti.
-2. `riferimento/mockup/`: il prototipo che ho già approvato. Servilo in locale, aprilo in un browser a 2560×1080 e **guardalo**, sezione per sezione. È il riferimento visivo e di comportamento. Non è codice da copiare: usa un avversario finto, dati di esempio, risorse caricate da altri siti e qualche animazione poco efficiente.
+2. `riferimento/nuovo-stile/`: il prototipo dell'interfaccia, **riferimento per l'estetica**. Aprilo in un browser a 2560×1080 e **usalo**: passa tra le sezioni, avvia una partita, lancia Geniale. Le schermate già catturate sono in `schermate/`. Non è codice da copiare.
+   `riferimento/mockup/` è il prototipo precedente: resta il riferimento per il **comportamento** delle sezioni che `nuovo-stile` non mostra (allenamento, aperture, osserva) e per gli effetti della scacchiera, non più per l'aspetto. Usa un avversario finto, dati di esempio, risorse caricate da altri siti e qualche animazione poco efficiente.
 3. Le skill in `.claude/skills/`. Caricale quando tocchi l'argomento:
 
 | Skill | Quando |
@@ -78,17 +79,26 @@ Il cuore del progetto. Tre fonti, una sola coda di esercizi:
 
 ## 4. Estetica
 
-Il riferimento è il mockup. In sintesi:
+Il riferimento è `riferimento/nuovo-stile/`. Dove contraddice il vecchio mockup, vale `nuovo-stile`. L'app deve sembrare il prodotto di un grande studio di design. In sintesi:
 
-- **Scacchiera** verde `#739552` e crema `#ebecd0`. **Pezzi** Merida di `riferimento/pezzi/merida`, già con i toni giusti.
-- Interfaccia scura, neutra e sobria. La scacchiera è l'elemento più luminoso e colorato dello schermo: tutto il resto le fa da cornice.
-- Un solo carattere per tutta l'app, ospitato nella repo, con cifre a larghezza fissa per orologi e valutazioni.
-- La gerarchia nasce da dimensione, peso e spazio. Niente cornici attorno a ogni cosa, niente ombre decorative, niente sfumature, niente emoji.
+- **Scacchiera** verde `#739552` e crema `#ebecd0`. **Pezzi** Merida di `riferimento/pezzi/merida`, già con i toni giusti. La scacchiera e i suoi effetti non si toccano.
+- **La scacchiera illumina la stanza.** Ai suoi lati esce una luce che dice sempre qualcosa: in Gioca è il tempo (una colonna per lato, alta quanto il tempo rimasto, più forte dal lato di chi muove, ambra sotto il 10%); in Rivedi ha il colore del giudizio, e con Geniale la stanza si spegne mentre il pezzo è sospeso e si accende all'impatto; altrove è una luce tenue del colore delle case. **Durante una partita dal vivo la luce mostra solo il tempo, mai la qualità di una mossa.**
+- **Una sola scacchiera che viaggia.** Non sparisce mai quando cambia la sezione: si sposta e cambia misura in circa 600 ms, mentre i contenuti attorno si danno il cambio.
+- **Un carattere, tre larghezze.** Mona Sans variabile, ospitato nella repo: largo (125%) per orologi, tempi di gioco e nome del giudizio, enorme, il protagonista; normale (100-112%) per testi e pulsanti; stretto (80-88%) per la notazione. Niente zeri barrati: negli orologi ogni cifra sta in una cella di larghezza fissa.
+- Fondo `#0c0d0c`, testo `#f5f5ec`, secondario `#a3a79c`. L'azione principale ha il colore delle case chiare, con testo scuro: se cambio scacchiera, cambia tutta l'app.
+- **Niente schede e riquadri.** I contenuti poggiano sul fondo e si organizzano con dimensione, spazio e qualche linea sottile. Hanno uno sfondo proprio solo i controlli.
+- **Gerarchia forte:** in ogni schermata una cosa è grandissima e le altre sono tranquille. Le scelte si fanno con il testo grande, non con file di pulsanti uguali.
+- Raggi diversi: circa 7 px la scacchiera, 14 px i controlli, 18 px l'azione principale.
+- Icone Phosphor: contorno di base, piena quando attiva, sempre con l'etichetta.
+- Barra a sinistra stretta, icona sopra e nome sotto; l'evidenziazione scorre da una voce all'altra. Le sezioni non ancora pronte restano nella barra, spente.
+- Testi brevi e diretti: "Quanto tempo hai?", "Contro chi?". Niente titoli che ripetono il nome della sezione, niente etichette in maiuscolo.
+- Movimento solo in risposta a un gesto: risposta entro 100 ms, controlli in 150-340 ms, curva `cubic-bezier(.2,.85,.2,1)`.
+- Le sfumature sono ammesse dove sono luce. Non si animano: la luce è fatta di livelli già disegnati di cui cambia solo l'opacità. Niente emoji.
 - Notazione italiana: C, A, T, D, R.
 
 **Ho già scartato queste strade, non riproporle:** personaggi, pixel art, scenografie attorno alla scacchiera, stile fumetto, legno realistico, pezzi 3D, aspetto da giocattolo.
 
-L'app deve sembrare fatta da un team che la usa ogni giorno. Se una schermata assomiglia a una dashboard generica, rifalla.
+L'app deve sembrare fatta da un team che la usa ogni giorno. Prima di consegnare una schermata chiediti: potrebbe appartenere a un'app qualunque? Se sì, non è finita.
 
 ## 5. Interazione
 
@@ -148,7 +158,7 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 
 | Fase | Contenuto | È finita quando |
 |---|---|---|
-| **0. Base** | Progetto, pubblicazione, token di design, menu, scacchiera con tutti gli effetti, Aspetto, dati demo | Il sito è online e la scacchiera regge il confronto con il mockup |
+| **0. Base** | Progetto, pubblicazione, token di design, menu, scacchiera con tutti gli effetti, Aspetto, dati demo | Il sito è online e la scacchiera regge il confronto con il riferimento |
 | **1. Gioca** | Login, partite, sfide, computer, pareti del tempo, riconnessione | In demo gioco una partita completa, anche con la rete che cade a metà |
 | **2. Rivedi** | Import partite, motore, giudizi, spiegazioni, due scacchiere, linea del tempo | Una partita di 40 mosse si rivede dall'inizio alla fine e i giudizi sono coerenti con quelli di Lichess |
 | **3. Allenati** | Palestra degli errori, punti deboli, dove perdo tempo | Da una partita importata nascono esercizi, li risolvo e tornano nel giorno giusto |
@@ -160,7 +170,7 @@ Nella fase 1 verifica presto, con richieste reali senza login dove si può, che 
 
 ## 9. Come decidi
 
-- Se il mockup e questo testo non concordano, vale questo testo. Se entrambi tacciono, scegli tu la strada più semplice e dimmelo a fine fase.
+- Se un prototipo di `riferimento/` e questo testo non concordano, vale questo testo. Se entrambi tacciono, scegli tu la strada più semplice e dimmelo a fine fase.
 - Non inventare endpoint, parametri o dati. Se non sei sicuro, leggi la specifica ufficiale indicata in `lichess-api`.
 - Non dire che una cosa funziona se non l'hai vista funzionare. "Non l'ho potuto verificare" è una risposta accettabile, un'ipotesi presentata come certezza no.
 - Meglio una sezione finita che tre a metà. Niente pulsanti che non fanno nulla.

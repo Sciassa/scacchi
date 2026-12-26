@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { KINDS, LABELLED_KINDS } from '../board/kinds';
 import { BOARD_THEMES } from '../store/prefs';
-import { contrast, inkOn, readableOn } from './color';
+import { blend, contrast, inkOn, readableOn, textOnLight } from './color';
 import tokens from './tokens.css?raw';
 
 const token = (name: string): string => {
@@ -51,11 +51,34 @@ describe('design tokens', () => {
     }
   });
 
-  it('keeps text readable on every surface', () => {
-    for (const surface of ['bg', 'panel', 'raised', 'raised-hover']) {
-      expect(contrast(token(surface), token('ink')), surface).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(token(surface), token('soft')), surface).toBeGreaterThanOrEqual(4.5);
+  it('keeps text readable on the floor, on controls and on what floats above', () => {
+    // Controls are white at 7% and 12.5% (--fill, --fill-2), wherever they stand.
+    const surfaces = [token('floor'), token('sheet')].flatMap((under) => [
+      under,
+      blend(under, '#ffffff', 0x12 / 255),
+      blend(under, '#ffffff', 0x20 / 255),
+    ]);
+    for (const surface of surfaces) {
+      expect(contrast(surface, token('ink')), surface).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(surface, token('soft')), surface).toBeGreaterThanOrEqual(4.5);
     }
-    expect(contrast(token('ink'), token('bg'))).toBeGreaterThanOrEqual(4.5);
+    expect(tokens).toContain('--fill: #ffffff12');
+    expect(tokens).toContain('--fill-2: #ffffff20');
+  });
+
+  it('keeps the main action readable on every board, and on colours the user might pick', () => {
+    for (const light of [...BOARD_THEMES.map((t) => t.light), '#000000', '#ffffff', '#3355aa', '#808080']) {
+      expect(contrast(light, textOnLight(light)), light).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(textOnLight('#ebecd0')).toBe(token('on-light'));
+  });
+
+  it('keeps error messages readable on the floor and on a sheet', () => {
+    expect(contrast(token('floor'), token('danger-text'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('sheet'), token('danger-text'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps the low-time amber readable as text', () => {
+    expect(contrast(token('floor'), token('amber'))).toBeGreaterThanOrEqual(4.5);
   });
 });

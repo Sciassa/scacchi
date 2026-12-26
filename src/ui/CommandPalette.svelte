@@ -1,5 +1,6 @@
 <script lang="ts">
   import { filterCommands, type Command } from './commands';
+  import Icon from './Icon.svelte';
 
   interface Props {
     open: boolean;
@@ -58,6 +59,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <dialog
+  class="sheet"
   bind:this={dialog}
   aria-label="Cerca comandi"
   oncancel={() => (open = false)}
@@ -71,21 +73,24 @@
   }}
 >
   <div class="box">
-    <input
-      type="text"
-      role="combobox"
-      aria-label="Cerca un comando"
-      aria-expanded="true"
-      aria-controls="palette-list"
-      aria-autocomplete="list"
-      aria-activedescendant={activeId}
-      placeholder="Cerca un comando"
-      autocomplete="off"
-      spellcheck="false"
-      bind:value={query}
-      oninput={() => (active = 0)}
-      {onkeydown}
-    />
+    <label class="field">
+      <Icon name="magnifying-glass" />
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Cerca un comando"
+        aria-expanded="true"
+        aria-controls="palette-list"
+        aria-autocomplete="list"
+        aria-activedescendant={activeId}
+        placeholder="Cosa vuoi fare?"
+        autocomplete="off"
+        spellcheck="false"
+        bind:value={query}
+        oninput={() => (active = 0)}
+        {onkeydown}
+      />
+    </label>
     {#if found.length}
       <ul id="palette-list" role="listbox" aria-label="Comandi" bind:this={listbox}>
         {#each found as command, i (command.id)}
@@ -98,7 +103,7 @@
             onclick={() => run(command)}
           >
             <span>{command.title}</span>
-            <span class="soft">
+            <span class="where">
               {command.group}
               {#if command.keys}<kbd>{command.keys}</kbd>{/if}
             </span>
@@ -108,76 +113,91 @@
     {:else}
       <p class="empty soft">Nessun comando per «{query}». Prova con una parola sola, per esempio «suoni».</p>
     {/if}
+    <p class="keys" aria-hidden="true">
+      <span><kbd>↑</kbd><kbd>↓</kbd>scegli</span>
+      <span><kbd>Invio</kbd>esegui</span>
+      <span><kbd>Esc</kbd>chiudi</span>
+    </p>
   </div>
 </dialog>
 
 <style>
   dialog {
-    width: min(640px, 92vw);
-    margin-top: 16vh;
-    padding: 0;
-    border: 0;
-    border-radius: 10px;
-    background: var(--panel);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: #0b0c0ecc;
-  }
-  dialog[open] {
-    animation: appear var(--fast) var(--ease);
-  }
-  @keyframes appear {
-    from {
-      opacity: 0;
-      transform: translateY(-8px);
-    }
+    width: min(42rem, 92vw);
+    margin-top: 14vh;
   }
   .box {
     display: grid;
   }
+  /* The question is the large thing: typed in big type, on a thin line. */
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0 1.5rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--soft);
+  }
+  .field :global(.icon) {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
   input {
-    width: 100%;
-    min-height: 60px;
-    padding: 0 20px;
+    flex: 1;
+    min-height: 4.6rem;
+    padding: 0;
     border-radius: 0;
     background: none;
-    font-size: 1.15em;
+    font-size: 1.5rem;
+    font-weight: 560;
+    font-stretch: 108%;
   }
   input:focus-visible {
     outline: none;
   }
   ul {
-    max-height: min(50vh, 480px);
-    padding: 0 8px 8px;
+    max-height: min(50vh, 27rem);
+    padding: 0.6rem;
     overflow-y: auto;
     scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
   }
   li {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--s4);
     min-height: var(--hit);
-    padding: 0 12px;
-    border-radius: var(--radius);
+    padding: 0 0.9rem;
+    border-radius: var(--r-control);
+    font-weight: 540;
     cursor: pointer;
   }
   li[aria-selected='true'] {
-    background: var(--raised);
+    background: var(--fill-2);
   }
-  li .soft {
+  .where {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 0.9em;
+    gap: 0.6rem;
+    color: var(--soft);
+    font-size: var(--small);
   }
   .empty {
-    padding: 4px 20px 20px;
+    padding: 1.2rem 1.5rem;
   }
-  @media (prefers-reduced-motion: reduce) {
-    dialog[open] {
-      animation: none;
-    }
+  .keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.4rem;
+    padding: 0.7rem 1.5rem 0.9rem;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+    font-size: var(--small);
+  }
+  .keys span {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
   }
 </style>

@@ -15,18 +15,18 @@
     position: fixed;
     z-index: 40;
     left: 50%;
-    bottom: 24px;
+    bottom: 1.5rem;
     transform: translateX(-50%);
     max-width: min(60ch, 90vw);
     pointer-events: none;
   }
   p {
-    padding: 12px 18px;
-    border-radius: var(--radius);
+    padding: 0.75rem 1.15rem;
+    border-radius: var(--r-control);
     background: var(--ink);
-    color: var(--bg);
-    font-weight: 500;
-    animation: rise var(--fast) var(--ease);
+    color: var(--floor);
+    font-weight: 560;
+    animation: rise var(--settle) var(--out);
   }
   @keyframes rise {
     from {
@@ -34,9 +34,11 @@
       transform: translateY(8px);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    p {
-      animation: none;
-    }
+  :global(.calm) p {
+    animation: none;
+  }
+  /* In one column the bar is at the bottom: the notice stands above it. */
+  :global(.narrow-layout) .notice {
+    bottom: 5.6rem;
   }
 </style>

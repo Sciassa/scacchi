@@ -15,9 +15,11 @@ Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò ch
 
 ## 2. Si vede bene
 - Fai screenshot a 2560×1080, 3440×1440, 1720×1080 (finestra affiancata), 1366×768, 390×844. **Guardali** uno per uno.
-- Confronta con il mockup le sezioni che ne derivano.
+- Metti ogni schermata accanto alla sua in `riferimento/nuovo-stile/schermate/`, elenca le differenze e correggile finché la tua è almeno altrettanto buona.
+- Chiediti: questa schermata potrebbe appartenere a un'app qualunque? Se sì, non è finita.
+- Niente schede o riquadri attorno ai contenuti, niente file di pulsanti uguali, niente titoli che ripetono il nome della sezione.
 - Cerca: testo tagliato o che va a capo male, sovrapposizioni, scorrimento orizzontale, elementi che si spostano al caricamento, zone vuote senza motivo.
-- Cambia scacchiera e pezzi: niente deve perdere contrasto.
+- Cambia scacchiera e pezzi: niente deve perdere contrasto, nemmeno il testo sopra la luce accesa.
 - Critica la schermata come farebbe un designer esigente e correggi le due cose peggiori prima di consegnare.
 
 ## 3. È fluido

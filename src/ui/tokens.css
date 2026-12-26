@@ -1,47 +1,60 @@
-/* Design tokens. One typeface, hosted here; no other origin is ever contacted. */
+/*
+ * Design tokens. One typeface in three widths, hosted here; no other origin
+ * is ever contacted. The look follows riferimento/nuovo-stile.
+ */
 @font-face {
-  font-family: 'Geist';
+  font-family: 'Mona Sans';
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
   font-display: swap;
-  src: url('./fonts/geist-latin-wght-normal.woff2') format('woff2-variations');
-  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304,
-    U+308-309, U+323, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044,
-    U+20AC, U+2122, U+2191, U+2193, U+2212;
+  src: url('./fonts/mona-sans-latin-wdth-normal.woff2') format('woff2-variations');
+  unicode-range: U+20-7E, U+A0-AC, U+AE-B4, U+B6-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304,
+    U+308-309, U+323, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122,
+    U+2191, U+2193, U+2212;
 }
 @font-face {
-  font-family: 'Geist';
+  font-family: 'Mona Sans';
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
   font-display: swap;
-  src: url('./fonts/geist-latin-ext-wght-normal.woff2') format('woff2-variations');
-  unicode-range: U+100-113, U+116-12B, U+12E-130, U+132-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-17E,
-    U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1E4-1E9, U+218-21B, U+237, U+259, U+2B9, U+2C7-2C8, U+2DD,
-    U+1E20-1E21, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+2020, U+20AA, U+20B1, U+20B4, U+20B9, U+20BD, U+A78B-A78C;
+  src: url('./fonts/mona-sans-latin-ext-wdth-normal.woff2') format('woff2-variations');
+  unicode-range: U+100-130, U+132-137, U+139-148, U+14A-14D, U+150-151, U+154-17E, U+192, U+1A0-1A1, U+1AF-1B0,
+    U+1E6-1E7, U+218-21B, U+237, U+2C7, U+2DD, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+20A9-20AA, U+20B8-20BA, U+20BF,
+    U+2113;
 }
 
 :root {
   color-scheme: dark;
 
-  /* surfaces, darkest first */
-  --bg: #111316;
-  --panel: #181b20;
-  --raised: #23272e;
-  --raised-hover: #2e333c;
-  --line: #2a2f37;
+  /* The room: one floor, text in two strengths, and three ways to draw a control. */
+  --floor: #0c0d0c;
+  --ink: #f5f5ec;
+  --soft: #a3a79c;
+  --line: #ffffff1a;
+  --fill: #ffffff12;
+  --fill-2: #ffffff20;
+  /* An opaque surface, only for what floats above the room: dialogs and notices. */
+  --sheet: #1a1c1a;
 
-  /* text */
-  --ink: #f1f2f4;
-  --ink-hover: #d4d8de;
-  --soft: #a0a7b1;
-
-  /* board: the brightest thing on screen. Overwritten by the preferences. */
+  /*
+   * The board: the brightest thing on screen, and the colour of the whole
+   * app. Overwritten by the preferences, together with everything derived
+   * from them (see store/prefs.svelte.ts).
+   */
   --board-light: #ebecd0;
   --board-dark: #739552;
   --last: #f0e04a;
-  /* Coordinates: the colour of the other squares, darkened or lightened until it reads. */
   --coord-on-light: #47602f;
   --coord-on-dark: #ffffff;
+  /* Text on the main action, which wears the colour of the light squares. */
+  --on-light: #14160f;
+  /* How strong the light beside the board may get before text stops reading. */
+  --glow-rest: 0.34;
+  --glow-idle: 0.2;
+  --glow-active: 0.78;
+  --glow-low: 0.6;
 
   /* move judgements */
   --k-brilliant: #14a7bd;
@@ -53,25 +66,51 @@
   --k-mate: #ffffff;
 
   /* states */
-  --warn: #d3a326;
+  --amber: #e2a52b;
+  /* Clock digits when time is short: a lighter amber, readable on the amber light. */
+  --amber-text: #ffc14d;
   --danger: #cf4046;
+  /* The same red as text on the floor: lighter, to stay readable. */
+  --danger-text: #ff8f8f;
 
-  /* shape and rhythm. Spaces come only from this scale. */
-  --s1: 4px;
-  --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 24px;
-  --s6: 32px;
-  --s7: 48px;
-  --radius: 6px;
-  --hit: 44px;
-  --nav: max(124px, 6.4vw);
-  --font: 'Geist', system-ui, sans-serif;
-  --text: clamp(15px, 0.74vw, 26px);
-  --title: clamp(34px, 2.7vw, 92px);
+  /* Spaces come only from this scale: 4 8 12 16 24 32 48 at a 16px text. */
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.5rem;
+  --s6: 2rem;
+  --s7: 3rem;
 
-  /* time: the only durations the interface uses outside the board */
-  --fast: 120ms;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Not one radius everywhere: the board, a control, the main action. */
+  --r-board: 0.68cqw;
+  --r-control: 0.8rem;
+  --r-main: 1rem;
+  --hit: max(44px, 2.9rem);
+  --rail: 5.6rem;
+  --small: max(13px, 0.8rem);
+
+  --font: 'Mona Sans', system-ui, sans-serif;
+
+  /* Time. Controls answer within 100ms and settle in 150 to 340ms. */
+  --quick: 150ms;
+  --settle: 340ms;
+  --out: cubic-bezier(0.2, 0.85, 0.2, 1);
+
+  /*
+   * The strip between the board and the content beside it. The top line of a
+   * time column lives inside it, so it never crosses a text.
+   */
+  --gutter-left: clamp(0.9rem, (var(--bx) - var(--rail)) * 0.09, 2.6rem);
+  --gutter-right: clamp(0.9rem, (100vw - var(--bx) - var(--bs)) * 0.09, 2.6rem);
+
+  /* Where the board is. Written by ui/stage.svelte.ts. */
+  --bx: 0px;
+  --by: 0px;
+  --bs: 100vw;
+}
+
+/* Everything is sized on this: 18px on 2560×1080, 24px on 3440×1440, never below 15px. */
+html {
+  font-size: clamp(15px, min(1.667vh, 0.94vw), 30px);
 }
