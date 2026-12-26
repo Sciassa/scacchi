@@ -48,4 +48,4 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - Il link della musica accetta solo `https:` e si apre con `window.open` in una finestra separata.
 - `e2e/run.mjs` verifica in browser che ogni animazione tocchi solo `transform` e `opacity`: tenerlo aggiornato quando si aggiunge un effetto.
 - Le sezioni non ancora costruite mostrano una pagina "Arriva con la fase N", senza pulsanti finti.
-- La cartella `.claude/skills/` non era nella repo all'inizio della fase 0: tempi ed effetti sono ripresi da `riferimento/mockup/motore.js`.
+- Tempi ed effetti seguono la skill `animazioni`, griglie e misure la skill `layout-21-9`; il mockup resta il riferimento visivo.
