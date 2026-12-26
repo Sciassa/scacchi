@@ -1,4 +1,5 @@
 <script lang="ts">
+  /* The symbol of a judgement on a tile of its colour: "!!" on cyan for Geniale. */
   import { KINDS, type MoveKind } from '../board/kinds';
 
   let { kind }: { kind: MoveKind } = $props();
@@ -13,17 +14,17 @@
 </span>
 
 <style>
+  /* Sized by the font size of whoever uses it: 2em square. */
   .glyph {
     display: inline-grid;
     place-items: center;
     flex: none;
-    min-width: 1.9em;
-    height: 1.9em;
-    padding: 0 0.4em;
-    border-radius: 5px;
+    width: 2em;
+    height: 2em;
+    border-radius: 0.56em;
     background: var(--c);
     color: #fff;
-    font-weight: 600;
+    font-weight: 760;
     line-height: 1;
   }
   .dark {
