@@ -100,7 +100,8 @@ interface Job {
   readonly purpose: Purpose;
   readonly signal: AbortSignal | undefined;
   /** Each line of an ndjson answer, as it arrives. The job lasts until the answer ends. */
-  readonly onLine?: (value: unknown) => void;
+  /** Reads the answer itself, while it arrives; `beat` says that something came. */
+  readonly onBody?: (body: ReadableStream<Uint8Array>, beat: () => void) => Promise<unknown>;
   /** Work of the caller's own that must hold the queue while it runs. */
   readonly work?: () => Promise<unknown>;
   readonly resolve: (value: unknown) => void;
@@ -173,7 +174,7 @@ export function addressOf(path: string, host: Host = 'lichess', query?: Fields):
   return ORIGIN[host] + path + (search ? (path.includes('?') ? '&' : '?') + search : '');
 }
 
-function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' | 'reject' | 'onLine'>): Job {
+function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' | 'reject' | 'onBody'>): Job {
   const host = options.host ?? 'lichess';
   const body = options.json !== undefined ? JSON.stringify(options.json) : options.form ? encode(options.form) : undefined;
   return {
@@ -182,7 +183,7 @@ function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' 
     init: {
       method: options.method ?? 'GET',
       headers: {
-        Accept: ACCEPT[rest.onLine ? 'ndjson' : (options.accept ?? 'json')],
+        Accept: ACCEPT[options.accept ?? (rest.onBody ? 'ndjson' : 'json')],
         ...(options.json !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(body !== undefined ? { body } : {}),
@@ -230,7 +231,17 @@ export function request<T = unknown>(path: string, options: RequestOptions = {})
  * decides where to start again.
  */
 export function requestLines(path: string, onLine: (value: unknown) => void, options: RequestOptions = {}): Promise<void> {
-  return new Promise<void>((resolve, reject) => enqueue(jobOf(path, options, { resolve: resolve as (value: unknown) => void, reject, onLine })));
+  return requestBody(path, (body, beat) => readNdjson(body, onLine, beat), options);
+}
+
+/**
+ * The same, for whoever reads the answer in its own way: a worker that
+ * parses it off the main thread, a stream of PGN. `consume` gets the body as
+ * it arrives and must call `beat` whenever something came, or the request is
+ * dropped after a long silence.
+ */
+export function requestBody<T>(path: string, consume: (body: ReadableStream<Uint8Array>, beat: () => void) => Promise<T>, options: RequestOptions = {}): Promise<T> {
+  return new Promise<T>((resolve, reject) => enqueue(jobOf(path, options, { resolve: resolve as (value: unknown) => void, reject, onBody: consume })));
 }
 
 /**
@@ -296,22 +307,21 @@ async function run(job: Job): Promise<void> {
       if (job.host === 'lichess') session.unauthorized();
     } else if (!response.ok) {
       job.reject(new LichessError('refused', response.status, reasonOf(await readBody(response))));
-    } else if (job.onLine && response.body) {
+    } else if (job.onBody && response.body) {
       // From here on the limit is on silence, not on the whole answer.
       const beat = (): void => {
         clearTimeout(timer);
         timer = setTimeout(() => abort.abort(), IDLE_LIMIT);
       };
       beat();
-      await readNdjson(response.body, job.onLine, beat);
-      job.resolve(undefined);
+      job.resolve(await job.onBody(response.body, beat));
     } else {
       job.resolve(response.status === 204 ? undefined : await readBody(response));
     }
   } catch {
     if (!mayAsk(job.purpose)) job.reject(new LichessError('forbidden', 0));
     else if (job.signal?.aborted) job.reject(new LichessError('cancelled', 0));
-    else if (entry.preempted && job.onLine) job.reject(new LichessError('interrupted', 0));
+    else if (entry.preempted && job.onBody) job.reject(new LichessError('interrupted', 0));
     else if (entry.preempted) queue.unshift(job);
     else job.reject(new LichessError('network', 0));
   } finally {

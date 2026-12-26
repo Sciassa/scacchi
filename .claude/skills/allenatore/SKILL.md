@@ -1,53 +1,85 @@
 ---
 name: allenatore
-description: Logica della palestra degli errori, della ripetizione nel tempo, dei puzzle sui punti deboli, dell'analisi del tempo, delle aperture a tre vie e del repertorio. Da usare per le sezioni Allenati e Aperture.
+description: Logica di Allenati e Aperture con i soli dati di Lichess: esercizi dai miei errori, ripetizione nel tempo, puzzle sui temi deboli, etichette che si guadagnano, finali con la tablebase, analisi del tempo, aperture a tre vie e repertorio negli Studi. Da usare per le sezioni Allenati e Aperture.
 ---
 
 # Allenatore
 
-## Palestra dei miei errori
+Vale la regola della skill `analisi`: **gli scacchi li pensa Lichess**. Qui non si valuta niente: si sceglie cosa riproporre e quando.
 
-**Import.** Prima le ultime 200 partite Rapid e Classical, mostrando risultati man mano. Le altre in sottofondo e solo se richiesto. Poi solo le nuove.
+## La sessione di oggi
 
-**Da errore a esercizio.** Un mio Errore o Errore grave diventa un esercizio se: esiste una risposta chiaramente giusta (la migliore supera la terza di almeno 8 punti di vittoria), la posizione non era già decisa (tra 10% e 90% prima dell'errore), e non è un doppione di uno esistente. Accetta come corretta ogni mossa entro 2 punti dalla migliore. Mostra la posizione dal mio lato.
+Allenati si apre su una sola proposta: circa dieci minuti, **massimo 15 posizioni**, in quest'ordine: errori miei in scadenza, errori miei nuovi, puzzle di Lichess sui temi dove rendo meno. Un pulsante: «Comincia». Sotto, più discreti, i tre ingressi separati.
 
-**Ripetizione.** Intervalli: 1, 3, 7, 16, 35 giorni. Risolto al primo tentativo: passa al successivo. Sbagliato: torna a 1. Con aiuto: resta dov'è. Dopo 35 giorni è imparato, e resta consultabile.
+A fine sessione una frase concreta, mai un voto: «12 su 15. Tornano domani 3 posizioni.» Poi l'azione principale è «Gioca».
 
-**Sessione.** Massimo 15 esercizi, circa dieci minuti. Prima quelli in scadenza, poi errori nuovi, poi puzzle sui temi deboli. Alla fine una frase concreta, non un punteggio: "Le forchette vanno meglio: 7 su 8. Tornano domani 3 posizioni."
+Niente serie di giorni, monete, trofei, medaglie o notifiche.
 
-Niente serie di giorni da mantenere, monete, trofei o notifiche.
+## I miei errori
 
-## Punti deboli
+**Import.** Rapid e Classical da `/api/games/user/{me}`: prima le ultime 50, visibili man mano; poi le altre in sottofondo fino a 300; poi solo le nuove con `since`. Le più veloci solo con un interruttore, spento all'inizio. L'import riprende da dove si era fermato e non crea doppioni.
 
-Dal quadro dei puzzle di Lichess prendi i temi con almeno 10 tentativi e la resa peggiore. Chiedi puzzle di quei temi, a lotti. Invia i risultati a Lichess, come classificati solo se l'utente lo ha scelto. Collega i temi dei puzzle ai motivi riconosciuti nelle partite: se perdo pezzi per forchette, voglio puzzle di forchette.
+**Da errore a esercizio** (`src/train/exercises.ts`, con test). Una mia mossa diventa un esercizio se:
+- Lichess l'ha giudicata `Mistake` o `Blunder`;
+- Lichess ha dato una `best`;
+- la partita non era già decisa: la valutazione **prima** dell'errore, dal mio punto di vista, sta tra −5 e +5 pedoni e non è un matto;
+- la stessa posizione non è già un esercizio.
 
-## Dove perdo tempo
+La soluzione è la `best` di Lichess, e solo quella. Se gioco altro: «Lichess preferisce un'altra mossa», senza dire quanto valga la mia. Ogni esercizio porta alla partita da cui nasce.
 
-Dai campi `clocks` ricava i secondi per mossa, tenendo conto dell'incremento. Incrocia con giudizi e fase della partita (`division`).
+**Ripetizione** (`src/train/schedule.ts`, con test). Intervalli: 1, 3, 7, 16, 35 giorni. Giusto al primo colpo: avanti di uno. Sbagliato: si riparte da 1. Con aiuto («Mostrami la mossa»): resta fermo. Dopo 35 giorni è imparato, e resta consultabile. I giorni sono giorni di calendario dell'utente: un esercizio scade a mezzanotte locale, anche quando cambia l'ora.
 
-Rispondi a tre domande, ognuna con un grafico semplice e una frase:
-1. In quale fase spendo il tempo, e in quale sbaglio?
-2. Gli errori arrivano su mosse giocate in fretta o dopo aver pensato a lungo?
-3. Quante partite perdo in posizione buona perché resto senza tempo?
+## Puzzle di Lichess
 
-Mostra una conclusione solo con almeno 20 partite. Sotto quella soglia dillo, invece di mostrare numeri fragili. Ogni dato porta alle partite da cui nasce.
+- **Temi deboli:** `/api/puzzle/dashboard/30`. Si prendono i temi con almeno 10 tentativi e il rapporto `firstWins / nb` più basso. Se i dati non bastano si chiede `mix`, e lo si dice.
+- **Lotti di 15:** `GET /api/puzzle/batch/{tema}?nb=15`. Non scaricarli in massa.
+- **Risultati:** `POST /api/puzzle/batch/{tema}` con `{"solutions":[{"id","win","rated"}]}`. **Contano sul punteggio puzzle solo se l'utente accende l'interruttore**, che all'inizio è spento (`rated: false`). Se la rete cade, i risultati aspettano nell'archivio (`outbox`) e partono dopo, una volta sola.
+- **Posizione di partenza:** `game.pgn` è un elenco di mosse senza numeri e ne contiene `initialPly + 1`: l'ultima è la mossa dell'avversario che crea l'occasione, e si anima. **Dopo tutte le mosse del PGN tocca a me, e `solution[0]` è la mia prima mossa**; poi si alternano la risposta dell'avversario e la mia. La soluzione ha sempre un numero dispari di mosse. (Nel database CSV dei puzzle è diverso: lì la prima mossa è dell'avversario. Qui no.) Verificato su 98 puzzle veri; lo copre un test sui puzzle di esempio. Se c'è `fen`, è la posizione dopo `initialPly` semimosse.
+- **Mossa giusta:** quella della soluzione. Una mossa diversa che dà matto subito è giusta lo stesso (lo dicono le regole).
+- Nomi dei temi in italiano (`src/train/themes.ts`). **Durante l'esercizio il tema resta nascosto**, perché è un aiuto.
 
-## Aperture a tre vie
+## Le etichette si guadagnano qui
 
-Tre fonti sulla stessa posizione: io, giocatori del mio livello (gruppi di punteggio attorno al mio, Rapid e Classical), maestri.
+| Etichetta | Quando |
+|---|---|
+| **Geniale** | risolvo al primo colpo un puzzle che Lichess segna con il tema `sacrifice`, sulla mossa finale |
+| **Grande mossa** | risolvo al primo colpo un puzzle almeno 200 punti sopra il mio punteggio puzzle (`glicko.rating` del lotto) |
+| **La migliore** | trovo la mossa di Lichess in un mio errore |
+| **Scacco matto** | la soluzione finisce con il matto |
 
-- Le mosse stanno sulla stessa riga nelle tre colonne, così il confronto è immediato.
-- Evidenzia **il distacco**: la prima mossa che gioco spesso e che i maestri quasi non giocano, o dove rendo peggio del mio livello.
-- Sotto le 5 partite mie, mostra il numero di partite e non la percentuale.
-- Le risposte arrivano in momenti diversi: ogni colonna si riempie da sola, senza spostare le altre.
-
-## Repertorio
-
-- Uno Studio privato su Lichess per colore, creato la prima volta con il mio consenso. Un capitolo per apertura, fino a 64.
-- Lo Studio è la fonte di verità. In locale resta una copia per usarlo senza rete e gli intervalli di ripetizione.
-- Prima di scrivere, rileggi lo Studio: se è cambiato altrove, mostrami la differenza e chiedi.
-- L'interrogazione parte dalla prima mossa e continua finché non sbaglio. Ripeti solo i rami sbagliati.
+Ogni etichetta ha una condizione che si legge nei dati di Lichess. Nessuna nasce da un nostro giudizio.
 
 ## Finali perfetti
 
-Posizioni fino a 7 pezzi, prese prima dai finali che ho giocato e poi da un elenco di base: opposizione, regola del quadrato, Lucena, Philidor, donna contro pedone. Ogni casa di arrivo si colora per esito, con un segno oltre al colore. Attenzione al punto di vista: le `category` delle mosse descrivono la posizione **dopo**, vista dall'avversario.
+Un elenco breve di posizioni celebri (opposizione, regola del quadrato, Lucena, Philidor, donna contro pedone) più i finali fino a 7 pezzi arrivati nelle mie partite. Risponde `https://tablebase.lichess.org/standard?fen=`, senza token.
+
+- Ogni casa d'arrivo si segna con l'esito: vince, patta, perde, con un segno oltre al colore.
+- **Le `category` delle mosse descrivono la posizione dopo la mossa, vista dall'avversario: si invertono.** `loss` per lui è una vittoria per me. Test obbligatorio.
+- L'avversario risponde con la prima mossa dell'elenco della tablebase, che è la difesa migliore.
+- `cursed-win` e `blessed-loss` sono patte per la regola delle cinquanta mosse: si dicono così.
+
+## Dove perdo tempo
+
+Tre domande, ognuna con un grafico semplice e una frase:
+1. In quale fase spendo il tempo, e in quale sbaglio?
+2. Gli errori arrivano in fretta o dopo aver pensato?
+3. Quante partite perdo per il tempo?
+
+Solo partite analizzate, e solo **da 20 in su**: sotto quella soglia si mostra quante ne mancano. I tempi vengono da `clocks`, le fasi da `division`, gli errori dai giudizi di Lichess, le sconfitte per il tempo dallo `status` `outoftime`. Ogni numero apre le partite da cui nasce. I conti stanno in un worker.
+
+## Aperture a tre vie
+
+La stessa posizione in tre colonne: **io** (`/player`), **i giocatori del mio livello** (`/lichess`, gruppi di punteggio attorno al mio, Rapid e Classical), **i maestri** (`/masters`). Tutte su `explorer.lichess.org`, con il token.
+
+- Le stesse mosse stanno sulla stessa riga nelle tre colonne.
+- `player` risponde a pezzi mentre indicizza: si mostra subito ciò che arriva e si segnala che sta finendo. Ogni colonna si riempie da sola, senza spostare le altre.
+- Meno di 5 partite: si mostra il numero, non la percentuale.
+- **Il distacco:** la prima mossa che io gioco spesso e i maestri quasi mai. «Ti stacchi qui» ci salta. È un confronto di conteggi, non un giudizio sulla mossa.
+- Nome dell'apertura da Lichess. Ogni mia mossa apre le partite in cui l'ho giocata.
+
+## Repertorio
+
+- Uno **Studio privato su Lichess per colore**, creato solo dopo il sì dell'utente. Fino a 64 capitoli: se non c'è posto lo si dice.
+- Lo Studio è la verità. In locale resta una copia per usarlo senza rete, più gli intervalli di ripetizione.
+- **Prima di scrivere si rilegge lo Studio.** Se è cambiato su Lichess si mostra la differenza e si chiede. Non si cancella mai nulla da soli.
+- Allenamento: l'app gioca le mosse avversarie del repertorio, io rispondo. Si ripetono solo i rami sbagliati, con gli stessi intervalli degli errori.

@@ -178,6 +178,13 @@ export async function openDatabase(name: string, factory: IDBFactory | undefined
 let current: { name: string; opening: Promise<Database> } | null = null;
 
 /** The database of who is using the app: one per account, and one for the demo. */
+const onSwitch: (() => void)[] = [];
+/** Calls `listener` when the archive becomes somebody else's: what was read from the old one is stale. */
+export function onDatabaseChange(listener: () => void): () => void {
+  onSwitch.push(listener);
+  return () => void onSwitch.splice(onSwitch.indexOf(listener) >>> 0, 1);
+}
+
 export function useDatabase(owner: string): void {
   const name = `scacchi-${owner}`;
   if (current?.name === name) return;
@@ -185,6 +192,7 @@ export function useDatabase(owner: string): void {
   storage.kind = 'memory';
   storage.full = false;
   current = { name, opening: openDatabase(name) };
+  for (const listener of onSwitch) listener();
 }
 
 export function database(): Promise<Database> {

@@ -243,7 +243,7 @@ export function firePremove(): void {
 
 /** How many plies of the recorded game are already on the board when the demo starts. */
 const DEMO_START = 16;
-const SCRIPT = DEMO_GAME.moves.map((m) => m.san);
+const SCRIPT = DEMO_GAME.moves;
 
 let pos = Chess.default();
 let replyTimer: ReturnType<typeof setTimeout> | undefined;

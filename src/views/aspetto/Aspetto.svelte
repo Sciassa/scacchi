@@ -19,7 +19,7 @@
   import { PIECE_SET_IDS, PIECE_SETS, pieceUrl, type PieceSetId } from '../../board/pieces';
   import { playSound } from '../../board/sound';
   import { DEMO_GAME } from '../../demo/game';
-  import { replay } from '../../demo/replay';
+  import { replay } from '../../board/replay';
   import { BOARD_THEMES, cleanMusicUrl } from '../../store/prefs';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
   import { openMusic } from '../../ui/actions';
@@ -34,7 +34,7 @@
   import Switch from '../../ui/Switch.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
 
-  const steps = replay(DEMO_GAME.moves.map((m) => m.san));
+  const steps = replay(DEMO_GAME.moves);
 
   /** The move of the demo game that shows each effect best. Index into the game. */
   const SAMPLE: Readonly<Record<(typeof LABELLED_KINDS)[number], number>> = {

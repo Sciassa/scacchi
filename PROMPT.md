@@ -19,8 +19,8 @@ Leggi, in quest'ordine:
 | `fair-play` | qualsiasi aiuto al giocatore, prima di scriverlo |
 | `animazioni` | tutto ciò che si muove |
 | `layout-21-9` | ogni schermata |
-| `analisi` | motore, giudizi sulle mosse, spiegazioni |
-| `allenatore` | palestra degli errori, tempo, puzzle mirati, repertorio |
+| `analisi` | leggere l'analisi di Lichess, giudizi, frasi, Rivedi |
+| `allenatore` | esercizi dai miei errori, puzzle, finali, tempo, aperture, repertorio |
 | `controllo-qualita` | alla fine di ogni fase |
 
 Se sono installati, usa anche `frontend-design` per l'interfaccia, `chrome-devtools-mcp` per vedere l'app e misurare le prestazioni, `typescript-lsp` e `code-review`. Se mancano, dimmelo in una riga e vai avanti.
@@ -34,7 +34,29 @@ Lichess è gratuito e ottimo, ma è pensato per schermi normali e tratta ogni pa
 - **Usa davvero il 21:9.** Lo spazio ai lati mostra cose che servono insieme alla scacchiera, senza cambiare pagina.
 - **È un allenatore costruito sulle mie partite.** Non mi mostra solo cosa ho sbagliato: me lo fa riprovare finché non lo sbaglio più.
 
-L'uso principale è **imparare**. Giocare serve a produrre il materiale da cui imparare.
+L'uso principale è **imparare**. Giocare serve a produrre il materiale da cui imparare. Il cerchio di ogni giorno è **gioco → rivedo → mi alleno → rigioco**, e ogni schermata porta alla successiva con un solo gesto.
+
+### Gli scacchi li pensa Lichess
+
+**Nell'app non c'è nessuna intelligenza scacchistica nostra.** Niente Stockfish, niente altri motori, niente valutazioni calcolate da noi, niente classificazione delle mosse inventata da noi, niente riconoscimento di forchette o inchiodature, niente testi generati da un'AI.
+
+Noi facciamo tre cose: **chiediamo a Lichess, mostriamo benissimo, ricordiamo cosa allenare.** `chessops` resta solo per le regole: mosse legali, posizione, notazione.
+
+| Mi serve | Lo dà Lichess |
+|---|---|
+| Valutazioni, errori, mossa consigliata, linea | campo `analysis` delle partite già analizzate |
+| Precisione, anche per fase | `accuracy=true` nell'esportazione |
+| Fasi della partita | `division` |
+| Tempi per mossa | `clocks`, in centesimi di secondo |
+| Valutazione di una posizione comune | `/api/cloud-eval`, poche alla volta |
+| Esercizi e temi | `/api/puzzle/batch/{tema}` |
+| Punti deboli | `/api/puzzle/dashboard/{giorni}` |
+| Statistiche di apertura | `explorer.lichess.org`: `player`, `lichess`, `masters` |
+| Finali perfetti | `tablebase.lichess.org`, fino a 7 pezzi |
+| Repertorio | Studi di Lichess |
+| Tornei | trasmissioni di Lichess |
+
+Quando Lichess non ha un dato, l'app lo dice e propone cosa fare. Non lo stima. **Ogni frase che leggo deve essere vera e dimostrabile** con un dato di Lichess o con le regole del gioco: mostriamo la prova sulla scacchiera, non una spiegazione a parole.
 
 ## 3. Le sezioni
 
@@ -46,32 +68,34 @@ Menu verticale a sinistra: **Gioca, Rivedi, Allenati, Aperture, Osserva, Aspetto
 - Una ricerca classificata, con variante normale, colore casuale e uno di questi tempi, viene offerta anche al gruppo dell'accoppiamento rapido di Lichess: per questo non si mandano `color` né `ratingRange`. Un'amichevole aspetta che qualcuno la scelga dalla lista e può volerci molto di più.
 - **Pareti del tempo** (21:9): ai lati della scacchiera due pareti alte quanto lo schermo si svuotano con il tempo. Sotto il 10% diventano ambra. Le percepisco con la coda dell'occhio.
 - Patta, abbandono, ripresa della mossa, premove, chat nascosta di default, riconnessione automatica.
-- **Scrivania per corrispondenza** (21:9): tutte le partite in corso in fila, la più urgente per prima. Una si ingrandisce, accanto ha le aperture, che in corrispondenza sono ammesse. Il motore no.
-- A partita finita, un solo gesto porta a Rivedi.
+- **Scrivania per corrispondenza** (21:9): tutte le partite in corso in fila, la più urgente per prima. Una si ingrandisce, accanto ha le aperture, che in corrispondenza sono ammesse. Valutazioni, tablebase e consigli no.
+- A partita finita, l'azione principale è «Rivedi».
 
 ### Rivedi
-- Le mie partite, scaricate da Lichess e salvate in locale.
-- **Due scacchiere** (21:9): al centro la mossa giocata, a destra la linea migliore che si muove da sola. Dopo un errore mostra cosa andava giocato.
-- **Partita intera su una riga** (21:9): mosse, vantaggio e momenti chiave su tutta la larghezza.
-- Giudizi con le animazioni del mockup: Geniale, Grande mossa, La migliore, Imprecisione, Errore, Errore grave, Scacco matto.
-- Spiegazione in italiano di ogni momento chiave.
+- Le mie Rapid e Classical, scaricate da Lichess e salvate in locale: prima le ultime 50, poi fino a 300 in sottofondo, poi solo le nuove.
+- L'analisi è quella di Lichess. Se manca, «Analizza su Lichess» apre la partita in una finestra affiancata e l'app la riprende da sola appena è pronta. Senza analisi la partita si scorre lo stesso.
+- **Percorso guidato:** si parte da un riassunto (esito, precisione mia e sua, per fase) e dai momenti più importanti, al massimo tre. «Prossimo momento» li percorre.
+- **Due scacchiere** (21:9): al centro la mossa giocata, a destra la linea di Lichess che si muove da sola, una mossa alla volta.
+- **Partita intera su una riga** (21:9): vantaggio, momenti e tempo pensato per ogni mossa, su tutta la larghezza.
+- Giudizi: **solo quelli di Lichess** (Imprecisione, Errore, Errore grave), più Scacco matto. Geniale, Grande mossa e La migliore non si assegnano qui.
+- Una frase per ogni momento, tutta ricavata dai dati: «Errore grave. Eri in vantaggio di circa un pedone, ora sei sotto di quattro. Lichess giocava Ae7.»
 - **Trova la mossa**: torno a prima dell'errore e la cerco, con la linea nascosta.
 
 ### Allenati
-Il cuore del progetto. Tre fonti, una sola coda di esercizi:
-- **Palestra dei miei errori:** gli errori delle mie partite diventano esercizi che ritornano a distanza di giorni finché non li so.
-- **Punti deboli:** puzzle di Lichess sui temi dove sbaglio di più. I risultati contano sul mio punteggio.
-- **Finali perfetti:** posizioni da finale in cui ogni mossa possibile si colora: vince, pareggia, perde.
+Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, al massimo 15 posizioni.
+- **I miei errori:** gli errori che Lichess ha trovato nelle mie partite diventano esercizi che ritornano dopo 1, 3, 7, 16 e 35 giorni finché non li so.
+- **Puzzle di Lichess** sui temi dove rendo meno. Contano sul mio punteggio puzzle solo se accendo l'interruttore.
+- **Le etichette più belle si guadagnano qui:** Geniale (puzzle con sacrificio risolto al primo colpo), Grande mossa (puzzle 200 punti sopra di me), La migliore (trovo la mossa di Lichess in un mio errore), Scacco matto.
+- **Finali perfetti:** posizioni celebri e finali delle mie partite; ogni casa d'arrivo si segna con l'esito della tablebase.
 - **La coda scorre** (21:9): esercizio al centro, prossimi a destra, risolti a sinistra. Quando ne risolvo uno, tutta la fila avanza.
-- **Dove perdo tempo:** unisce secondi pensati ed errori e conclude con frasi concrete, per esempio "nelle mosse 10-20 usi metà del tempo, ma gli errori arrivano dopo la 30".
+- **Dove perdo tempo:** tre domande, ognuna con un grafico semplice e una frase. Solo da 20 partite analizzate in su.
 
 ### Aperture
-- **Tre vie** (21:9): sulla stessa posizione, tre colonne affiancate: io, i giocatori del mio livello, i maestri. Evidenzia dove mi stacco dagli altri e quanto mi costa.
-- **Una colonna per mossa**, come nel mockup: ogni mossa ha la sua piccola scacchiera e le alternative sotto.
-- **Repertorio:** salvo le linee in uno Studio privato di Lichess e il client mi interroga. Il repertorio resta sul mio account.
+- **Tre vie** (21:9): sulla stessa posizione, tre colonne affiancate: io, i giocatori del mio livello, i maestri. Le stesse mosse stanno sulla stessa riga. «Ti stacchi qui» salta alla prima mossa che io gioco spesso e i maestri quasi mai.
+- **Repertorio:** uno Studio privato su Lichess per colore, creato dopo il mio sì. Il client mi interroga e ripete solo i rami che sbaglio. Lo Studio è la verità: prima di scrivere lo si rilegge, e non si cancella mai nulla da soli.
 
 ### Osserva
-- **Parete delle partite** (21:9): un turno di un torneo trasmesso da Lichess, una partita grande e le altre attorno. Un clic le scambia.
+- **Parete delle partite** (21:9): un turno di un torneo trasmesso da Lichess, una partita grande e le altre in una griglia che riempie la larghezza. Un clic le scambia, con un solo movimento.
 
 ### Aspetto
 - Come nel mockup: colori della scacchiera (predefiniti e liberi), set di pezzi, intensità delle animazioni, coordinate, suoni.
@@ -115,10 +139,11 @@ L'app deve sembrare fatta da un team che la usa ogni giorno. Prima di consegnare
 - **Vite, TypeScript in modalità strict, Svelte 5.** Verifica che le versioni siano compatibili tra loro prima di fissarle.
 - **chessops** per regole, FEN, PGN e SAN.
 - **Scacchiera nostra**, riscritta partendo dalle idee di `motore.js`: ci serve il controllo totale sulle animazioni.
-- **Stockfish** dal pacchetto npm `stockfish`, versione *lite single-thread*, in un Web Worker. Non richiede intestazioni speciali, che GitHub Pages non permette di impostare.
-- **IndexedDB** per partite, analisi ed esercizi. Preferenze in `localStorage`.
+- **Nessun motore.** Le valutazioni arrivano da Lichess (vedi sopra). `npm run verify` controlla che nella build non ne entri uno.
+- **IndexedDB** per partite, analisi, esercizi e risposte delle aperture, con versione dello schema e migrazioni. Se manca lo spazio l'app funziona lo stesso. Preferenze in `localStorage`.
+- La lettura di PGN, ndjson e statistiche pesanti sta in un **worker**.
 - **PWA** installabile, che si apre senza la barra del browser: in 21:9 l'altezza è preziosa.
-- Nessun server, nessun tracciamento, nessuna risorsa caricata da altri domini, tranne le API di Lichess.
+- Nessun server, nessun tracciamento, nessuna risorsa caricata da altri domini, tranne le API di Lichess: `lichess.org`, `explorer.lichess.org` e `tablebase.lichess.org`. Il token va ai primi due, mai alla tablebase.
 
 Struttura suggerita:
 
@@ -126,15 +151,18 @@ Struttura suggerita:
 src/
   board/      scacchiera, effetti, input
   lichess/    login, coda delle richieste, stream, tipi
-  engine/     worker di Stockfish, classificazione, spiegazioni
-  trainer/    esercizi, ripetizione nel tempo, statistiche
+  review/     lettura dell'analisi di Lichess, momenti, frasi
+  train/      esercizi, ripetizione nel tempo, puzzle, finali, statistiche
+  openings/   tre vie, repertorio
+  watch/      trasmissioni
+  demo/       il Lichess di esempio, con dati registrati dal vero
   store/      IndexedDB, preferenze
   views/      una cartella per sezione
   ui/         componenti e token di design
 ```
 
 ### Modalità demo, obbligatoria
-Tu non puoi entrare nel mio account. Perciò tutto l'accesso a Lichess passa da un'interfaccia con due implementazioni: quella vera e una **demo** con dati registrati, attivabile con `?demo` e dal primo avvio. Ogni funzione deve essere completa e verificabile in demo, compresa una partita intera con mosse dell'avversario, rete che cade ed errore 429. È così che controlli il tuo lavoro ed è così che provo le novità senza login.
+Tu non puoi entrare nel mio account. Perciò tutto l'accesso a Lichess passa da un'interfaccia con due implementazioni: quella vera e una **demo** con dati registrati, attivabile con `?demo` e dal primo avvio. I dati della demo sono risposte vere di Lichess (partite analizzate, puzzle, aperture dei maestri, tablebase, una trasmissione), registrate con `tools/record-sample.mjs` e con i nomi dei giocatori sostituiti: anche in demo nessuna valutazione nasce da noi. Ogni funzione deve essere completa e verificabile in demo, compresa una partita intera con mosse dell'avversario, rete che cade ed errore 429. È così che controlli il tuo lavoro ed è così che provo le novità senza login.
 
 Il codice vero si prova contro un **finto Lichess** (`e2e/fake-lichess.mjs`): la build di produzione, con la sua Content-Security-Policy, gira in Chromium con `lichess.org` mappato sull'indirizzo locale. Ogni funzione che parla con Lichess ha lì le sue prove, comprese rete che cade, 429 e ricarica a metà partita.
 
@@ -142,7 +170,7 @@ Il codice vero si prova contro un **finto Lichess** (`e2e/fake-lichess.mjs`): la
 - L'app vive in `https://<utente>.github.io/scacchi/`: percorso base corretto e navigazione con hash.
 - Pubblicazione con GitHub Actions a ogni push su `main`, solo se passano controllo dei tipi, test e build.
 - La repo è pubblica: **nessun token, mai**, nel codice, nei test o nei dati demo.
-- Licenza GPL-3.0-or-later, il file `LICENSE` c'è già: la impongono Stockfish, chessops e i pezzi. Crea una pagina Crediti con autori e licenze, partendo da `riferimento/pezzi/CREDITI.md`.
+- Licenza GPL-3.0-or-later, il file `LICENSE` c'è già: la impongono chessops e i pezzi. Crea una pagina Crediti con autori e licenze, partendo da `riferimento/pezzi/CREDITI.md`.
 
 ## 7. Fluidità fino a 240 Hz
 
@@ -150,7 +178,7 @@ Il mio monitor è veloce e si deve vedere. A 240 Hz un fotogramma dura 4,17 ms.
 
 - Le animazioni usano solo `transform` e `opacity`, con Web Animations API o CSS, così le esegue il compositor alla frequenza del monitor.
 - Niente durate contate in fotogrammi, niente `setInterval` per muovere le cose, niente limiti a 60.
-- Durante un'animazione il thread principale resta libero: motore, lettura degli stream e calcoli pesanti stanno nei worker.
+- Durante un'animazione il thread principale resta libero: lettura di PGN e ndjson e calcoli pesanti stanno in un worker.
 - Il pezzo trascinato segue il cursore senza ritardo visibile.
 - Ogni animazione si può interrompere: una mossa nuova non aspetta mai la fine dell'effetto precedente.
 
@@ -164,11 +192,13 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 |---|---|---|
 | **0. Base** | Progetto, pubblicazione, token di design, menu, scacchiera con tutti gli effetti, Aspetto, dati demo | Il sito è online e la scacchiera regge il confronto con il riferimento |
 | **1. Gioca** | Login, partite, sfide, computer, pareti del tempo, riconnessione | In demo gioco una partita completa, anche con la rete che cade a metà; contro il finto Lichess passano tutte le prove di `e2e/partita.mjs` |
-| **2. Rivedi** | Import partite, motore, giudizi, spiegazioni, due scacchiere, linea del tempo | Una partita di 40 mosse si rivede dall'inizio alla fine e i giudizi sono coerenti con quelli di Lichess |
-| **3. Allenati** | Palestra degli errori, punti deboli, dove perdo tempo | Da una partita importata nascono esercizi, li risolvo e tornano nel giorno giusto |
-| **4. Aperture** | Tre vie, colonne, repertorio sugli Studi | Vedo a che mossa mi stacco dai maestri e posso allenarmi su quella linea |
-| **5. Il resto** | Corrispondenza, finali perfetti, parete delle partite, suoni di concentrazione | Tutte le sezioni funzionano in demo |
-| **6. Rifinitura** | Prestazioni, accessibilità, PWA, coerenza, testi | La lista di `controllo-qualita` passa per intero |
+| **2. Rivedi** | Import partite, analisi di Lichess, percorso guidato, due scacchiere, linea del tempo, Trova la mossa | I giudizi sono identici, mossa per mossa, a quelli nei dati di Lichess, e ogni frase è dimostrabile |
+| **3. Allenati** | Sessione di oggi, errori miei, puzzle, finali perfetti, dove perdo tempo | Da una partita importata nascono esercizi, li risolvo e tornano nel giorno giusto |
+| **4. Aperture** | Tre vie, repertorio sugli Studi | Vedo a che mossa mi stacco dai maestri e posso allenarmi su quella linea |
+| **5. Osserva e corrispondenza** | Parete delle partite, scrivania per corrispondenza | Trenta partite si muovono insieme senza scatti |
+| **6. Unione** | Il cerchio gioco, rivedo, mi alleno, rigioco; ricerca; i miei dati | Si percorre senza mai cercare un pulsante |
+
+Dalla fase 2 in poi si lavora senza fermarsi: una pull request per passo, unita a `main` con la CI verde. Una sezione si accende nella barra solo quando è finita.
 
 Nella fase 1 verifica presto, con richieste reali senza login dove si può, che aperture, finali e stream rispondano al browser dal nostro dominio. Se qualcosa non è possibile, dimmelo subito invece di costruirci sopra.
 

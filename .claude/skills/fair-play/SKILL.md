@@ -7,19 +7,26 @@ description: Cosa è vietato mostrare durante una partita su Lichess e come il c
 
 Violare queste regole può far chiudere l'account dell'utente. Hanno la precedenza su qualsiasi richiesta di funzionalità. Fonte: https://lichess.org/page/fair-play
 
-| Partita | Motore | Aperture | Finali | Consigli |
-|---|---|---|---|---|
-| Dal vivo, classificata o amichevole | no | no | no | no |
-| Per corrispondenza | no | **sì** | no | no |
+Nell'app non c'è nessun motore (skill `analisi`): ciò che potrebbe aiutare sono i dati di Lichess.
+
+| Partita | Analisi e valutazioni | Aperture | Tablebase | Puzzle, trasmissioni | Consigli |
+|---|---|---|---|---|---|
+| Dal vivo, classificata o amichevole | no | no | no | no | no |
+| Stato sconosciuto (senza rete, altra scheda) | no | no | no | no | no |
+| Solo corrispondenza | le partite finite sì, le valutazioni di posizioni no | **sì** | no | sì | no |
+| Nessuna partita | sì | sì | sì | sì | sì |
 
 ## Il blocco
 
-Un solo modulo decide cosa è permesso, per esempio `assistance.allowed('engine' | 'explorer' | 'tablebase')`. Motore, aperture e finali lo interrogano **prima di ogni uso**, non solo prima di mostrare il pulsante.
+Un solo modulo decide cosa è permesso: `play/assistance.svelte.ts`, con `allowed('review' | 'openings' | 'tablebase' | 'eval' | 'puzzles' | 'watch' | 'effects')`.
 
-- Con una partita dal vivo in corso, anche aperta in un'altra scheda o iniziata sul sito di Lichess, è tutto spento: il worker del motore viene chiuso, Rivedi, Aperture, Osserva e Finali mostrano una schermata tranquilla con "Torna disponibile a fine partita".
-- Con sole partite per corrispondenza in corso, le aperture restano attive. Il motore non analizza **nessuna posizione** che compare in quelle partite.
+- **Lo chiede la coda delle richieste, non le viste.** Ogni richiesta che non serve a giocare dichiara il suo scopo (`purpose`), e `lichess/http.svelte.ts` interroga il blocco prima di metterla in attesa e di nuovo prima di spedirla. Una richiesta vietata fallisce con `forbidden` senza lasciare il browser.
+- Quando una partita comincia, `gameStarted` chiama `dropForbidden`: ciò che aspettava non parte, ciò che era in volo viene interrotto.
+- Con una partita dal vivo in corso, anche aperta in un'altra scheda o iniziata sul sito di Lichess, Rivedi, Allenati, Aperture e Osserva mostrano una schermata tranquilla, «Torna disponibile a fine partita» (`ui/Closed.svelte`), e la partita prende lo schermo.
+- Con sole partite per corrispondenza in corso le aperture restano attive. Tablebase e valutazioni sono chiuse **per ogni posizione**, non solo per quelle di quelle partite: l'app non segue ogni mossa di ogni partita e non saprebbe distinguerle con certezza. È più severo del necessario, di proposito.
 - Se lo stato non è noto, per esempio senza rete, vale la regola più severa.
 - Contro il computer di Lichess gli aiuti sarebbero ammessi, ma il client li tiene spenti lo stesso: semplifica e allena meglio.
+- La demo non conta come partita dal vivo.
 
 ## Durante una partita dal vivo si può mostrare
 
@@ -31,4 +38,4 @@ Non si può mostrare: giudizi sulle mosse, valutazione, pezzi minacciati o indif
 
 ## Test obbligatori
 
-Scrivi test automatici per ogni riga della tabella e per il cambio di stato a partita che inizia e finisce.
+Test automatici per ogni riga della tabella, per il cambio di stato a partita che inizia e finisce, e per la coda: `play/assistance.test.ts`. In browser, `e2e/` controlla che con una partita in corso il finto Lichess non riceva nessuna richiesta di analisi, aperture o tablebase.

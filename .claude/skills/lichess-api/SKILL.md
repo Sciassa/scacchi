@@ -19,18 +19,22 @@ OAuth2 Authorization Code con PKCE, senza server e senza registrare l'app.
 - Il token dura circa un anno, non esiste il refresh. Può essere lungo almeno 512 caratteri.
 - `redirect_uri` è l'indirizzo della pagina: deve funzionare sia in locale sia sotto `/scacchi/`.
 
-Chiedi solo i permessi che servono, e solo quando servono:
+Un accesso nuovo chiede tutti i permessi insieme, così la pagina di Lichess compare una volta sola. Chi ha un token di prima (solo i primi tre) continua a giocare: il resto si chiede la prima volta che entra in una sezione che lo usa, con una riga che dice a cosa serve (`ui/Permission.svelte`). Il token vecchio si revoca quando arriva quello nuovo; se l'utente dice di no, resta valido.
 
 | Permesso | Per |
 |---|---|
 | `board:play` | giocare, creare sfide, giocare contro il computer |
 | `challenge:read` `challenge:write` | ricevere, accettare e rifiutare sfide |
 | `puzzle:read` `puzzle:write` | puzzle mai visti, temi deboli, invio dei risultati |
-| `study:read` `study:write` | repertorio negli Studi, tornei trasmessi |
+| `study:read` `study:write` | repertorio negli Studi |
+
+I permessi del token stanno accanto al token (`scopes`). Se Lichess risponde 403 «Missing scope», `scopesMissing` lo ricorda e la sezione chiede il permesso.
 
 ## Limiti
 
-- **Una richiesta alla volta.** Passa tutto da una coda unica con priorità: mosse della partita, poi azioni dell'utente, poi import in sottofondo. Gli stream aperti restano fuori dalla coda.
+- **Una richiesta alla volta**, verso tutti e tre gli host insieme. Passa tutto da una coda unica con priorità: mosse della partita, azioni di partita, ciò che l'utente sta guardando, import in sottofondo. Gli stream aperti restano fuori dalla coda. Una lettura in volo cede il passo a una mossa.
+- **Tre host:** `lichess.org`, `explorer.lichess.org`, `tablebase.lichess.org`. Il token va ai primi due; alla tablebase mai (non lo accetta nemmeno il suo CORS).
+- **Scopo dichiarato:** ogni richiesta che non serve a giocare porta `purpose`, e il blocco del fair play decide prima che parta (skill `fair-play`).
 - **429:** ferma la coda, aspetta almeno 60 secondi, riprova piano. L'utente vede un avviso discreto con il tempo rimasto.
 - Non scaricare i puzzle in massa.
 
@@ -73,18 +77,33 @@ Formato ndjson: un oggetto JSON per riga, righe vuote ogni 7 secondi circa per t
 | Cosa | Endpoint | Note |
 |---|---|---|
 | Partite in corso | `GET /api/account/playing` | le più urgenti per prime |
-| Le mie partite | `GET /api/games/user/{me}` | `Accept: application/x-ndjson`, `clocks=true&evals=true&division=true&opening=true`. Fino a 60 al secondo. Usa `since` per gli aggiornamenti |
-| Orologi | campo `clocks` | centesimi di secondo |
-| Valutazioni | campo `analysis` | solo se la partita è già stata analizzata su Lichess. Non c'è un endpoint per chiederne l'analisi: usa Stockfish in locale |
-| Puzzle | `GET /api/puzzle/batch/{tema}` | `nb` da 1 a 50, `difficulty`. Con login, solo puzzle mai visti |
-| Risultati puzzle | `POST /api/puzzle/batch/{tema}` | `{solutions:[{id, win, rated}]}` |
-| Temi deboli | `GET /api/puzzle/dashboard/{giorni}` | `themes`, con risultati per tema |
-| Aperture, maestri | `https://explorer.lichess.org/masters` | serve il login, qualsiasi token |
-| Aperture, il mio livello | `https://explorer.lichess.org/lichess` | `speeds`, `ratings` a gruppi: 0, 1000, 1200 fino a 2500 |
-| Aperture, io | `https://explorer.lichess.org/player` | `player`, `color`. Risponde in ndjson con aggiornamenti mentre indicizza: mostra subito i dati parziali e `queuePosition` |
-| Finali | `https://tablebase.lichess.org/standard?fen=` | fino a 7 pezzi, senza login. `moves` con `category` e `dtz`, dal punto di vista di chi muove **dopo** la mossa |
-| Valutazioni pronte | `GET /api/cloud-eval` | poche posizioni ogni tanto, non per intere partite |
-| Studi | `POST /api/study`, `POST /api/study/{id}/import-pgn`, `POST /api/study/{id}/{capitolo}/moves`, `GET /api/study/{id}.pgn` | massimo 64 capitoli per studio, 30 studi nuovi al giorno |
-| Tornei | `GET /api/broadcast/top` senza login, `GET /api/stream/broadcast/round/{id}.pgn` con `study:read` | a ogni mossa arriva il PGN intero della partita |
+| Le mie partite | `GET /api/games/user/{me}` | `Accept: application/x-ndjson`, `perfType=rapid,classical`, `max`, `since`, `until`, `clocks=true&evals=true&accuracy=true&opening=true&division=true`. Le più recenti per prime, fino a 60 al secondo per le proprie |
+| Una partita | `GET /game/export/{id}` | stessi parametri, `Accept: application/json`. Serve per vedere se l'analisi è arrivata |
+| Analisi | campo `analysis` | solo se la partita è già stata analizzata su Lichess. **Non esiste un endpoint per chiederla:** si apre la partita sul sito. Come leggerla: skill `analisi` |
+| Precisione | `players.{colore}.analysis.accuracy` e `.phases` | con `accuracy=true`; `phases` ha `opening`, `middlegame`, `endgame`, solo per le fasi giocate |
+| Orologi | campo `clocks` | centesimi di secondo; può avere una voce in più delle mosse |
+| Puzzle | `GET /api/puzzle/batch/{tema}` | `nb` da 1 a 50 (15 di norma), `difficulty`. Con login, solo puzzle mai visti. Risponde `puzzles` e `glicko` |
+| Risultati puzzle | `POST /api/puzzle/batch/{tema}` | corpo **JSON** `{"solutions":[{"id","win","rated"}]}`; risponde `rounds` con `ratingDiff` |
+| Temi deboli | `GET /api/puzzle/dashboard/{giorni}` | `global` e `themes`, ciascuno con `nb`, `firstWins`, `replayWins`, `performance`, `puzzleRatingAvg` |
+| Aperture, maestri | `https://explorer.lichess.org/masters` | `play` (UCI separate da virgole) o `fen`, `moves`, `topGames` |
+| Aperture, il mio livello | `https://explorer.lichess.org/lichess` | in più `speeds`, `ratings` a gruppi: 0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500 |
+| Aperture, io | `https://explorer.lichess.org/player` | `player`, `color`, `speeds`, `modes`, `recentGames`. Risponde in **ndjson**, più volte, mentre indicizza: ogni riga è la risposta intera aggiornata; `queuePosition` dice quanti aspettano prima. 503 se la coda è piena |
+| Finali | `https://tablebase.lichess.org/standard?fen=` | fino a 7 pezzi, senza token. `category` della posizione vista da chi muove; quella di ogni mossa descrive la posizione **dopo** la mossa, vista dall'avversario: va invertita. `moves` è ordinato dalla migliore |
+| Valutazioni pronte | `GET /api/cloud-eval?fen=` | 404 se la posizione non c'è. `pvs` con `cp` o `mate`, dal punto di vista del Bianco, e `moves` in UCI |
+| Studi | `POST /api/study` (`name`, `visibility=private` e gli altri campi obbligatori), `POST /api/study/{id}/import-pgn` (crea capitoli), `POST /api/study/{id}/{capitolo}/moves` (sostituisce le mosse), `GET /api/study/{id}.pgn`, `GET /api/study/by/{utente}` (ndjson) | massimo 64 capitoli per studio, 30 studi nuovi al giorno. Il PGN esportato porta `ChapterURL`, da cui si legge l'id del capitolo, e l'intestazione `Last-Modified` |
+| Tornei | `GET /api/broadcast/top` (`active`, `past`), `GET /api/broadcast/-/-/{turno}` (`games` con `fen`, `lastMove`, `players` con `clock`, `status`), `GET /api/stream/broadcast/round/{turno}.pgn` | senza login per i tornei pubblici. Lo stream manda prima tutte le partite, poi a ogni mossa il PGN intero di quella partita |
 
-Salva in IndexedDB le risposte delle aperture per almeno qualche giorno: cambiano poco e risparmi richieste.
+Le risposte delle aperture si tengono in IndexedDB (`cache`) per qualche giorno: cambiano poco e si risparmiano richieste.
+
+## Verificato sul Lichess vero, senza account (26 dicembre 2026)
+
+- **CORS:** `lichess.org` ammette `Authorization` e `Content-Type` (quindi anche il POST in JSON dei puzzle); `explorer.lichess.org` ammette `Authorization`, solo GET; `tablebase.lichess.org` non ammette `Authorization`.
+- **Esploratore:** `masters` risponde a chiunque; `lichess` e `player` rispondono **401 senza token**, con una pagina HTML di nginx e non con JSON: un 401 dell'esploratore non significa che il token sia morto e non deve far uscire l'utente.
+- **Senza token** rispondono: `puzzle/batch`, `puzzle/daily`, `cloud-eval`, `broadcast/top`, lo stream di un turno pubblico, la tablebase, `game/export/{id}`.
+- `/api/games/user/{utente}` da un centro dati e senza token ha risposto 404: con il token dell'utente non è stato possibile provarlo.
+- Un lotto di puzzle chiesto senza token è lo stesso per un po' di tempo, qualunque sia `nb`.
+- `clocks` ha spesso una voce in più delle mosse; `analysis` una in meno quando la partita finisce con il matto; una mossa che porta al matto forzato ha `mate` al posto di `eval` e il commento «Checkmate is now unavoidable».
+
+## Dati di esempio
+
+`src/demo/sample/` contiene risposte vere registrate con `node tools/record-sample.mjs` (senza account, una richiesta alla volta, con cache in `.sample-cache/`). Le servono, con la stessa forma delle risposte ufficiali, sia la demo nel browser sia `e2e/fake-lichess.mjs`: il codice è uno solo, `src/demo/lichess/`.
