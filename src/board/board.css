@@ -1,0 +1,323 @@
+/* The board. Sizes inside it are in cqw: hundredths of the board's own width. */
+.cb {
+  position: relative;
+  aspect-ratio: 1;
+  container-type: inline-size;
+  perspective: 1700px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cb-live-input,
+.cb-live-input .cb-pc {
+  touch-action: none;
+}
+.cb:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* keyboard cursor: only while the board has keyboard focus */
+.cb-cursor {
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  left: 0;
+  width: 12.5%;
+  height: 12.5%;
+  box-shadow:
+    inset 0 0 0 0.45cqw #fff,
+    inset 0 0 0 0.9cqw #111316;
+  opacity: 0;
+  pointer-events: none;
+}
+.cb:focus-visible .cb-cursor {
+  opacity: 1;
+}
+.cb i,
+.cb em,
+.cb u {
+  font-style: normal;
+  text-decoration: none;
+}
+.cb-tilt {
+  position: absolute;
+  inset: 0;
+  background: #0c0e11;
+}
+
+/* squares */
+.cb-squares,
+.cb-fx,
+.cb-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+}
+.cb-sq {
+  position: relative;
+  background: var(--board-light);
+}
+.cb-sq.d {
+  background: var(--board-dark);
+}
+.cb-sq u {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.cb-sq.dot::after {
+  content: '';
+  position: absolute;
+  inset: 37%;
+  border-radius: 50%;
+  background: #111316;
+  opacity: 0.34;
+}
+.cb-sq.cap::after {
+  inset: 4%;
+  background: none;
+  border: 0.6cqw solid #111316;
+}
+.cb-sq span {
+  position: absolute;
+  font-size: max(1.75cqw, 13px);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--coord-on-light);
+}
+.cb-sq.d span {
+  color: var(--coord-on-dark);
+}
+/* On a coloured square (last move, judgement, check) the coordinate changes ink. */
+.cb-sq.mk span {
+  color: #000;
+}
+.cb-sq.mk-w span {
+  color: #fff;
+}
+.cb-sq .f {
+  right: 0.6cqw;
+  bottom: 0.6cqw;
+}
+.cb-sq .r {
+  left: 0.6cqw;
+  top: 0.6cqw;
+}
+.no-coords .cb-sq span {
+  display: none;
+}
+/* On a board this small a readable coordinate would cover the pieces. */
+@container (max-width: 480px) {
+  .cb-sq span {
+    display: none;
+  }
+}
+
+/* layers */
+.cb-pieces,
+.cb-top,
+.cb-over,
+.cb-fx,
+.cb-veil {
+  pointer-events: none;
+}
+.cb-pieces,
+.cb-top,
+.cb-over {
+  position: absolute;
+  inset: 0;
+}
+.cb-pieces {
+  z-index: 2;
+}
+.cb-fx,
+.cb-veil {
+  z-index: 3;
+}
+.cb-fx i {
+  opacity: 0;
+}
+.cb-veil i {
+  background: #0a0c14;
+}
+.cb-top,
+.cb-over {
+  z-index: 4;
+}
+.cb-shadow {
+  position: absolute;
+  z-index: 1;
+  width: 12.5%;
+  height: 12.5%;
+  background: radial-gradient(closest-side, #000c, #0000);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* pieces */
+.cb-pc {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  background: 50% / 94% no-repeat;
+}
+.cb-pc.wk { background-image: var(--pc-wk); }
+.cb-pc.wq { background-image: var(--pc-wq); }
+.cb-pc.wr { background-image: var(--pc-wr); }
+.cb-pc.wb { background-image: var(--pc-wb); }
+.cb-pc.wn { background-image: var(--pc-wn); }
+.cb-pc.wp { background-image: var(--pc-wp); }
+.cb-pc.bk { background-image: var(--pc-bk); }
+.cb-pc.bq { background-image: var(--pc-bq); }
+.cb-pc.br { background-image: var(--pc-br); }
+.cb-pc.bb { background-image: var(--pc-bb); }
+.cb-pc.bn { background-image: var(--pc-bn); }
+.cb-pc.bp { background-image: var(--pc-bp); }
+.cb-pc.cb-moving {
+  z-index: 2;
+  /* The class is there only while the piece travels. */
+  will-change: transform;
+}
+.cb-pc.cb-high {
+  z-index: 3;
+}
+.cb-pc.cb-drag {
+  z-index: 9;
+  will-change: transform;
+}
+.cb-pc.cb-pivot {
+  transform-origin: 50% 88%;
+}
+.cb-pc.cb-ghost {
+  z-index: 1;
+}
+
+/* line of a great move or of a checkmate */
+.cb-line {
+  position: absolute;
+  height: 2%;
+  margin-top: -1%;
+  overflow: hidden;
+  border-radius: 1cqw;
+  transform-origin: 0 50%;
+}
+.cb-line i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* cracks of a blunder */
+.cb-crack {
+  position: absolute;
+  inset: 0;
+}
+.cb-crack svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: #0a0c14;
+  stroke-width: 0.055;
+  stroke-linejoin: bevel;
+}
+
+/* label of a judged move */
+.cb-tag {
+  --h: max(4.4cqw, 24px);
+  position: absolute;
+  z-index: 6;
+  width: var(--h);
+  height: var(--h);
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: max(2.5cqw, 13px);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cb-tag.dk {
+  color: #000;
+}
+.cb-tag em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 0.7cqw;
+  background: var(--c);
+  box-shadow: 0 0.3cqw 1.4cqw #0007;
+}
+.cb-tag svg {
+  width: 1.08em;
+  height: 1.08em;
+  fill: currentColor;
+}
+.cb-tag-slot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 0 0.7cqw 0.7cqw 0;
+}
+.cb-tag-name {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 1.6cqw 0 calc(var(--h) / 2 + 0.2cqw);
+  background: var(--c);
+  transform: translateX(-101%);
+}
+.cb-tag.lf .cb-tag-slot {
+  left: auto;
+  right: 50%;
+  border-radius: 0.7cqw 0 0 0.7cqw;
+}
+.cb-tag.lf .cb-tag-name {
+  padding: 0 calc(var(--h) / 2 + 0.2cqw) 0 1.6cqw;
+  transform: translateX(101%);
+}
+
+/* promotion picker */
+.cb-promo {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: #0c0e1199;
+}
+.cb-promo-btn {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #f1f2f4;
+  cursor: pointer;
+}
+.cb-promo-btn:hover,
+.cb-promo-btn:focus-visible {
+  background: #fff;
+  outline: 0.5cqw solid var(--k-best);
+  outline-offset: -0.5cqw;
+}
+.cb-promo-btn .cb-pc {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* announcements for screen readers */
+.cb-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

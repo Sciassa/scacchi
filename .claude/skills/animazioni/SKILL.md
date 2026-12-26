@@ -1,0 +1,71 @@
+---
+name: animazioni
+description: Regole per animazioni fluide fino a 240 Hz e tempi esatti degli effetti della scacchiera (Geniale, Errore grave, Scacco matto e gli altri). Da usare per qualsiasi cosa si muova, compresi trascinamento, transizioni e coda dei puzzle.
+---
+
+# Animazioni
+
+A 240 Hz un fotogramma dura 4,17 ms. Il browser disegna alla frequenza del monitor solo se non lo ostacoliamo.
+
+## Regole
+
+1. Anima solo `transform` e `opacity`. Mai `width`, `height`, `top`, `left`, `box-shadow`, `filter`, `background-color`. Per un cambio di colore, sovrapponi un livello già colorato e anima la sua opacità.
+2. Usa Web Animations API o transizioni CSS. `requestAnimationFrame` serve solo per il trascinamento e per ciò che dipende dal tempo reale, sempre calcolando dal timestamp.
+3. Leggi il layout una volta, prima dell'animazione. Mai leggere e scrivere alternando.
+4. `will-change` si mette all'inizio dell'effetto e si toglie alla fine.
+5. **Interrompibile:** ogni scacchiera ha un numero di esecuzione. Una mossa nuova lo aumenta, annulla le animazioni in corso, rimuove i livelli temporanei e porta tutto allo stato finale corretto. Dopo ogni attesa, controlla che il numero sia ancora il tuo.
+6. Lo stato logico cambia subito. L'animazione lo racconta, non lo decide.
+7. Con `prefers-reduced-motion` o animazioni spente: stato finale immediato, colore delle case ed etichetta restano.
+8. L'intensità "sobria" riduce ampiezze e opacità al 45%, non la durata.
+
+**Trascinamento:** `pointermove` salva solo le coordinate, un unico `requestAnimationFrame` scrive il `transform`. Usa `setPointerCapture` e `touch-action: none` sul pezzo.
+
+**Nel mockup ci sono scorciatoie da non copiare,** perché obbligano il browser a ricalcolare o ridisegnare:
+- la coda dei puzzle anima `width`, `left` e `top`: rifalla con `transform: translate() scale()`;
+- l'etichetta si apre animando `width`: usa un contenitore che ritaglia e due `transform` opposti;
+- le scie animano `strokeDashoffset`: usa un elemento allungato con `scaleX`;
+- il trascinamento scrive lo stile a ogni evento del puntatore.
+
+## Linguaggio
+
+- Il movimento spiega: da dove viene il pezzo, cosa ha colpito, quanto conta la mossa.
+- Più la mossa è importante, più spazio occupa l'effetto. Le mosse normali sono quasi invisibili: 170 ms più 22 ms per casa di distanza.
+- Curva di base `cubic-bezier(.35,.05,.2,1)`. Gli elementi dell'interfaccia entrano in 120-200 ms. Niente rimbalzi nell'interfaccia: il rimbalzo appartiene ai pezzi.
+- Un solo effetto importante alla volta.
+
+## Effetti
+
+Gli anelli sono le case alla stessa distanza dalla casa di arrivo, contando anche le diagonali. Valori di partenza: rifiniscili guardandoli.
+
+**Geniale** `#14a7bd`, circa 2,2 s. È il riferimento per tutti gli altri.
+1. *0 ms* Tutte le case tranne partenza e arrivo si scuriscono al 74% in 150 ms. Le due case prendono il colore dell'effetto.
+2. *0-450 ms* Il pezzo vola in diagonale e **supera** la casa di arrivo: si ferma sopra di essa di quasi una casa (metà se è sul bordo alto), ingrandito 1,42 volte. Sotto, l'ombra si allarga.
+3. *450-780 ms* Resta sospeso, con una deriva appena percettibile.
+4. *780-900 ms* Cade di colpo.
+5. *900 ms, impatto* Il pezzo catturato viene scagliato via. La scacchiera si inclina di 3,6° verso il punto colpito e torna a posto in 820 ms: è l'unico momento tridimensionale. Il pezzo si schiaccia leggermente per 320 ms.
+6. *Onda* A 62 ms per anello, dalla casa colpita: la casa si riaccende, lampeggia del colore dell'effetto, si contrae all'84% e torna, i pezzi sopra fanno un salto del 14%.
+7. *+110 ms* Compare l'etichetta `!!`, poi si apre in "Geniale", resta e si richiude nel solo simbolo.
+
+**Grande mossa** `#8a63d2`: una scia segue il percorso, poi un'onda di 3 anelli a 70 ms. Inclinazione 1,6°.
+
+**La migliore** `#2f7fd1`: un solo anello, discreto.
+
+**Imprecisione** `#d3a326`: il pezzo esita di lato, 420 ms.
+
+**Errore** `#d9772b`: le case entro 2 anelli cedono all'80-94% e risalgono, 760 ms.
+
+**Errore grave** `#cf4046`: il contrario di Geniale. Colpo secco, breve tremito orizzontale, crepe che partono dalla casa, il colore **scappa** verso i bordi a 38 ms per anello. Un secondo dopo torna dai bordi verso il centro.
+
+**Scacco:** la casa del re pulsa di rosso, 520 ms.
+
+**Scacco matto:** una scia fino al re, poi buio all'80% tranne il re e chi lo colpisce. Il re vacilla, cade di lato e si assesta, 760 ms. All'impatto un'onda chiara a 74 ms per anello riaccende la scacchiera e i pezzi vincitori fanno due piccoli salti in sequenza.
+
+**Cattura normale:** il pezzo preso viene spinto nella direzione del colpo, si rimpicciolisce e svanisce in 330 ms.
+
+**Arrocco:** re e torre si muovono insieme, la torre passa sopra. **Promozione:** il pedone si comprime e il nuovo pezzo si apre, 400 ms.
+
+Durante le partite dal vivo valgono solo gli ultimi cinque, in versione breve: massimo 400 ms, tranne il matto.
+
+## Suoni
+
+Sintetizzati o brevi campioni propri. Legno per le mosse, colpo grave per l'impatto di Geniale seguito da un accordo che sale con l'onda. Volume separato e suoni spenti finché l'utente non interagisce.
