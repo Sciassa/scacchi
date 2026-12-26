@@ -314,12 +314,23 @@ export function attachInput(board: Board, options: InputOptions): () => void {
 
   // The position changed under the player's hand: drop the selection, the
   // drag and the picker, which all refer to the old position.
+  let attached = true;
   const forget = board.onStop(() => {
+    const held = selected;
+    const color = held === null ? undefined : board.position.board.get(held)?.color;
     endDrag?.();
     closePicker();
     selected = null;
     wishing = false;
     targets = new Map();
+    // In a game the opponent may move while a piece is chosen. If the piece
+    // is still there once the board has changed, it stays chosen, with the
+    // squares it can go to now.
+    if (held === null || !options.premovable) return;
+    queueMicrotask(() => {
+      if (!attached || selected !== null) return;
+      if (board.position.board.get(held)?.color === color && mayMove(held)) select(held);
+    });
   });
 
   const role = host.getAttribute('role');
@@ -334,6 +345,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   showCursor();
 
   return () => {
+    attached = false;
     forget();
     endDrag?.();
     closePicker();

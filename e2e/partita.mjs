@@ -339,6 +339,17 @@ await group('Premove: legal, illegal, cancelled, promotion', async () => {
   await theirs(page, 'c8f5', g);
   check('promotion: the pawn becomes a queen as soon as it can', await settles(() => g.moves[8] === 'g7h8q', 4000), g.moves.join(' '));
   check('promotion: the board agrees with Lichess', await agrees(page, g));
+
+  // A piece chosen while the opponent thinks stays chosen when the move arrives.
+  const knight = await point(page, 'g1');
+  await page.mouse.click(knight.x, knight.y);
+  check('chosen early: its squares are offered', await settles(async () => (await page.locator('.cb-sq.dot').count()) === 3));
+  await theirs(page, 'd8d7', g);
+  check('chosen early: still chosen after the opponent has moved', await settles(async () => (await page.locator('.cb-sq.dot').count()) === 3) && sent(g).length === 1, `${await page.locator('.cb-sq.dot').count()} ${sent(g).join(' ')}`);
+  const f3 = await point(page, 'f3');
+  await page.mouse.click(f3.x, f3.y);
+  check('chosen early: one click plays it', await settles(() => g.moves[10] === 'g1f3', 4000), g.moves.join(' '));
+  check('chosen early: the board agrees with Lichess', await agrees(page, g));
   check('one request at a time', fake.overlaps === 0);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
   await context.close();
