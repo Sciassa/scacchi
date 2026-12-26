@@ -267,6 +267,7 @@ function onState(state: Raw, full: boolean, fresh = false): void {
     takeback: ending ? null : offer(mine ? state.wtakeback : state.btakeback, mine ? state.btakeback : state.wtakeback),
     firstMoveBy: !ending && typeof expiration.millisToMove === 'number' ? now + num(expiration.millisToMove) - num(expiration.idleMillis) : null,
     claimAt: ending ? null : game.claimAt,
+    drawable: ending ? null : server.drawable,
     // A wish made for a position that is no longer there is void.
     premove: ending || event?.type === 'sync' ? null : game.premove,
     offline: false,
@@ -409,6 +410,7 @@ const driver: Driver = {
   proposeTakeback: () => act('takeback/yes', 'Lichess non ha accettato la richiesta di riprendere la mossa.'),
   answerTakeback: (accept) => act(`takeback/${accept ? 'yes' : 'no'}`, 'La richiesta di riprendere la mossa non c’è più.'),
   claimVictory: () => act('claim-victory', 'Non si può ancora reclamare la vittoria: l’avversario è tornato.'),
+  claimDraw: () => act('claim-draw', 'Lichess non riconosce la patta in questa posizione.'),
   leave: closeGame,
 };
 

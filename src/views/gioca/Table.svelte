@@ -18,6 +18,7 @@
     abortGame,
     answerDraw,
     answerTakeback,
+    claimDraw,
     claimVictory,
     leaveGame,
     offerDraw,
@@ -275,6 +276,14 @@
             <p>L’avversario ha lasciato la partita</p>
             <button type="button" class="b primary" onclick={claimVictory}>Reclama la vittoria</button>
           {/if}
+        </div>
+      {/if}
+      {#if game.drawable}
+        <div class="offer" role="group" aria-label="Patta da reclamare">
+          <p>
+            {game.drawable === 'repetition' ? 'La stessa posizione per la terza volta' : 'Cinquanta mosse senza catture né spinte di pedone'}
+          </p>
+          <button type="button" class="b" onclick={claimDraw}>Reclama la patta</button>
         </div>
       {/if}
       {#if game.draw === 'theirs'}

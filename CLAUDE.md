@@ -93,3 +93,4 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - I testi di fine partita stanno tutti in `play/outcome.ts` (con test), uno per ogni `status` di Lichess.
 - `e2e/fake-lichess.mjs` è un finto Lichess in HTTPS, usato solo dalle prove: Chromium parte con `--host-resolver-rules` che porta `lichess.org` sull'indirizzo locale e nega ogni altro host. Rifiuta ciò che Lichess rifiuterebbe (mosse illegali, turno sbagliato, token assente, due richieste insieme). Non finisce nella build.
 - Un nome utente può essere lungo 20 caratteri e largo: nella partita si rimpicciolisce (`.name`) invece di uscire dalla sua zona.
+- La patta che le regole concedono (tre volte la stessa posizione, cinquanta mosse) la calcola `replay` in `play/moves.ts` (`drawable`) e si reclama con `claim-draw`: è un fatto della partita che anche Lichess mostra, non un aiuto.

@@ -64,3 +64,35 @@ describe('the list of moves of Lichess', () => {
     expect(relate([], ['a'])).toBe('one-more');
   });
 });
+
+describe('a draw that can be claimed', () => {
+  const shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8'];
+
+  it('is there when the position has come three times', () => {
+    expect(replay(shuffle)?.drawable).toBeNull();
+    expect(replay([...shuffle, ...shuffle])?.drawable).toBe('repetition');
+  });
+
+  it('is gone when the position changes again', () => {
+    expect(replay([...shuffle, ...shuffle, 'e2e4'])?.drawable).toBeNull();
+  });
+
+  it('does not count a position with different castling rights', () => {
+    // The king steps out and back: the pieces stand the same, the rights do not.
+    const walk = ['e2e4', 'e7e5', 'e1e2', 'e8e7', 'e2e1', 'e7e8', 'g1f3', 'g8f6', 'f3g1', 'f6g8'];
+    expect(replay([...walk, 'g1f3', 'g8f6', 'f3g1', 'f6g8'])?.drawable).toBe('repetition');
+    expect(replay(walk)?.drawable).toBeNull();
+  });
+
+  it('is there after fifty moves without a capture or a pawn move', () => {
+    // Knights going round on both sides, never the same position three times in a row at the end.
+    const moves: string[] = [];
+    const tours = [
+      ['g1f3', 'g8f6', 'b1c3', 'b8c6', 'f3g1', 'f6g8', 'c3b1', 'c6b8'],
+    ];
+    while (moves.length < 100) moves.push(...tours[0]!);
+    const line = replay(moves.slice(0, 100));
+    expect(line?.pos.halfmoves).toBe(100);
+    expect(line?.drawable).not.toBeNull();
+  });
+});

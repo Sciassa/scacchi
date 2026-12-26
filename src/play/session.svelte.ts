@@ -17,6 +17,7 @@ import { clearNotice, notify } from '../ui/notice.svelte';
 import { createClock, flagged, pressClock, startClock, stopClock, timeLeft, type Clock } from './clock';
 import { demoReply } from './demoOpponent';
 import { lostPieces } from './material';
+import type { Drawable } from './moves';
 import { controlById, DEFAULT_CHOICES, sanitizeChoices, type Choices, type TimeControl } from './options';
 import type { Ending } from './outcome';
 
@@ -71,6 +72,8 @@ export interface Game {
   readonly firstMoveBy: number | null;
   /** The opponent left: from this instant the win can be claimed. */
   readonly claimAt: number | null;
+  /** The rules of chess allow a draw to be claimed now. */
+  readonly drawable: Drawable | null;
   readonly chat: readonly ChatLine[];
   /** Chat lines not yet looked at. */
   readonly unread: number;
@@ -105,6 +108,8 @@ export interface Driver {
   proposeTakeback(): void;
   answerTakeback(accept: boolean): void;
   claimVictory(): void;
+  /** Claims the draw the rules allow: three times the same position, or fifty moves. */
+  claimDraw(): void;
   /** The game is over and the player goes back to the choices. */
   leave(): void;
 }
@@ -167,6 +172,7 @@ export function freshGame(game: Pick<Game, 'id' | 'me' | 'players' | 'control' |
     takeback: null,
     firstMoveBy: null,
     claimAt: null,
+    drawable: null,
     chat: [],
     unread: 0,
     offline: false,
@@ -191,6 +197,7 @@ export const answerDraw = (accept: boolean): void => driver?.answerDraw(accept);
 export const proposeTakeback = (): void => driver?.proposeTakeback();
 export const answerTakeback = (accept: boolean): void => driver?.answerTakeback(accept);
 export const claimVictory = (): void => driver?.claimVictory();
+export const claimDraw = (): void => driver?.claimDraw();
 
 /** Back to the choice of time and opponent. */
 export function leaveGame(): void {
@@ -329,6 +336,7 @@ const demo: Driver = {
   proposeTakeback() {},
   answerTakeback() {},
   claimVictory() {},
+  claimDraw() {},
   leave: clearTimers,
 };
 

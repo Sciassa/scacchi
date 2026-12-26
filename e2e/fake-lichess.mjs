@@ -307,6 +307,18 @@ export async function startFakeLichess() {
     game.flagTimer = setTimeout(() => finish(game, 'outoftime', opposite(side)), timeOf(game, side) + 1);
   }
 
+  /** Three times the same position, or fifty moves with no capture and no pawn move. */
+  function claimable(game) {
+    const pos = Chess.default();
+    const key = () => makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
+    const seen = new Map([[key(), 1]]);
+    for (const uci of game.moves) {
+      pos.play(normalizeMove(pos, parseUci(uci)));
+      seen.set(key(), (seen.get(key()) ?? 0) + 1);
+    }
+    return seen.get(key()) >= 3 || pos.halfmoves >= 100;
+  }
+
   function finish(game, status, winner) {
     if (game.status !== 'started') return;
     const now = Date.now();
@@ -827,7 +839,10 @@ export async function startFakeLichess() {
         finish(game, 'resign', opposite(mine));
       } else if (action === 'draw') refusal = arg === 'yes' ? offerDraw(game, mine) : declineDraw(game, mine);
       else if (action === 'takeback') refusal = arg === 'yes' ? proposeTakeback(game, mine) : declineTakeback(game, mine);
-      else if (action === 'claim-victory') {
+      else if (action === 'claim-draw') {
+        refusal = claimable(game) ? null : 'No draw to claim';
+        if (!refusal) finish(game, 'draw', null);
+      } else if (action === 'claim-victory') {
         refusal = game.goneAt && Date.now() >= game.goneAt ? null : 'The opponent is still there';
         if (!refusal) finish(game, 'timeout', mine);
       }

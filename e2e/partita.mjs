@@ -769,6 +769,33 @@ await group('Draw, takeback, time, an opponent who leaves, and the other endings
   await context.close();
 });
 
+await group('A draw claimed by repetition', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'white' });
+  const claim = page.getByRole('group', { name: 'Patta da reclamare' });
+  await playLine(page, ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1'], 'white', g);
+  check('repetition: nothing to claim before the third time', (await claim.count()) === 0);
+  await page.getByRole('button', { name: 'Patta' }).waitFor();
+  await theirs(page, 'f6g8', g);
+  check('repetition: the third time the draw can be claimed', await settles(async () => (await claim.count()) === 1 && (await claim.innerText()).includes('La stessa posizione per la terza volta')));
+  await sleep(500);
+  await page.screenshot({ path: `${SHOTS}/lichess-patta-ripetizione.png` });
+  await mine(page, 'e2e4', { g });
+  check('repetition: the claim goes away when the position changes', await settles(async () => (await claim.count()) === 0));
+  await theirs(page, 'e7e5', g);
+  for (const [white, black] of [['g1f3', 'g8f6'], ['f3g1', 'f6g8'], ['g1f3', 'g8f6'], ['f3g1', 'f6g8']]) {
+    await mine(page, white, { g });
+    await theirs(page, black, g);
+  }
+  await settles(async () => (await claim.count()) === 1);
+  await claim.getByRole('button', { name: 'Reclama la patta' }).click();
+  check('repetition: claimed, the game is a draw on Lichess and on screen', await settles(async () => g.status === 'draw' && /Patta/.test(await result(page)), 6000), await result(page).catch(() => ''));
+  check('repetition: the claim was asked once', fake.calls(/POST .*\/claim-draw$/).length === 1);
+  check('one request at a time', fake.overlaps === 0);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
 await group('Ten games in a row without reloading', async () => {
   const { context, page, seen } = await start({ init: spy });
   const cdp = await context.newCDPSession(page);
