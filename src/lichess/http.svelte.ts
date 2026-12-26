@@ -5,15 +5,28 @@
  *
  * Errors never carry the token: only a status and the reason Lichess gave.
  */
-import { LICHESS } from './config';
+import { EXPLORER, LICHESS, TABLEBASE } from './config';
+import { readNdjson } from './ndjson';
 
-/** A move goes before any other action of the game, and those before everything else. */
-export type Priority = 'move' | 'game' | 'rest';
-const RANK: Readonly<Record<Priority, number>> = { move: 0, game: 1, rest: 2 };
+/**
+ * A move goes before any other action of the game, those before everything
+ * the person is looking at, and what is fetched in the background comes last.
+ */
+export type Priority = 'move' | 'game' | 'rest' | 'background';
+const RANK: Readonly<Record<Priority, number>> = { move: 0, game: 1, rest: 2, background: 3 };
 
 /** Lichess asks to wait a full minute after a 429. */
 export const RATE_LIMIT_PAUSE = 60_000;
 const TIMEOUT = 10_000;
+/** A long answer that says nothing for this long is dead. */
+const IDLE_LIMIT = 25_000;
+/** A request whose answer stays open holds the queue only until it has left. */
+const LONG_START = 1500;
+
+/** The three hosts of Lichess this app talks to. The token goes to the first two only. */
+export type Host = 'lichess' | 'explorer' | 'tablebase';
+const ORIGIN: Readonly<Record<Host, string>> = { lichess: LICHESS, explorer: EXPLORER, tablebase: TABLEBASE };
+const TAKES_TOKEN: Readonly<Record<Host, boolean>> = { lichess: true, explorer: true, tablebase: false };
 
 export type FailureKind =
   /** The request never got an answer. */
@@ -23,7 +36,11 @@ export type FailureKind =
   /** 401: the token is no longer good. */
   | 'auth'
   /** Lichess said no; `reason` is its own explanation. */
-  | 'refused';
+  | 'refused'
+  /** The caller withdrew the request. */
+  | 'cancelled'
+  /** A long read gave way to something more urgent: ask again from where it stopped. */
+  | 'interrupted';
 
 export class LichessError extends Error {
   constructor(
@@ -36,19 +53,35 @@ export class LichessError extends Error {
   }
 }
 
+type Fields = Readonly<Record<string, string | number | boolean | undefined>>;
+
 export interface RequestOptions {
   readonly method?: 'GET' | 'POST' | 'DELETE';
+  readonly host?: Host;
+  /** Added to the address. Undefined values are left out. */
+  readonly query?: Fields;
   /** Sent as a form, the way Lichess reads parameters. */
-  readonly form?: Readonly<Record<string, string | number | boolean>>;
+  readonly form?: Fields;
+  /** Sent as JSON, for the few endpoints that want it. */
+  readonly json?: unknown;
+  /** What to ask for: JSON by default; PGN and ndjson come back as text. */
+  readonly accept?: 'json' | 'ndjson' | 'pgn';
   readonly priority?: Priority;
   /** Milliseconds before giving up. */
   readonly timeout?: number;
+  /** Withdraws the request, waiting or in flight. */
+  readonly signal?: AbortSignal;
 }
 
-interface Job extends Required<Pick<RequestOptions, 'method' | 'timeout'>> {
-  readonly path: string;
-  readonly form: RequestOptions['form'];
+interface Job {
+  readonly url: string;
+  readonly init: RequestInit;
+  readonly host: Host;
+  readonly timeout: number;
   readonly rank: number;
+  readonly signal: AbortSignal | undefined;
+  /** Each line of an ndjson answer, as it arrives. The job lasts until the answer ends. */
+  readonly onLine?: (value: unknown) => void;
   /** Work of the caller's own that must hold the queue while it runs. */
   readonly work?: () => Promise<unknown>;
   readonly resolve: (value: unknown) => void;
@@ -65,6 +98,19 @@ interface Session {
 /** When the pause after a 429 ends, as `Date.now()`: 0 when there is none. Shown to the user. */
 export const traffic = $state({ pausedUntil: 0 });
 
+export type Transport = (url: string, init: RequestInit) => Promise<Response>;
+const network: Transport = (url, init) => fetch(url, init);
+let transport: Transport = network;
+
+/**
+ * Who answers the requests: the network, or (for the demo) recorded answers
+ * with the same shape. Everything above this line is the same code for both.
+ */
+export function useTransport(next: Transport | null): void {
+  transport = next ?? network;
+}
+export const send: Transport = (url, init) => transport(url, init);
+
 let session: Session = { token: () => null, unauthorized: () => {} };
 const queue: Job[] = [];
 let active: { job: Job; abort: AbortController; preempted: boolean } | null = null;
@@ -75,9 +121,9 @@ export function connectSession(next: Session): void {
   session = next;
 }
 
-/** Headers for a stream, which does not go through the queue. */
-export function authorization(): Record<string, string> {
-  const token = session.token();
+/** Headers for a request to a host: the token never goes where it is not needed. */
+export function authorization(host: Host = 'lichess'): Record<string, string> {
+  const token = TAKES_TOKEN[host] ? session.token() : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -93,26 +139,77 @@ export function startPause(ms = RATE_LIMIT_PAUSE): void {
   traffic.pausedUntil = Date.now() + pauseLeft();
 }
 
-export function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const priority = options.priority ?? 'rest';
-    queue.push({
-      path,
+const encode = (fields: Fields): URLSearchParams =>
+  new URLSearchParams(
+    Object.entries(fields)
+      .filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined)
+      .map(([k, v]) => [k, String(v)]),
+  );
+
+const ACCEPT = { json: 'application/json', ndjson: 'application/x-ndjson', pgn: 'application/x-chess-pgn' } as const;
+
+/** The address of a request, for the queue and for the streams beside it. */
+export function addressOf(path: string, host: Host = 'lichess', query?: Fields): string {
+  const search = query ? encode(query).toString() : '';
+  return ORIGIN[host] + path + (search ? (path.includes('?') ? '&' : '?') + search : '');
+}
+
+function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' | 'reject' | 'onLine'>): Job {
+  const host = options.host ?? 'lichess';
+  const body = options.json !== undefined ? JSON.stringify(options.json) : options.form ? encode(options.form) : undefined;
+  return {
+    url: addressOf(path, host, options.query),
+    host,
+    init: {
       method: options.method ?? 'GET',
-      form: options.form,
-      timeout: options.timeout ?? TIMEOUT,
-      rank: RANK[priority],
-      resolve: resolve as (value: unknown) => void,
-      reject,
-    });
-    // A move never waits for something less important: a read still in
-    // flight is dropped and asked again afterwards.
-    if (priority === 'move' && active && active.job.rank === RANK.rest && active.job.method === 'GET') {
-      active.preempted = true;
-      active.abort.abort();
-    }
-    pump();
-  });
+      headers: {
+        Accept: ACCEPT[rest.onLine ? 'ndjson' : (options.accept ?? 'json')],
+        ...(options.json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body } : {}),
+    },
+    timeout: options.timeout ?? TIMEOUT,
+    rank: RANK[options.priority ?? 'rest'],
+    signal: options.signal,
+    ...rest,
+  };
+}
+
+function enqueue(job: Job): void {
+  if (job.signal?.aborted) return job.reject(new LichessError('cancelled', 0));
+  queue.push(job);
+  job.signal?.addEventListener(
+    'abort',
+    () => {
+      const at = queue.indexOf(job);
+      if (at !== -1) {
+        queue.splice(at, 1);
+        job.reject(new LichessError('cancelled', 0));
+      } else if (active?.job === job) active.abort.abort();
+    },
+    { once: true },
+  );
+  // What happens in a game never waits for a read: one still in flight
+  // gives way, and is asked again afterwards.
+  if (active && job.rank <= RANK.game && active.job.rank >= RANK.rest && active.job.init.method === 'GET' && !active.job.work) {
+    active.preempted = true;
+    active.abort.abort();
+  }
+  pump();
+}
+
+export function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
+  return new Promise<T>((resolve, reject) => enqueue(jobOf(path, options, { resolve: resolve as (value: unknown) => void, reject })));
+}
+
+/**
+ * A long ndjson answer (a list of games, statistics still being computed),
+ * read line by line while it arrives. It holds the queue until it ends; if a
+ * game needs the queue it is cut with `interrupted`, and whoever asked
+ * decides where to start again.
+ */
+export function requestLines(path: string, onLine: (value: unknown) => void, options: RequestOptions = {}): Promise<void> {
+  return new Promise<void>((resolve, reject) => enqueue(jobOf(path, options, { resolve: resolve as (value: unknown) => void, reject, onLine })));
 }
 
 /**
@@ -122,17 +219,17 @@ export function request<T = unknown>(path: string, options: RequestOptions = {})
  */
 export function slot<T>(work: () => Promise<T>, priority: Priority = 'rest'): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    queue.push({
-      path: '',
-      method: 'POST',
-      form: undefined,
+    enqueue({
+      url: '',
+      host: 'lichess',
+      init: { method: 'POST' },
       timeout: TIMEOUT,
       rank: RANK[priority],
+      signal: undefined,
       work,
       resolve: resolve as (value: unknown) => void,
       reject,
     });
-    pump();
   });
 }
 
@@ -152,9 +249,7 @@ function pump(): void {
 async function run(job: Job): Promise<void> {
   const abort = new AbortController();
   const entry = (active = { job, abort, preempted: false });
-  const timer = setTimeout(() => abort.abort(), job.timeout);
   if (job.work) {
-    clearTimeout(timer);
     try {
       job.resolve(await job.work());
     } catch (error) {
@@ -165,33 +260,122 @@ async function run(job: Job): Promise<void> {
     }
     return;
   }
+  let timer = setTimeout(() => abort.abort(), job.timeout);
   try {
-    const form = job.form && new URLSearchParams(Object.entries(job.form).map(([k, v]) => [k, String(v)]));
-    const response = await fetch(LICHESS + job.path, {
-      method: job.method,
-      headers: { Accept: 'application/json', ...authorization() },
-      ...(form ? { body: form } : {}),
-      signal: abort.signal,
-    });
+    const response = await send(job.url, { ...job.init, headers: { ...(job.init.headers as Record<string, string>), ...authorization(job.host) }, signal: abort.signal });
     if (response.status === 429) {
       startPause();
       job.reject(new LichessError('rate', 429));
     } else if (response.status === 401) {
       job.reject(new LichessError('auth', 401));
-      session.unauthorized();
-    } else if (response.ok) {
-      job.resolve(response.status === 204 ? undefined : await readBody(response));
-    } else {
+      // Only Lichess itself decides that the token is dead.
+      if (job.host === 'lichess') session.unauthorized();
+    } else if (!response.ok) {
       job.reject(new LichessError('refused', response.status, reasonOf(await readBody(response))));
+    } else if (job.onLine && response.body) {
+      // From here on the limit is on silence, not on the whole answer.
+      const beat = (): void => {
+        clearTimeout(timer);
+        timer = setTimeout(() => abort.abort(), IDLE_LIMIT);
+      };
+      beat();
+      await readNdjson(response.body, job.onLine, beat);
+      job.resolve(undefined);
+    } else {
+      job.resolve(response.status === 204 ? undefined : await readBody(response));
     }
   } catch {
-    if (entry.preempted) queue.unshift(job);
+    if (job.signal?.aborted) job.reject(new LichessError('cancelled', 0));
+    else if (entry.preempted && job.onLine) job.reject(new LichessError('interrupted', 0));
+    else if (entry.preempted) queue.unshift(job);
     else job.reject(new LichessError('network', 0));
   } finally {
     clearTimeout(timer);
     active = null;
     pump();
   }
+}
+
+/* ---------- a request whose answer stays open ---------- */
+
+/**
+ * A POST whose answer stays open: a seek, or a challenge kept alive. It is
+ * never repeated by itself. Closing it is how the request is withdrawn, and
+ * that can be done at any moment, also before Lichess has said a word.
+ */
+export interface LongPost {
+  /** Lichess accepted the request and the answer is flowing; rejects with `LongPostRefused`. */
+  readonly started: Promise<void>;
+  /** How it ended: Lichess closed it, we cancelled, or it broke. */
+  readonly done: Promise<'ended' | 'cancelled' | 'broken'>;
+  cancel(): void;
+}
+
+export class LongPostRefused extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason: string,
+  ) {
+    super(`Lichess refused: ${status}`);
+  }
+}
+
+export function longPost(path: string, form: Fields, onValue: (value: unknown) => void = () => {}): LongPost {
+  const abort = new AbortController();
+  let cancelled = false;
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+
+  const answer = (async (): Promise<Response> => {
+    if (pauseLeft() > 0) throw new LongPostRefused(429, '');
+    let response: Response | undefined;
+    // Lichess may take seconds to say its first word (ten, for a seek). The
+    // request takes its turn in the queue, and holds it only until it has
+    // left: after that it lives beside the queue, as a stream does.
+    await slot(async () => {
+      if (cancelled) return;
+      const sent = send(addressOf(path), {
+        method: 'POST',
+        headers: { Accept: ACCEPT.ndjson, ...authorization() },
+        body: encode(form),
+        signal: abort.signal,
+      }).then(
+        (r) => void (response = r),
+        () => {},
+      );
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([sent, released, new Promise((resolve) => (timer = setTimeout(resolve, LONG_START)))]);
+      clearTimeout(timer);
+      void sent.then(release);
+    });
+    await released;
+    if (cancelled || !response) throw new LongPostRefused(0, '');
+    if (response.status === 429) startPause();
+    if (response.status === 401) reportUnauthorized();
+    if (!response.ok || !response.body) throw new LongPostRefused(response.status, reasonOf(await readBody(response)));
+    return response;
+  })();
+
+  const started = answer.then(() => {});
+  const done = answer.then(
+    (response) =>
+      readNdjson(response.body!, onValue).then(
+        (): 'ended' | 'cancelled' => (cancelled ? 'cancelled' : 'ended'),
+        (): 'broken' | 'cancelled' => (cancelled ? 'cancelled' : 'broken'),
+      ),
+    (): 'broken' | 'cancelled' => (cancelled ? 'cancelled' : 'broken'),
+  );
+  // Whoever cancels does not wait for these.
+  started.catch(() => {});
+  return {
+    started,
+    done,
+    cancel: () => {
+      cancelled = true;
+      abort.abort();
+      release();
+    },
+  };
 }
 
 async function readBody(response: Response): Promise<unknown> {

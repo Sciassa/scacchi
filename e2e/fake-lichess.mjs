@@ -93,6 +93,8 @@ export async function startFakeLichess() {
     latency: 0,
     /** Milliseconds between the empty lines of a stream. */
     keepAlive: 7000,
+    /** Milliseconds of silence before a seek or a kept-alive challenge answers at all: 10 000 on the real site. */
+    firstWord: 0,
     /** Time for the first move of a game against a person. */
     firstMoveMs: 30_000,
     /** Write castling as "king takes rook" in `moves`, as Lichess may. */
@@ -130,8 +132,25 @@ export async function startFakeLichess() {
   /* ---------- streams ---------- */
 
   function openStream(req, res, kind, extra = {}) {
-    res.writeHead(200, { ...CORS, 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' });
-    res.flushHeaders();
+    // The real Lichess says nothing about a seek for ten seconds: not even
+    // the headers. `fake.firstWord` is that silence, in milliseconds.
+    const silent = (kind === 'seek' || kind === 'challenge') && fake.firstWord > 0;
+    let started = false;
+    const held = [];
+    const start = () => {
+      if (started || res.destroyed) return;
+      started = true;
+      res.writeHead(200, { ...CORS, 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' });
+      res.flushHeaders();
+      for (const line of held.splice(0)) res.write(line);
+    };
+    const write = (line) => (started ? res.write(line) : held.push(line));
+    let opening;
+    if (silent) {
+      // Accepted and waiting: from here on it no longer counts as a request in flight.
+      res.release?.();
+      opening = setTimeout(start, fake.firstWord);
+    } else start();
     const stream = {
       kind,
       res,
@@ -142,7 +161,7 @@ export async function startFakeLichess() {
       send(value) {
         if (stream.closed || stream.stalled) return;
         const line = `${JSON.stringify(value)}\n`;
-        if (!fake.latency) return void res.write(line);
+        if (!fake.latency) return void write(line);
         // A slow network delays what Lichess says too, and keeps its order.
         const [min, max] = Array.isArray(fake.latency) ? fake.latency : [fake.latency, fake.latency];
         stream.due = Math.max(stream.due ?? 0, Date.now() + min + Math.random() * (max - min));
@@ -155,7 +174,9 @@ export async function startFakeLichess() {
         if (stream.queue.length) return void setTimeout(() => stream.end(), 5);
         stream.closed = true;
         clearInterval(stream.timer);
+        clearTimeout(opening);
         fake.streams.delete(stream);
+        start();
         res.end();
       },
       /** The connection breaks, as when the network goes away. */
@@ -163,6 +184,7 @@ export async function startFakeLichess() {
         if (stream.closed) return;
         stream.closed = true;
         clearInterval(stream.timer);
+        clearTimeout(opening);
         fake.streams.delete(stream);
         res.destroy();
       },
@@ -173,18 +195,19 @@ export async function startFakeLichess() {
       if (!next) return;
       setTimeout(() => {
         stream.queue.shift();
-        if (!stream.closed && !stream.stalled) res.write(next.line);
+        if (!stream.closed && !stream.stalled) write(next.line);
         drain();
       }, Math.max(0, next.due - Date.now()));
     };
     stream.timer = setInterval(() => {
-      if (!stream.stalled) res.write('\n');
+      if (!stream.stalled && started) res.write('\n');
     }, fake.keepAlive);
     // The response, not the request: the request of a POST "closes" as soon as its body is read.
     res.on('close', () => {
       if (stream.closed) return;
       stream.closed = true;
       clearInterval(stream.timer);
+      clearTimeout(opening);
       fake.streams.delete(stream);
       stream.onClientClose?.();
     });
@@ -711,6 +734,7 @@ export async function startFakeLichess() {
       }
       inFlight.set(token, true);
       const release = () => inFlight.set(token, false);
+      res.release = release;
       res.on('close', release);
       const flush = res.flushHeaders.bind(res);
       res.flushHeaders = () => {
@@ -880,6 +904,7 @@ export async function startFakeLichess() {
     fake.seeksCancelled = 0;
     fake.latency = 0;
     fake.keepAlive = 7000;
+    fake.firstWord = 0;
     fake.firstMoveMs = 30_000;
     fake.castlingAsRook = false;
     fake.aiAuto = false;

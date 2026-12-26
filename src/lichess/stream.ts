@@ -8,8 +8,7 @@
  * Streams do not go through the queue of requests: Lichess allows them
  * beside it.
  */
-import { LICHESS } from './config';
-import { authorization, pauseLeft, reportUnauthorized, slot, startPause } from './http.svelte';
+import { addressOf, authorization, pauseLeft, reportUnauthorized, send, startPause } from './http.svelte';
 import { readNdjson } from './ndjson';
 
 export const SILENCE_LIMIT = 15_000;
@@ -68,7 +67,7 @@ export function openStream(path: string, handlers: StreamHandlers): LiveStream {
     live = false;
     beat();
     try {
-      const response = await fetch(LICHESS + path, {
+      const response = await send(addressOf(path), {
         headers: { Accept: 'application/x-ndjson', ...authorization() },
         signal: mine.signal,
       });
@@ -140,72 +139,4 @@ export function openStream(path: string, handlers: StreamHandlers): LiveStream {
   document.addEventListener('visibilitychange', hurry);
   void connect();
   return { close };
-}
-
-/**
- * A POST whose answer stays open: a seek, or a challenge kept alive. It is
- * never repeated by itself. Closing it is how the request is withdrawn.
- */
-export interface LongPost {
-  /** How it ended: Lichess closed it, we cancelled, or it broke. */
-  readonly done: Promise<'ended' | 'cancelled' | 'broken'>;
-  cancel(): void;
-}
-
-export class LongPostRefused extends Error {
-  constructor(
-    readonly status: number,
-    readonly reason: string,
-  ) {
-    super(`Lichess refused: ${status}`);
-  }
-}
-
-/**
- * Resolves when Lichess has accepted the request and the answer is flowing;
- * rejects with `LongPostRefused` when it says no.
- */
-export async function longPost(
-  path: string,
-  form: Readonly<Record<string, string | number | boolean>>,
-  onValue: (value: unknown) => void = () => {},
-): Promise<LongPost> {
-  const wait = pauseLeft();
-  if (wait > 0) throw new LongPostRefused(429, '');
-  const abort = new AbortController();
-  let cancelled = false;
-  let response: Response;
-  try {
-    // Until Lichess starts answering this is a request like any other: it takes its turn.
-    response = await slot(() =>
-      fetch(LICHESS + path, {
-        method: 'POST',
-        headers: { Accept: 'application/x-ndjson', ...authorization() },
-        body: new URLSearchParams(Object.entries(form).map(([k, v]) => [k, String(v)])),
-        signal: abort.signal,
-      }),
-    );
-  } catch {
-    throw new LongPostRefused(0, '');
-  }
-  if (response.status === 429) startPause();
-  if (response.status === 401) reportUnauthorized();
-  if (!response.ok || !response.body) {
-    const reason = await response.json().then(
-      (body: { error?: unknown }) => (typeof body.error === 'string' ? body.error : JSON.stringify(body.error ?? '')),
-      () => '',
-    );
-    throw new LongPostRefused(response.status, reason);
-  }
-  const done = readNdjson(response.body, onValue).then(
-    (): 'ended' | 'cancelled' => (cancelled ? 'cancelled' : 'ended'),
-    (): 'broken' | 'cancelled' => (cancelled ? 'cancelled' : 'broken'),
-  );
-  return {
-    done,
-    cancel: () => {
-      cancelled = true;
-      abort.abort();
-    },
-  };
 }

@@ -587,6 +587,98 @@ await group('Looking for an opponent: cancelling, expiry, kinds of game, refusal
   await context.close();
 });
 
+await group('Cancelling while Lichess has not said a word yet', async () => {
+  const { context, page, seen } = await start();
+  // The real Lichess answers a seek only after ten seconds: not even the headers come before.
+  fake.firstWord = 10_000;
+  const cancel = page.getByRole('button', { name: 'Annulla', exact: true });
+  const seeks = () => fake.calls(/POST \/api\/board\/seek/).length;
+
+  // Cancelled after a second.
+  await seekButton(page).click();
+  check('slow seek: it reaches Lichess, which stays silent', (await settles(() => fake.seeks.size === 1, 6000)) && fake.open('seek').length === 1);
+  await sleep(1000);
+  let at = Date.now();
+  await cancel.click();
+  check('cancel after a second: the seek is withdrawn at once', await settles(() => fake.seeksCancelled === 1 && fake.seeks.size === 0, 1500), `${Date.now() - at} ms`);
+  check('cancel after a second: the screen is the one before', await settles(() => seekButton(page).isVisible()));
+
+  // Cancelled, and straight to a game with the computer: the queue is free.
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  await cancel.click();
+  fake.aiColor = 'white';
+  await page.getByRole('radio', { name: /Computer/ }).click();
+  at = Date.now();
+  await mainButton(page).click();
+  check('cancel and play the computer: the game opens without waiting for the seek', (await onTable(page)) && Date.now() - at < 3000, `${Date.now() - at} ms`);
+  check('cancel and play the computer: the seek is gone', fake.seeksCancelled === 2 && fake.seeks.size === 0);
+  let g = game();
+  await mine(page, 'e2e4', { g });
+  check('cancel and play the computer: the move goes through', g.moves.length === 1);
+  fake.finish(g.id, 'aborted');
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await page.getByRole('button', { name: 'Cambia tempo' }).click();
+  await page.getByRole('radio', { name: /Avversario casuale/ }).click();
+
+  // Cancelled in the same instant it was asked.
+  const before = seeks();
+  await seekButton(page).click();
+  await cancel.click();
+  await sleep(2500);
+  check('cancel at once: no seek is left on Lichess', fake.seeks.size === 0 && fake.open('seek').length === 0, `${seeks() - before} sent`);
+  check('cancel at once: the screen is the one before', await seekButton(page).isVisible());
+
+  // The opponent arrives before the first word.
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  await sleep(400);
+  const withdrawn = fake.seeksCancelled;
+  g = fake.pair({ color: 'black' });
+  check('found before the first word: the game opens', await onTable(page, g));
+  check('found before the first word: the seek is closed, not cancelled', (await settles(() => fake.seeks.size === 0 && fake.open('seek').length === 0)) && fake.seeksCancelled === withdrawn);
+  check('found before the first word: nothing looks for an opponent any more', !(await cancel.count()));
+  fake.finish(g.id, 'aborted');
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await page.getByRole('button', { name: 'Cambia tempo' }).click();
+
+  // Cancelled while the opponent arrives: the game wins, also here.
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  await cancel.click();
+  g = fake.startGame({ color: 'white', source: 'lobby' });
+  check('cancel while the opponent arrives, slow: the game opens', await onTable(page, g));
+  fake.finish(g.id, 'aborted');
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await page.getByRole('button', { name: 'Cambia tempo' }).click();
+
+  // While a seek waits in silence the other requests are not held back.
+  const challenge = fake.challengeMe({ from: fake.users.rivale });
+  await settles(() => page.getByText('ti sfida').isVisible(), 5000);
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  at = Date.now();
+  await page.getByRole('button', { name: 'Rifiuta' }).click();
+  check('during a silent seek another request leaves within two seconds', await settles(() => fake.challenges.get(challenge.id)?.status === 'declined', 2500), `${Date.now() - at} ms`);
+  await cancel.click();
+  await settles(() => fake.seeks.size === 0);
+
+  // A challenge to a friend is withdrawn the same way.
+  await page.getByRole('radio', { name: /Un amico/ }).click();
+  await page.getByLabel('Nome utente del tuo amico su Lichess').fill('Amica');
+  await mainButton(page).click();
+  check('slow challenge: it reaches Lichess', await settles(() => fake.open('challenge').length === 1, 5000));
+  const c = fake.lastChallenge;
+  await sleep(1000);
+  await cancel.click();
+  check('slow challenge: cancelling withdraws it at once', await settles(() => c.status === 'canceled' && fake.open('challenge').length === 0, 1500));
+  check('slow challenge: the screen is the one before', await settles(() => mainButton(page).isEnabled()));
+
+  check('one request at a time', fake.overlaps === 0, String(fake.overlaps));
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
 await group('Computer and friends', async () => {
   const { context, page, seen } = await start();
   // The computer: the way to try everything without risking points.
