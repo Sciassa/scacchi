@@ -95,7 +95,11 @@ async function start({ init, ...options } = {}) {
 }
 
 const game = () => [...fake.games.values()].at(-1);
-const onTable = (page) => settles(() => page.locator('.zone.mine').isVisible(), 6000);
+/**
+ * The screen shows this game: not the one before it, whose screen may still be on its way out.
+ * Without a game on the fake Lichess it is the demo.
+ */
+const onTable = (page, g) => settles(() => page.locator(`.zone.mine[data-game="${(g ?? game())?.id ?? 'demo'}"]`).isVisible(), 6000);
 const position = (moves) => {
   const pos = Chess.default();
   for (const uci of moves) pos.play(normalizeMove(pos, parseUci(uci)));
@@ -171,7 +175,7 @@ async function paired(page, options = {}) {
   await seekButton(page).click();
   if (!(await settles(() => fake.seeks.size === 1, 6000))) throw new Error('the seek did not reach Lichess');
   const g = fake.pair(options);
-  if (!(await onTable(page))) throw new Error('the game did not open');
+  if (!(await onTable(page, g))) throw new Error('the game did not open');
   return g;
 }
 const title = (page) => page.title();
@@ -838,6 +842,27 @@ await group('A draw claimed by repetition', async () => {
   await context.close();
 });
 
+await group('Game after game through the choice of time', async () => {
+  const { context, page, seen } = await start();
+  let g = await paired(page, { color: 'white' });
+  for (let i = 0; i < 9; i++) {
+    await mine(page, 'e2e4', { g });
+    if (i % 3 === 0) fake.opponent(g.id).resign();
+    else if (i % 3 === 1) fake.finish(g.id, 'aborted');
+    else {
+      await theirs(page, 'e7e5', g);
+      fake.opponent(g.id).resign();
+    }
+    if (!(await settles(async () => (await page.locator('.result').count()) === 1, 6000))) throw new Error(`game ${i}: no result`);
+    await page.getByRole('button', { name: 'Cambia tempo' }).click();
+    await settles(() => seekButton(page).isVisible(), 5000);
+    g = await paired(page, { color: 'white' });
+  }
+  check('nine games through the choice: the first move always goes through', fake.games.size === 10);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
 await group('Ten games in a row without reloading', async () => {
   const { context, page, seen } = await start({ init: spy });
   const cdp = await context.newCDPSession(page);
@@ -857,7 +882,7 @@ await group('Ten games in a row without reloading', async () => {
     if (!(await settles(() => fake.seeks.size === 1, 6000))) throw new Error(`game ${i}: the seek did not reach Lichess`);
     const color = i % 2 ? 'white' : 'black';
     const g = fake.pair({ color });
-    if (!(await settles(async () => (await page.locator('.stage .cb').getAttribute('data-side')) === color && (await page.locator('.result').count()) === 0, 6000))) throw new Error(`game ${i}: did not open`);
+    if (!(await onTable(page, g))) throw new Error(`game ${i}: did not open`);
     await playLine(page, GAME_WHITE.slice(0, 6), color, g);
     if (i % 3 === 0) fake.opponent(g.id).resign();
     else {
@@ -1066,7 +1091,7 @@ await group('Comfort: sounds, screen awake, full screen, closing the tab', async
   await settles(() => fake.seeks.size === 1, 6000);
   if (full) check('full screen: kept into the next search', await page.evaluate(() => !!document.fullscreenElement));
   const next = fake.pair({ color: 'black' });
-  await settles(async () => (await page.locator('.stage .cb').getAttribute('data-side')) === 'black', 6000);
+  await onTable(page, next);
   if (full) check('full screen: kept into the next game', await page.evaluate(() => !!document.fullscreenElement));
 
   // One warning, once, when a tenth of the time is left.
@@ -1075,7 +1100,7 @@ await group('Comfort: sounds, screen awake, full screen, closing the tab', async
   await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
   await settles(() => fake.seeks.size === 1, 6000);
   const short = fake.pair({ color: 'white', time: { white: 61_200, black: 600_000 } });
-  await settles(async () => (await page.locator('.stage .cb').getAttribute('data-side')) === 'white' && (await page.locator('.result').count()) === 0, 6000);
+  await onTable(page, short);
   await mine(page, 'e2e4', { g: short });
   await theirs(page, 'e7e5', short);
   await sleep(500);

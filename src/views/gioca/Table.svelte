@@ -222,7 +222,7 @@
   </div>
 </section>
 
-<section class={['zone right mine', { go: toMove === me }]} aria-label="La tua partita" in:zoneIn out:zoneOut>
+<section class={['zone right mine', { go: toMove === me }]} aria-label="La tua partita" data-game={game.id ?? 'demo'} in:zoneIn out:zoneOut>
   <MoveList sans={game.sans} />
   <div class="self">
     <Captured color={them} roles={game.lost[them]} />
