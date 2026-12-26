@@ -3,12 +3,13 @@
  *
  *   npm run build && npm run e2e
  *
- * It starts `vite preview` itself. Screenshots go to e2e/shots (not committed).
+ * It serves `dist/` itself under /scacchi/, the path GitHub Pages uses.
+ * Screenshots go to e2e/shots (not committed).
  * Exits with a non-zero code when a check fails.
  */
-import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
@@ -16,7 +17,8 @@ import { chromium } from 'playwright';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = join(ROOT, 'e2e', 'shots');
 const PORT = 4174;
-const BASE = `http://localhost:${PORT}/`;
+const BASE = `http://localhost:${PORT}/scacchi/`;
+const DIST = join(ROOT, 'dist');
 const ALLOWED_PROPS = new Set(['transform', 'opacity']);
 const KINDS = ['Geniale', 'Grande mossa', 'La migliore', 'Imprecisione', 'Errore', 'Errore grave', 'Scacco matto'];
 
@@ -29,22 +31,35 @@ function check(name, ok, detail = '') {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function startPreview() {
-  // Started with node directly, so that killing it leaves no orphan behind.
-  const vite = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
-  const server = spawn(process.execPath, [vite, 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT });
-  let log = '';
-  server.stdout.on('data', (d) => (log += d));
-  server.stderr.on('data', (d) => (log += d));
-  for (let i = 0; i < 80 && server.exitCode === null; i++) {
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
+};
+
+/** Serves dist/ under /scacchi/ and nothing else, like GitHub Pages does. */
+function startServer() {
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url, BASE).pathname);
+    const inside = path.startsWith('/scacchi/') ? path.slice('/scacchi/'.length) || 'index.html' : null;
+    const file = inside === null ? null : normalize(join(DIST, inside));
     try {
-      if ((await fetch(BASE)).ok) return server;
+      if (!file || !file.startsWith(DIST + sep)) throw new Error('outside');
+      const body = readFileSync(file);
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+      res.end(body);
     } catch {
-      await sleep(100);
+      res.writeHead(404).end('Not found');
     }
-  }
-  server.kill();
-  throw new Error(`vite preview did not start (run \`npm run build\` first).\n${log}`);
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(PORT, () => resolve(server));
+  });
 }
 
 /** Pieces on the board as "wk@4,7" (class @ column,row in screen space). */
@@ -110,7 +125,13 @@ const has = (pieces, code, square) => {
   return pieces.includes(`${code}@${col},${row}`);
 };
 
-const server = await startPreview();
+try {
+  readFileSync(join(DIST, 'index.html'));
+} catch {
+  console.error('dist/ is missing: run `npm run build` first.');
+  process.exit(1);
+}
+const server = await startServer();
 const browser = await chromium.launch();
 
 try {
@@ -139,6 +160,9 @@ try {
   await page.screenshot({ path: join(SHOTS, 'scorciatoie.png') });
   await page.keyboard.press('Escape');
   check('Esc closes it', (await page.locator('dialog[open]').count()) === 0);
+  await page.keyboard.press('?');
+  await page.getByRole('button', { name: 'Chiudi' }).click();
+  check('the Chiudi button closes it too', (await page.locator('dialog[open]').count()) === 0);
 
   await page.keyboard.press('Control+k');
   await page.keyboard.type('aspetto');
@@ -206,6 +230,10 @@ try {
   check('the effect is gone', (await page.locator('.stage .cb-veil').count()) === 0);
   check('lifted piece is back in its layer', (await page.locator('.stage .cb-top .cb-pc').count()) === 0);
   await sleep(800);
+  // stop() cancels from the board's own list: nothing may escape it.
+  const leftovers = await page.evaluate(() => document.querySelector('.stage .cb').getAnimations({ subtree: true }).length);
+  check('no animation survives an interruption', leftovers === 0, String(leftovers));
+  check('the board gives its layer back', (await page.evaluate(() => document.querySelector('.stage .cb-tilt').style.willChange)) === '');
 
   /* ---------- moving ---------- */
   await page.getByRole('button', { name: 'Posizione iniziale' }).click();
@@ -213,7 +241,9 @@ try {
 
   await drag(page, 'e2', 'e4', { hold: true });
   const held = await page.evaluate(() => document.querySelector('.cb-drag')?.style.transform ?? '');
-  check('dragged piece follows the pointer', /translate\(.*px.*px\) scale\(1\.1\)/.test(held), held);
+  const there = await point(page, 'e4');
+  const here = await point(page, 'e2');
+  check('dragged piece follows the pointer', held === `translate(${there.x - here.x}px, ${there.y - here.y}px) scale(1.1)`, held);
   await page.mouse.up();
   check('drop plays the move', has(await readPieces(page), 'wp', 'e4'));
   check('move is announced in Italian', (await live(page)) === 'Bianco: pedone e4', await live(page));
@@ -274,10 +304,38 @@ try {
   check('Esc cancels the promotion', (await page.locator('.cb-promo').count()) === 0 && has(await readPieces(page), 'wp', 'g7'));
   await clickMove(page, 'g7', 'h8');
   await page.getByRole('button', { name: 'Torre', exact: true }).click();
-  await sleep(500);
+  await sleep(60);
+  check('the pawn travels as a pawn', (await page.locator('.stage .cb-pc.wp.cb-ghost').count()) === 1);
+  const promoProps = (await animatedProps(page)).filter((p) => !ALLOWED_PROPS.has(p));
+  check('promotion: only transform and opacity', promoProps.length === 0, promoProps.join(', '));
+  await sleep(700);
+  check('promotion: nothing left behind', (await page.locator('.stage .cb-ghost').count()) === 0);
+  check('focus goes back to the board after the picker', await page.evaluate(() => document.activeElement?.classList.contains('cb') ?? false));
   now = await readPieces(page);
   check('the chosen piece appears', has(now, 'wr', 'h8') && !has(now, 'wp', 'g7'));
   check('promotion is announced', (await live(page))?.includes('promuove a torre') ?? false, await live(page));
+
+  // keyboard: the cursor starts on e2
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await page.locator('.stage .cb').focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  check('arrows read the square under the cursor', (await live(page)) === 'e2, pedone bianco', await live(page));
+  await page.keyboard.press('Enter');
+  check('Enter picks the piece up', (await page.locator('.stage .cb-sq.dot').count()) === 2 && ((await live(page))?.includes('in mano, 2 mosse') ?? false), await live(page));
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  check('a reachable square says so', (await live(page)) === 'e4, vuota. Qui puoi muovere', await live(page));
+  await page.keyboard.press('Enter');
+  await sleep(350);
+  check('Enter plays the move from the keyboard', has(await readPieces(page), 'wp', 'e4'));
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  check('Esc lets the piece go', (await page.locator('.stage .cb-sq.dot').count()) === 0 && (await live(page)) === 'Pezzo lasciato', await live(page));
+  await page.screenshot({ path: join(SHOTS, 'tastiera.png') });
 
   // flipped board
   await page.getByRole('button', { name: 'Posizione iniziale' }).click();
@@ -325,14 +383,54 @@ try {
   check('credits list every piece set', (await page.locator('li').count()) >= 7);
   await page.screenshot({ path: join(SHOTS, 'crediti.png') });
 
-  for (const [w, h] of [[1920, 1080], [1280, 1080], [1440, 900], [700, 900]]) {
+  // The sizes of the layout skill: 21:9, the same with a browser bar, a docked
+  // window beside another one, 16:9, laptop, phone.
+  const boards = {};
+  for (const [w, h] of [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto(`${BASE}#/aspetto`);
     await page.waitForSelector('.stage .cb-pc');
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-    check(`${w}×${h}: no horizontal overflow`, !overflow);
+    await page.getByRole('button', { name: 'Geniale', exact: true }).click();
+    await sleep(3400);
+    const seen = await page.evaluate(() => {
+      const small = new Set();
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        if (!node.textContent.trim() || !el?.checkVisibility() || el.closest('.cb-live, .sr-only, .skip')) continue;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size < 13) small.add(`${node.textContent.trim().slice(0, 20)} (${size}px)`);
+      }
+      return {
+        overflow: document.documentElement.scrollWidth > innerWidth,
+        board: document.querySelector('.stage .cb').getBoundingClientRect().width,
+        small: [...small],
+      };
+    });
+    boards[`${w}x${h}`] = seen.board;
+    check(`${w}×${h}: no horizontal overflow`, !seen.overflow);
+    check(`${w}×${h}: no text below 13px`, seen.small.length === 0, seen.small.join(', '));
+    if (w / h > 1.5) check(`${w}×${h}: the board takes at least 90% of the height`, seen.board >= h * 0.9, `${Math.round(seen.board)}px`);
     await page.screenshot({ path: join(SHOTS, `aspetto-${w}x${h}.png`) });
   }
+  check('a docked window keeps the board as large', boards['2140x1080'] === boards['2560x1080'] && boards['1720x1080'] === boards['2560x1080'], JSON.stringify(boards));
+  await page.setViewportSize({ width: 2560, height: 1080 });
+
+  /* ---------- diagnostics, two tabs ---------- */
+  await page.goto(`${BASE}?fps#/aspetto`);
+  await page.waitForSelector('.fps');
+  await sleep(1200);
+  const hz = await page.locator('.fps dd').first().textContent();
+  check('?fps shows the refresh rate', /^[1-9]\d* Hz$/.test(hz ?? ''), hz ?? '');
+  await page.screenshot({ path: join(SHOTS, 'fps.png') });
+
+  const other = await context.newPage();
+  await other.goto(`${BASE}#/aspetto`);
+  await other.getByRole('button', { name: 'Ardesia' }).click();
+  await sleep(200);
+  check('a second tab changes the look of the first', (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--board-dark').trim())) === '#6c829b');
+  await other.getByRole('button', { name: 'Verde' }).click();
+  await other.close();
 
   check('no console errors', problems.length === 0, problems.join(' | '));
   check('no request to other origins', foreign.size === 0, [...foreign].join(', '));
@@ -352,7 +450,7 @@ try {
   await calm.close();
 } finally {
   await browser.close();
-  server.kill();
+  server.close();
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
