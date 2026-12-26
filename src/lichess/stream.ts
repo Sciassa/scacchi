@@ -9,7 +9,7 @@
  * beside it.
  */
 import { LICHESS } from './config';
-import { authorization, pauseLeft, reportUnauthorized, startPause } from './http.svelte';
+import { authorization, pauseLeft, reportUnauthorized, slot, startPause } from './http.svelte';
 import { readNdjson } from './ndjson';
 
 export const SILENCE_LIMIT = 15_000;
@@ -176,12 +176,15 @@ export async function longPost(
   let cancelled = false;
   let response: Response;
   try {
-    response = await fetch(LICHESS + path, {
-      method: 'POST',
-      headers: { Accept: 'application/x-ndjson', ...authorization() },
-      body: new URLSearchParams(Object.entries(form).map(([k, v]) => [k, String(v)])),
-      signal: abort.signal,
-    });
+    // Until Lichess starts answering this is a request like any other: it takes its turn.
+    response = await slot(() =>
+      fetch(LICHESS + path, {
+        method: 'POST',
+        headers: { Accept: 'application/x-ndjson', ...authorization() },
+        body: new URLSearchParams(Object.entries(form).map(([k, v]) => [k, String(v)])),
+        signal: abort.signal,
+      }),
+    );
   } catch {
     throw new LongPostRefused(0, '');
   }

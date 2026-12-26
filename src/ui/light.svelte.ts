@@ -24,7 +24,9 @@ export const light: {
   live: boolean;
   /** The time columns, while a game with clocks is on the board. */
   columns: Columns | null;
-} = $state({ scene: { type: 'ambient' }, live: false, columns: null });
+  /** The lamps rise and fall slowly: something is being waited for. */
+  breathing: boolean;
+} = $state({ scene: { type: 'ambient' }, live: false, columns: null, breathing: false });
 
 /** Asks the lamps for a scene. During a live game the request is ignored (see allowedScene). */
 export function showLight(scene: Scene): void {

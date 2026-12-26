@@ -1,8 +1,8 @@
 /**
- * The game on the board in Gioca. For now it is always the demo game: the
- * recorded example, taken up at move nine, against an opponent that answers
- * by itself. The real games of Lichess will fill the same `Game` in phase 1,
- * and the screen will not notice the difference.
+ * The game on the board in Gioca, whoever is on the other side. Two drivers
+ * fill the same `Game`: the demo (a recorded example against an opponent
+ * that answers by itself, no network) and Lichess (`live.svelte.ts`). The
+ * screens only know this file, and do not notice the difference.
  */
 import { Chess } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
@@ -11,49 +11,228 @@ import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { opposite } from 'chessops/util';
 
 import type { MoveKind } from '../board/kinds';
+import { targetsFrom } from '../board/legal';
 import { DEMO_GAME } from '../demo/game';
-import { notify } from '../ui/notice.svelte';
+import { clearNotice, notify } from '../ui/notice.svelte';
 import { createClock, flagged, pressClock, startClock, stopClock, timeLeft, type Clock } from './clock';
 import { demoReply } from './demoOpponent';
 import { lostPieces } from './material';
-import { DEFAULT_OPPONENT, DEFAULT_TIME_CONTROL, TIME_CONTROLS, type Opponent, type TimeControl } from './options';
+import { controlById, DEFAULT_CHOICES, sanitizeChoices, type Choices, type TimeControl } from './options';
+import type { Ending } from './outcome';
+
+export type { Ending, EndReason } from './outcome';
 
 export interface Player {
   readonly name: string;
-  readonly rating: number;
+  /** Null for the computer and for who has no rating. */
+  readonly rating: number | null;
+  readonly provisional?: boolean;
 }
 
-export type EndReason = 'mate' | 'resign' | 'time' | 'stalemate' | 'draw';
+/** Who has an offer on the table. */
+export type Side = 'mine' | 'theirs';
 
-export interface Ending {
-  /** Null: nobody won. */
-  readonly winner: Color | null;
-  readonly reason: EndReason;
+export interface ChatLine {
+  readonly from: string;
+  readonly text: string;
+}
+
+export interface Premove {
+  readonly from: Square;
+  /** The square clicked: for castling, where the king lands. */
+  readonly to: Square;
 }
 
 export interface Game {
+  /** Different for every game, the demo included: tells a new game from the one before. */
+  readonly serial: number;
+  /** The id on Lichess. Null for the demo. */
+  readonly id: string | null;
   /** The side of the person at the screen. */
   readonly me: Color;
   readonly players: Readonly<Record<Color, Player>>;
   readonly control: TimeControl;
+  readonly rated: boolean;
   /** Moves so far, in English SAN. */
   readonly sans: readonly string[];
   readonly fen: string;
   readonly turn: Color;
   readonly lastMove: { readonly from: Square; readonly to: Square } | undefined;
-  /** Null for correspondence games, which count days and not seconds. */
-  readonly clock: Clock | null;
+  readonly clock: Clock;
   /** The pieces each side has lost. */
   readonly lost: Readonly<Record<Color, readonly Role[]>>;
   readonly ending: Ending | null;
+  readonly draw: Side | null;
+  readonly takeback: Side | null;
+  /**
+   * Before both sides have moved the clocks stand still, and who is to move
+   * must do it by this instant (`performance.now()`) or the game is called off.
+   */
+  readonly firstMoveBy: number | null;
+  /** The opponent left: from this instant the win can be claimed. */
+  readonly claimAt: number | null;
+  readonly chat: readonly ChatLine[];
+  /** Chat lines not yet looked at. */
+  readonly unread: number;
+  /** The connection to Lichess is lost and is being tried again. */
+  readonly offline: boolean;
+  /** Rating points won or lost, once Lichess has said. */
+  readonly ratingDiff: number | null;
+  /** The move chosen during the opponent's turn. */
+  readonly premove: Premove | null;
+  /** Username of the opponent on Lichess, for a rematch. */
+  readonly opponentId: string | null;
 }
 
-export const play: {
-  game: Game | null;
-  /** The choices of the screen before the game. They outlive it. */
-  control: string;
-  opponent: Opponent['id'];
-} = $state({ game: null, control: DEFAULT_TIME_CONTROL, opponent: DEFAULT_OPPONENT });
+/** What the board must do to follow the game. */
+export type BoardEvent =
+  /** One more move: play it, with its effect. */
+  | { readonly type: 'move'; readonly move: NormalMove; readonly kind: MoveKind }
+  /** The position changed in some other way: show it as it is. */
+  | { readonly type: 'sync' };
+
+/** What a game can be asked to do. The demo and Lichess both answer to this. */
+export interface Driver {
+  /** The current position. Treat it as read-only. */
+  position(): Chess;
+  /** The player's move. Returns how it ended, or null when it cannot be played. */
+  move(move: NormalMove): MoveKind | null;
+  resign(): void;
+  /** Calls the game off before it has really started. */
+  abort(): void;
+  offerDraw(): void;
+  answerDraw(accept: boolean): void;
+  proposeTakeback(): void;
+  answerTakeback(accept: boolean): void;
+  claimVictory(): void;
+  /** The game is over and the player goes back to the choices. */
+  leave(): void;
+}
+
+const STORE = 'scacchi:gioca';
+
+function loadChoices(): Choices {
+  try {
+    return sanitizeChoices(JSON.parse(localStorage.getItem(STORE) ?? 'null'));
+  } catch {
+    return { ...DEFAULT_CHOICES };
+  }
+}
+
+/** The game, and the choices of the screen before it, which outlive it. */
+export const play: { game: Game | null } & Choices = $state({ game: null, ...loadChoices() });
+
+/** Remembers the choices for the next visit. */
+export function rememberChoices(): void {
+  try {
+    const { control, opponent, rated, level, friend } = play;
+    localStorage.setItem(STORE, JSON.stringify({ control, opponent, rated, level, friend }));
+  } catch {
+    // No storage: the choices last as long as the page.
+  }
+}
+
+let driver: Driver | null = null;
+let listener: ((event: BoardEvent) => void) | undefined;
+
+export function setDriver(next: Driver | null): void {
+  driver = next;
+}
+
+/** The screen showing the game asks to be told what the board must do. */
+export function onBoard(fn: (event: BoardEvent) => void): () => void {
+  listener = fn;
+  return () => {
+    if (listener === fn) listener = undefined;
+  };
+}
+
+export function tellBoard(event: BoardEvent): void {
+  listener?.(event);
+}
+
+/** A game with nothing on the table: what both drivers start from. */
+let serial = 0;
+
+export function freshGame(game: Pick<Game, 'id' | 'me' | 'players' | 'control' | 'rated' | 'clock'> & Partial<Game>): Game {
+  return {
+    serial: ++serial,
+    sans: [],
+    fen: makeFen(Chess.default().toSetup()),
+    turn: 'white',
+    lastMove: undefined,
+    lost: { white: [], black: [] },
+    ending: null,
+    draw: null,
+    takeback: null,
+    firstMoveBy: null,
+    claimAt: null,
+    chat: [],
+    unread: 0,
+    offline: false,
+    ratingDiff: null,
+    premove: null,
+    opponentId: null,
+    ...game,
+  };
+}
+
+/* ---------- what the screen asks ---------- */
+
+/** The player's move. Returns how it ended, or null when it cannot be played. */
+export function playMine(move: NormalMove): MoveKind | null {
+  return driver?.move(move) ?? null;
+}
+
+export const resign = (): void => driver?.resign();
+export const abortGame = (): void => driver?.abort();
+export const offerDraw = (): void => driver?.offerDraw();
+export const answerDraw = (accept: boolean): void => driver?.answerDraw(accept);
+export const proposeTakeback = (): void => driver?.proposeTakeback();
+export const answerTakeback = (accept: boolean): void => driver?.answerTakeback(accept);
+export const claimVictory = (): void => driver?.claimVictory();
+
+/** Back to the choice of time and opponent. */
+export function leaveGame(): void {
+  clearNotice();
+  driver?.leave();
+  driver = null;
+  play.game = null;
+}
+
+/** The chat was opened: nothing is unread any more. */
+export function readChat(): void {
+  if (play.game?.unread) play.game = { ...play.game, unread: 0 };
+}
+
+/**
+ * A move chosen while the opponent thinks. One at a time; null takes it back.
+ * It is only a wish: whether it can be played is decided when the turn comes.
+ */
+export function setPremove(premove: Premove | null): void {
+  const game = play.game;
+  if (!game || game.ending || (premove && game.turn === game.me)) return;
+  if (game.premove || premove) play.game = { ...game, premove };
+}
+
+/**
+ * The opponent has moved: the premove is tried, once. It is played only if
+ * it is legal now; a pawn reaching the last rank becomes a queen.
+ */
+export function firePremove(): void {
+  const game = play.game;
+  const wish = game?.premove;
+  if (!game || !wish || !driver) return;
+  play.game = { ...game, premove: null };
+  if (game.ending || game.turn !== game.me) return;
+  const target = targetsFrom(driver.position(), wish.from).find((t) => t.square === wish.to);
+  if (!target) return;
+  const move: NormalMove = target.promotion ? { ...target.move, promotion: 'queen' } : target.move;
+  const kind = driver.move(move);
+  if (kind) tellBoard({ type: 'move', move, kind });
+}
+
+/* ---------- the demo ---------- */
 
 /** How many plies of the recorded game are already on the board when the demo starts. */
 const DEMO_START = 16;
@@ -62,15 +241,6 @@ const SCRIPT = DEMO_GAME.moves.map((m) => m.san);
 let pos = Chess.default();
 let replyTimer: ReturnType<typeof setTimeout> | undefined;
 let flagTimer: ReturnType<typeof setTimeout> | undefined;
-let listener: ((move: NormalMove, kind: MoveKind) => void) | undefined;
-
-/** The screen showing the game asks to be told when the opponent moves, to animate it. */
-export function onOpponentMove(fn: (move: NormalMove, kind: MoveKind) => void): () => void {
-  listener = fn;
-  return () => {
-    if (listener === fn) listener = undefined;
-  };
-}
 
 function clearTimers(): void {
   clearTimeout(replyTimer);
@@ -80,11 +250,11 @@ function clearTimers(): void {
 function watchFlag(): void {
   clearTimeout(flagTimer);
   const game = play.game;
-  if (!game?.clock?.running || game.ending) return;
+  if (!game?.clock.running || game.ending) return;
   const side = game.clock.running;
   flagTimer = setTimeout(() => {
     const current = play.game;
-    if (!current?.clock || current.ending) return;
+    if (!current || current.ending) return;
     if (flagged(current.clock, performance.now()) === side) end({ winner: opposite(side), reason: 'time' });
     else watchFlag();
   }, timeLeft(game.clock, side, performance.now()) + 5);
@@ -94,7 +264,9 @@ function end(ending: Ending): void {
   const game = play.game;
   if (!game || game.ending) return;
   clearTimers();
-  play.game = { ...game, ending, clock: game.clock ? stopClock(game.clock, performance.now()) : null };
+  // What was said during the game no longer holds.
+  clearNotice();
+  play.game = { ...game, ending, premove: null, clock: stopClock(game.clock, performance.now()) };
 }
 
 /** Plays a move on the position and brings the game up to date. Returns how the move ended. */
@@ -109,12 +281,12 @@ function apply(move: NormalMove): MoveKind {
     fen: makeFen(pos.toSetup()),
     turn: pos.turn,
     lastMove: { from: move.from, to: move.to },
-    clock: game.clock ? pressClock(game.clock, now) : null,
+    clock: pressClock(game.clock, now),
     lost: { white: lostPieces(pos.board, 'white'), black: lostPieces(pos.board, 'black') },
   };
   if (mate) end({ winner: opposite(pos.turn), reason: 'mate' });
   else if (pos.isStalemate()) end({ winner: null, reason: 'stalemate' });
-  else if (pos.isInsufficientMaterial()) end({ winner: null, reason: 'draw' });
+  else if (pos.isInsufficientMaterial()) end({ winner: null, reason: 'insufficient' });
   else watchFlag();
   return mate ? 'mate' : 'good';
 }
@@ -128,16 +300,43 @@ function scheduleReply(): void {
       const move = demoReply(pos, game.sans, SCRIPT);
       if (!move) return;
       const kind = apply(move);
-      listener?.(move, kind);
+      tellBoard({ type: 'move', move, kind });
+      firePremove();
     },
     900 + Math.random() * 900,
   );
 }
 
+const demo: Driver = {
+  position: () => pos,
+  move(move) {
+    const game = play.game;
+    if (!game || game.ending || game.turn !== game.me || !pos.isLegal(move)) return null;
+    const kind = apply(move);
+    if (!play.game?.ending) scheduleReply();
+    return kind;
+  },
+  resign() {
+    const game = play.game;
+    if (game && !game.ending) end({ winner: opposite(game.me), reason: 'resign' });
+  },
+  abort() {},
+  /** The demo opponent never agrees to a draw: it says so, and the game goes on. */
+  offerDraw() {
+    if (play.game && !play.game.ending) notify('L’avversario della demo rifiuta la patta: la partita continua.');
+  },
+  answerDraw() {},
+  proposeTakeback() {},
+  answerTakeback() {},
+  claimVictory() {},
+  leave: clearTimers,
+};
+
 /** Starts the example game with the chosen time. No account, no network. */
 export function startDemoGame(): void {
   clearTimers();
-  const control = TIME_CONTROLS.find((c) => c.id === play.control) ?? TIME_CONTROLS[1]!;
+  driver = demo;
+  const control = controlById(play.control);
   pos = Chess.default();
   const sans: string[] = [];
   let last: NormalMove | undefined;
@@ -146,54 +345,27 @@ export function startDemoGame(): void {
     sans.push(makeSanAndPlay(pos, last));
   }
 
-  let clock: Clock | null = null;
-  if (control.minutes !== undefined) {
-    const initial = control.minutes * 60_000;
-    const part = (share: number): number => Math.round((initial * share) / 1000) * 1000;
-    // Eight moves have been played: the clocks are no longer full.
-    clock = startClock(
-      createClock(initial, (control.increment ?? 0) * 1000, { white: part(0.823), black: part(0.686) }),
-      pos.turn,
-      performance.now(),
-    );
-  }
+  const initial = control.minutes * 60_000;
+  const part = (share: number): number => Math.round((initial * share) / 1000) * 1000;
+  // Eight moves have been played: the clocks are no longer full.
+  const clock = startClock(
+    createClock(initial, control.increment * 1000, { white: part(0.823), black: part(0.686) }),
+    pos.turn,
+    performance.now(),
+  );
 
-  play.game = {
+  play.game = freshGame({
+    id: null,
     me: 'white',
     players: { white: { name: 'tu', rating: 1512 }, black: { name: 'avversario', rating: 1540 } },
     control,
+    rated: false,
     sans,
     fen: makeFen(pos.toSetup()),
     turn: pos.turn,
     lastMove: last && { from: last.from, to: last.to },
     clock,
     lost: { white: lostPieces(pos.board, 'white'), black: lostPieces(pos.board, 'black') },
-    ending: null,
-  };
+  });
   watchFlag();
-}
-
-/** The player's move. Returns how it ended, or null when it cannot be played. */
-export function playMine(move: NormalMove): MoveKind | null {
-  const game = play.game;
-  if (!game || game.ending || game.turn !== game.me || !pos.isLegal(move)) return null;
-  const kind = apply(move);
-  if (!play.game?.ending) scheduleReply();
-  return kind;
-}
-
-export function resign(): void {
-  const game = play.game;
-  if (game && !game.ending) end({ winner: opposite(game.me), reason: 'resign' });
-}
-
-/** The demo opponent never agrees to a draw: it says so, and the game goes on. */
-export function offerDraw(): void {
-  if (play.game && !play.game.ending) notify('L’avversario della demo rifiuta la patta: la partita continua.');
-}
-
-/** Back to the choice of time and opponent. */
-export function leaveGame(): void {
-  clearTimers();
-  play.game = null;
 }

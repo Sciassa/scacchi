@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { createClock, flagged, formatClock, pressClock, speakClock, startClock, stopClock, timeLeft, untilNextSecond } from './clock';
+import {
+  createClock,
+  flagged,
+  formatClock,
+  formatLiveClock,
+  pressClock,
+  speakClock,
+  startClock,
+  stopClock,
+  timeLeft,
+  untilNextSecond,
+  untilNextTick,
+} from './clock';
 
 const MIN = 60_000;
 
@@ -57,6 +69,30 @@ describe('formatClock', () => {
   it('shows 0:00 only when nothing is left', () => {
     expect(formatClock(1)).toBe('0:01');
     expect(formatClock(-50)).toBe('0:00');
+  });
+});
+
+describe('the clock of a game', () => {
+  it('shows tenths below twenty seconds, and never goes below zero', () => {
+    expect(formatLiveClock(10 * MIN)).toBe('10:00');
+    expect(formatLiveClock(20_000)).toBe('0:20');
+    expect(formatLiveClock(19_999)).toBe('0:19.9');
+    expect(formatLiveClock(7_449)).toBe('0:07.4');
+    expect(formatLiveClock(99)).toBe('0:00.0');
+    expect(formatLiveClock(0)).toBe('0:00.0');
+    expect(formatLiveClock(-300)).toBe('0:00.0');
+  });
+
+  it('ticks every second, then every tenth', () => {
+    const clock = startClock(createClock(30_000, 0), 'white', 0);
+    expect(untilNextTick(clock, 0)).toBe(1000);
+    expect(untilNextTick(clock, 9_700)).toBe(300);
+    // The last second before the tenths ends exactly where they start.
+    expect(untilNextTick(clock, 9_999)).toBe(1);
+    expect(untilNextTick(clock, 10_000)).toBe(100);
+    expect(untilNextTick(clock, 10_030)).toBe(70);
+    expect(untilNextTick(clock, 30_000)).toBeNull();
+    expect(untilNextTick(stopClock(clock, 5), 5)).toBeNull();
   });
 });
 

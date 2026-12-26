@@ -100,6 +100,7 @@ export async function startFakeLichess() {
     /** The computer answers by itself, with any legal move. */
     aiAuto: false,
     rules: [],
+    losing: [],
     games: new Map(),
     challenges: new Map(),
     seeks: new Set(),
@@ -138,7 +139,15 @@ export async function startFakeLichess() {
       closed: false,
       ...extra,
       send(value) {
-        if (!stream.closed && !stream.stalled) res.write(`${JSON.stringify(value)}\n`);
+        if (stream.closed || stream.stalled) return;
+        const line = `${JSON.stringify(value)}\n`;
+        if (!fake.latency) return void res.write(line);
+        // A slow network delays what Lichess says too, and keeps its order.
+        const [min, max] = Array.isArray(fake.latency) ? fake.latency : [fake.latency, fake.latency];
+        stream.due = Math.max(stream.due ?? 0, Date.now() + min + Math.random() * (max - min));
+        setTimeout(() => {
+          if (!stream.closed && !stream.stalled) res.write(line);
+        }, stream.due - Date.now());
       },
       end() {
         if (stream.closed) return;
@@ -159,7 +168,8 @@ export async function startFakeLichess() {
     stream.timer = setInterval(() => {
       if (!stream.stalled) res.write('\n');
     }, fake.keepAlive);
-    req.on('close', () => {
+    // The response, not the request: the request of a POST "closes" as soon as its body is read.
+    res.on('close', () => {
       if (stream.closed) return;
       stream.closed = true;
       clearInterval(stream.timer);
@@ -259,7 +269,8 @@ export async function startFakeLichess() {
         : { id: them.id, username: them.name, rating: them.rating },
       isMyTurn: game.status === 'started' && game.pos.turn === mine,
       secondsLeft: Math.round(timeOf(game, mine) / 1000),
-      compat: { bot: false, board: true },
+      // Bullet cannot be played through the Board API: such a game exists only on the site.
+      compat: { bot: false, board: game.speed !== 'bullet' && game.speed !== 'ultraBullet' },
       id: game.id,
     };
     if (game.winner) info.winner = game.winner;
@@ -428,6 +439,12 @@ export async function startFakeLichess() {
         for (const s of gameStreams(game)) s.send({ type: 'chatLine', room: 'player', username: game[them].name ?? 'Stockfish', text });
       },
     };
+  };
+  /** What the clocks of Lichess say right now, in milliseconds. */
+  fake.clock = (id) => {
+    const game = need(id);
+    const now = Date.now();
+    return { white: timeOf(game, 'white', now), black: timeOf(game, 'black', now) };
   };
   /** Lichess itself ends the game. */
   fake.finish = (id, status, winner = null) => finish(need(id), status, winner);
@@ -610,7 +627,19 @@ export async function startFakeLichess() {
       return res.end();
     }
 
-    const rule = takeRule(line);
+    let rule = takeRule(line);
+    // A browser sends again by itself a request whose connection broke: what
+    // was lost stays lost for a moment, so that the client has to notice.
+    const lost = fake.losing.find((l) => l.line === line && Date.now() < l.until);
+    if (!rule && lost) rule = 'drop';
+    else if (rule === 'drop' || rule === 'dropAfter') fake.losing.push({ line, until: Date.now() + 150 });
+    if (rule === 'playedButRefused') {
+      // The move was played, but the answer got lost and the request came again: Lichess now says no.
+      const m = /^\/api\/board\/game\/(\w+)\/move\/(\w+)$/.exec(path);
+      const game = fake.games.get(m[1]);
+      applyMove(game, colorOfMe(game), m[2]);
+      return send(res, 400, { error: 'Not your turn, or game already over' });
+    }
     if (rule === 'drop') return void req.socket.destroy();
     if (rule === 'hang') return;
     if (rule && typeof rule === 'object') return send(res, rule.status, rule.body ?? { error: 'Too many requests. Wait and retry.' });
@@ -820,6 +849,7 @@ export async function startFakeLichess() {
     fake.rules.length = 0;
     fake.log.length = 0;
     fake.overlaps = 0;
+    fake.losing = [];
     fake.seeksCancelled = 0;
     fake.latency = 0;
     fake.keepAlive = 7000;

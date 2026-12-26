@@ -26,6 +26,7 @@ let release: (() => void) | null = null;
 let listeners: Listener[] = [];
 let waiters: (() => void)[] = [];
 let lost: (() => void)[] = [];
+let status: ((live: boolean) => void)[] = [];
 /** Changes whenever the stream is started or stopped: an old lock request then knows it is stale. */
 let epoch = 0;
 
@@ -41,6 +42,18 @@ export function onLost(listener: () => void): () => void {
   return () => (lost = lost.filter((l) => l !== listener));
 }
 
+/** Calls `listener`, at once, whenever the stream becomes live or stops being so. */
+export function onStatus(listener: (live: boolean) => void): () => void {
+  status.push(listener);
+  return () => (status = status.filter((l) => l !== listener));
+}
+
+function setLive(live: boolean): void {
+  if (hub.live === live) return;
+  hub.live = live;
+  for (const listener of [...status]) listener(live);
+}
+
 /** Resolves when the stream is live: a seek must not start before. */
 export function whenLive(): Promise<void> {
   return hub.live ? Promise.resolve() : new Promise((resolve) => waiters.push(resolve));
@@ -50,7 +63,7 @@ function open(): void {
   stream?.close();
   stream = openStream('/api/stream/event', {
     open: () => {
-      hub.live = true;
+      setLive(true);
       hub.down = false;
       for (const resolve of waiters.splice(0)) resolve();
     },
@@ -60,13 +73,13 @@ function open(): void {
       }
     },
     down: () => {
-      hub.live = false;
+      setLive(false);
       hub.down = true;
     },
     // Lichess closes this stream only to make room for another one of the
     // same account: open again, but without fighting over it.
     end: () => {
-      hub.live = false;
+      setLive(false);
       hub.down = true;
       return true;
     },
@@ -76,7 +89,7 @@ function open(): void {
 function shut(): void {
   stream?.close();
   stream = null;
-  hub.live = false;
+  setLive(false);
   hub.down = false;
 }
 

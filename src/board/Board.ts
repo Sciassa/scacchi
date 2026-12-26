@@ -13,6 +13,7 @@ import { makeSan } from 'chessops/san';
 import type { Color, NormalMove, Piece, Square } from 'chessops/types';
 import { makeUci, roleToChar } from 'chessops/util';
 
+import { briefRate, slideTime } from './brief';
 import * as fx from './effects';
 import { cellIndex, cellOf, isDarkCell, ringDistances, type Cell } from './geometry';
 import { hasLabel, KINDS, kindColor, type MoveKind } from './kinds';
@@ -32,6 +33,11 @@ export interface BoardOptions {
 export interface PlayOptions {
   /** The piece was dragged to its square: skip the slide. */
   dropped?: boolean;
+  /**
+   * The short version, for games in progress: the same move, sped up to end
+   * within 400 ms. Checkmate keeps its full length.
+   */
+  brief?: boolean;
 }
 
 interface PieceNode {
@@ -62,6 +68,7 @@ export class Board {
   readonly #piecesLayer: HTMLElement;
   readonly #shadow: HTMLElement;
   readonly #live: HTMLElement | null;
+  #premove: { from: Square; to: Square } | null = null;
 
   constructor(host: HTMLElement, options: BoardOptions = {}) {
     this.host = host;
@@ -100,11 +107,13 @@ export class Board {
       overLayer: q('cb-over'),
       running: new Set(),
       epoch: 0,
+      rate: 1,
     };
     this.#marks = this.#stage.squares.map((s) => s.firstElementChild as HTMLElement);
 
     this.#drawCoordinates();
     this.#render();
+    host.dataset.side = this.#orientation;
   }
 
   /* ---------- state ---------- */
@@ -126,9 +135,11 @@ export class Board {
     if (color === this.#orientation) return;
     this.stop();
     this.#orientation = color;
+    this.host.dataset.side = color;
     this.#drawCoordinates();
     this.#render();
     this.#restoreMarks();
+    this.#paintPremove();
   }
 
   /** Shows a position at once, optionally with the move that led to it. */
@@ -167,6 +178,22 @@ export class Board {
     for (const s of this.#stage.squares) s.classList.remove('dot', 'cap');
   }
 
+  /**
+   * Marks the two squares of a premove, or clears them with null. The mark
+   * is not an effect: it stays while moves are played around it.
+   */
+  setPremove(premove: { from: Square; to: Square } | null): void {
+    this.#premove = premove;
+    this.#paintPremove();
+  }
+
+  #paintPremove(): void {
+    for (const s of this.#stage.squares) s.classList.remove('pre');
+    if (!this.#premove) return;
+    this.#square(this.#premove.from).classList.add('pre');
+    this.#square(this.#premove.to).classList.add('pre');
+  }
+
   /* ---------- lifecycle of effects ---------- */
 
   /**
@@ -177,6 +204,7 @@ export class Board {
   stop(): number {
     // The epoch tells a running effect that its next step is no longer wanted.
     const epoch = ++this.#stage.epoch;
+    this.#stage.rate = 1;
     for (const listener of this.#onStop) listener();
     // Cancelled from our own list: asking the document would force a layout.
     for (const animation of this.#stage.running) animation.cancel();
@@ -283,6 +311,11 @@ export class Board {
 
     const dx = to.col - from.col;
     const dy = to.row - from.row;
+    const rate =
+      options.brief && kind !== 'mate'
+        ? briefRate({ distance: Math.hypot(dx, dy), capture: !!victim, promotion: !!move.promotion, castle: !!plan.rook, dropped: !!options.dropped })
+        : 1;
+    this.#stage.rate = rate;
     const origin = options.dropped ? 'none' : `translate(${-dx * 100}%,${-dy * 100}%)`;
     const el = mover.el;
     const land = (): void => playSound(victim ? 'cap' : 'tap');
@@ -325,7 +358,7 @@ export class Board {
     }
 
     if (!options.dropped) {
-      const slide = 170 + Math.hypot(dx, dy) * 22;
+      const slide = slideTime(Math.hypot(dx, dy));
       const slider = pawn ?? el;
       slider.classList.add('cb-moving');
       if (kind === 'great') fx.line(this.#stage, from, to, kindColor(kind), slide + 430);
@@ -337,10 +370,10 @@ export class Board {
         ],
         { duration: slide, easing: 'cubic-bezier(.35,.05,.2,1)' },
       );
-      await fx.wait(slide * 0.78);
+      await fx.wait((slide * 0.78) / rate);
       if (!alive()) return;
       if (victim) fx.flyOut(this.#stage, victim.el, dx, dy);
-      await fx.wait(slide * 0.22);
+      await fx.wait((slide * 0.22) / rate);
       if (!alive()) return;
       el.classList.remove('cb-moving');
     } else if (victim) {
@@ -392,7 +425,7 @@ export class Board {
         break;
       default:
         this.#markCheck(true);
-        await fx.wait(move.promotion ? 400 : 120);
+        await fx.wait((move.promotion ? 400 : 120) / rate);
     }
   }
 

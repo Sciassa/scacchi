@@ -2,7 +2,22 @@
  * Board sounds, synthesised in the browser: no audio files.
  * The context is created lazily and only after a user gesture.
  */
-export type SoundName = 'tap' | 'cap' | 'rise' | 'slam' | 'shine' | 'good' | 'bad' | 'mate';
+export type SoundName =
+  | 'tap'
+  | 'cap'
+  | 'rise'
+  | 'slam'
+  | 'shine'
+  | 'good'
+  | 'bad'
+  | 'mate'
+  /** A game has been found: it must be heard from the other side of the room. */
+  | 'found'
+  | 'check'
+  /** A tenth of the time is left. */
+  | 'low'
+  /** The game is over. */
+  | 'end';
 
 let enabled = true;
 let volume = 0.7;
@@ -36,6 +51,15 @@ export function unlockSoundOnGesture(target: Window = window): void {
   };
   target.addEventListener('pointerdown', unlock, true);
   target.addEventListener('keydown', unlock, true);
+}
+
+/**
+ * Call from a click that will lead to a sound later (looking for an
+ * opponent): the audio is made ready now, while the browser allows it.
+ */
+export function primeSound(): void {
+  unlocked = true;
+  context();
 }
 
 export function setSoundEnabled(on: boolean): void {
@@ -98,6 +122,17 @@ const SOUNDS: Readonly<Record<SoundName, readonly Tone[]>> = {
     { freq: 185, dur: 0.34, gain: 0.1, wait: 0.13, type: 'triangle', to: 147 },
   ],
   mate: chord([392, 523, 659, 784, 1047], 0.8, 0.08, 0.09, 'triangle'),
+  found: [
+    { freq: 587, dur: 0.22, gain: 0.16, type: 'triangle' },
+    { freq: 880, dur: 0.42, gain: 0.18, wait: 0.16, type: 'triangle' },
+    { freq: 1175, dur: 0.5, gain: 0.12, wait: 0.32 },
+  ],
+  check: [{ freq: 740, dur: 0.16, gain: 0.1, wait: 0.05, type: 'triangle', to: 620 }],
+  low: [
+    { freq: 990, dur: 0.09, gain: 0.14, type: 'square' },
+    { freq: 990, dur: 0.09, gain: 0.14, wait: 0.16, type: 'square' },
+  ],
+  end: chord([523, 392, 330], 0.5, 0.09, 0.12, 'triangle'),
 };
 
 export function playSound(name: SoundName): void {

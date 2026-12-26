@@ -27,6 +27,8 @@ export interface Stage {
   readonly running: Set<Animation>;
   /** Bumped when the board stops everything: later steps of an effect check it. */
   epoch: number;
+  /** How fast new animations run: above 1 for the short version of a move. */
+  rate: number;
 }
 
 /**
@@ -41,6 +43,7 @@ export function run(
   options: KeyframeAnimationOptions,
 ): Animation {
   const animation = el.animate(keyframes, options);
+  if (stage.rate !== 1) animation.playbackRate = stage.rate;
   stage.running.add(animation);
   // An animation that keeps its last frame is still in effect after it ends.
   const holds = options.fill === 'forwards' || options.fill === 'both';

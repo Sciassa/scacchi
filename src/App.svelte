@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { lobby } from './play/lobby.svelte';
+  import { play } from './play/session.svelte';
+  import { tabState } from './play/tab';
   import { prefs } from './store/prefs.svelte';
   import { isTyping, openMusic, toggleFullscreen } from './ui/actions';
   import CommandPalette from './ui/CommandPalette.svelte';
@@ -26,8 +29,19 @@
   /** Sections that can be opened, in the order of their number keys. */
   const open = SECTIONS.filter((s) => s.ready);
 
+  // The tab says when a game is found and when it is the player's turn: it is
+  // seen also from another window. Only for games on Lichess.
+  const tab = $derived.by(() => {
+    const game = play.game;
+    const playing = !!game?.id && !game.ending;
+    return tabState({ playing, myTurn: playing && game.turn === game.me, plies: game?.sans.length ?? 0, waiting: lobby.phase !== 'idle' });
+  });
   $effect(() => {
-    document.title = section ? `${section.label} · Scacchi` : view === 'crediti' ? 'Crediti · Scacchi' : 'Scacchi';
+    const where = section ? `${section.label} · Scacchi` : view === 'crediti' ? 'Crediti · Scacchi' : 'Scacchi';
+    document.title = tab.title ? `${tab.title} · ${where}` : where;
+  });
+  $effect(() => {
+    document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', tab.alert ? './icon-turn.svg' : './icon.svg');
   });
 
   function commands(): Command[] {

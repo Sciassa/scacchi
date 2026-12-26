@@ -10,6 +10,8 @@
   import { opposite } from 'chessops/util';
   import { tick } from 'svelte';
 
+  import { allowed } from '../../play/assistance.svelte';
+
   import type { Board } from '../../board/Board';
   import { attachInput } from '../../board/input';
   import { KINDS, LABELLED_KINDS, type MoveKind } from '../../board/kinds';
@@ -53,6 +55,8 @@
   ];
 
   const board = $derived(stage.board);
+  /** False during a live game: no trial effects, and the preview cannot be played on. */
+  const free = $derived(allowed('effects'));
   let orientation: Color = $state('white');
   let musicDraft = $state(prefs.musicUrl);
   let musicError = $state('');
@@ -98,7 +102,8 @@
     b.setPosition(step.fen, step.move, 'good');
     showLight({ type: 'ambient' });
     const detach = attachInput(b, {
-      movable: () => 'both',
+      // During a live game this would be a second board to try moves on: it stays still.
+      movable: () => (allowed('effects') ? 'both' : null),
       onMove: (move, meta) => void b.play(move, resultOf(b, move), meta),
     });
     // Whatever interrupts an effect also puts the room back in its ambient light.
@@ -124,7 +129,7 @@
   }
 
   function showEffect(kind: (typeof LABELLED_KINDS)[number]): void {
-    if (!board) return;
+    if (!board || !allowed('effects')) return;
     const i = SAMPLE[kind];
     const step = steps[i]!;
     board.setPosition(step.fenBefore, steps[i - 1]?.move);
@@ -143,11 +148,13 @@
   }
 
   function showWrong(): void {
+    if (!allowed('effects')) return;
     const move = board && anyMove(board);
     if (move) board?.wrong(move);
   }
 
   function showHint(): void {
+    if (!allowed('effects')) return;
     const move = board && anyMove(board);
     if (move) board?.nudge(move.from);
   }
@@ -209,6 +216,9 @@
   <div class="block">
     <header>
       <h2>Effetti delle mosse</h2>
+      {#if !free}
+        <p class="aside soft" role="status">Spenti durante la partita: tornano quando finisce.</p>
+      {/if}
       <div class="aside">
         <button type="button" class="quiet" onclick={() => board?.setPosition()}>
           <Icon name="skip-back" />Posizione iniziale
@@ -220,18 +230,18 @@
     </header>
     <div class="effects">
       {#each LABELLED_KINDS as kind (kind)}
-        <button type="button" onclick={() => showEffect(kind)}>
+        <button type="button" disabled={!free} onclick={() => showEffect(kind)}>
           <KindGlyph {kind} />
           <span>{KINDS[kind].label}</span>
           <Icon name="play-fill" />
         </button>
       {/each}
-      <button type="button" onclick={showWrong}>
+      <button type="button" disabled={!free} onclick={showWrong}>
         <span class="tile"><Icon name="x" /></span>
         <span>Risposta sbagliata</span>
         <Icon name="play-fill" />
       </button>
-      <button type="button" onclick={showHint}>
+      <button type="button" disabled={!free} onclick={showHint}>
         <span class="tile"><Icon name="lightbulb" /></span>
         <span>Suggerimento</span>
         <Icon name="play-fill" />
@@ -406,6 +416,17 @@
     font-weight: 560;
     white-space: nowrap;
   }
+  .effects button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .effects button:disabled :global(.glyph),
+  .effects button:disabled .tile {
+    transform: none;
+  }
+  .effects button:disabled > :global(.icon) {
+    opacity: 0;
+  }
   .effects :global(.glyph),
   .tile {
     font-size: 1.1rem;
@@ -476,7 +497,8 @@
   .row.last {
     column-gap: 1.6rem;
   }
-  .music :global(.icon) {
+  /* Only the note beside the field: the icons of the buttons keep their own space. */
+  .music > :global(.icon) {
     margin-right: -0.7rem;
   }
   .error {

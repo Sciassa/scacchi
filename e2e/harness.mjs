@@ -107,3 +107,61 @@ export function problems(seen, { network = false } = {}) {
 /** True when the app shows this text somewhere visible. */
 export const says = (page, text) =>
   settles(() => page.getByText(text, { exact: false }).first().isVisible());
+
+/* ---------- the board ---------- */
+
+/** Centre of a square such as "e4", whichever way the board is turned. */
+export async function point(page, square) {
+  const board = page.locator('.stage .cb');
+  const box = await board.boundingBox();
+  const flipped = (await board.getAttribute('data-side')) === 'black';
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]) - 1;
+  const col = flipped ? 7 - file : file;
+  const row = flipped ? rank : 7 - rank;
+  return { x: box.x + ((col + 0.5) * box.width) / 8, y: box.y + ((row + 0.5) * box.height) / 8 };
+}
+
+/** Two clicks: the piece, then its square. */
+export async function clickMove(page, from, to) {
+  const a = await point(page, from);
+  const b = await point(page, to);
+  await page.mouse.click(a.x, a.y);
+  await page.mouse.click(b.x, b.y);
+}
+
+/** Press, move, release. */
+export async function dragMove(page, from, to) {
+  const a = await point(page, from);
+  const b = await point(page, to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+  await page.mouse.move(b.x, b.y, { steps: 4 });
+  await page.mouse.up();
+}
+
+/** The pieces on the board, as "wk@e1", sorted. Ghosts of captured pieces do not count. */
+export const pieces = (page) =>
+  page.evaluate(() => {
+    const flipped = document.querySelector('.stage .cb')?.getAttribute('data-side') === 'black';
+    return [...document.querySelectorAll('.stage .cb-pieces .cb-pc, .stage .cb-top .cb-pc')]
+      .filter((el) => !el.classList.contains('cb-ghost'))
+      .map((el) => {
+        const col = Math.round(parseFloat(el.style.left) / 12.5);
+        const row = Math.round(parseFloat(el.style.top) / 12.5);
+        const file = flipped ? 7 - col : col;
+        const rank = flipped ? row + 1 : 8 - row;
+        return `${el.classList[1]}@${'abcdefgh'[file]}${rank}`;
+      })
+      .sort();
+  });
+
+/** What a chessops position would look like in the same form, to compare. */
+export function piecesOf(pos) {
+  const out = [];
+  for (const [square, piece] of pos.board) {
+    out.push(`${piece.color[0]}${{ pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' }[piece.role]}@${'abcdefgh'[square % 8]}${Math.floor(square / 8) + 1}`);
+  }
+  return out.sort();
+}

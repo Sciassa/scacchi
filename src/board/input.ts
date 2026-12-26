@@ -12,12 +12,20 @@ import { cellFromPoint, squareAt, type Cell } from './geometry';
 import type { Target } from './legal';
 import { motion } from './motion';
 import { speakSquare } from './notation';
+import { premoveSquares } from './premove';
 
 export interface InputOptions {
   /** Which side the player may move right now. Null: the board is locked. */
   movable: () => Color | 'both' | null;
   /** A legal move was chosen. `dropped`: the piece is already on its square. */
   onMove: (move: NormalMove, meta: { dropped: boolean }) => void;
+  /** The side that may choose a move while the other one thinks. Absent: no premoves. */
+  premovable?: () => Color | null;
+  /**
+   * A premove was chosen (`to` is the square clicked), or the one there was
+   * is taken back: null. Called with null also when there may be none.
+   */
+  onPremove?: (premove: { from: Square; to: Square } | null) => void;
 }
 
 const DRAG_THRESHOLD = 4;
@@ -47,22 +55,39 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     return cell ? squareAt(cell, board.orientation) : null;
   };
 
-  const mayMove = (square: Square): boolean => {
-    const side = options.movable();
+  /** True while the piece in hand is waiting for the opponent: its move is only a wish. */
+  let wishing = false;
+
+  /** What can be done with the piece on a square: move it, premove it, or nothing. */
+  const modeOf = (square: Square): 'move' | 'premove' | null => {
     const piece = board.position.board.get(square);
-    return !!piece && piece.color === board.position.turn && (side === 'both' || side === piece.color);
+    if (!piece) return null;
+    const side = options.movable();
+    if (piece.color === board.position.turn) return side === 'both' || side === piece.color ? 'move' : null;
+    return options.premovable?.() === piece.color ? 'premove' : null;
   };
+  const mayMove = (square: Square): boolean => modeOf(square) !== null;
 
   const select = (square: Square | null): void => {
     selected = square;
-    const list = square === null ? [] : board.targetsFrom(square);
+    wishing = square !== null && modeOf(square) === 'premove';
+    // For a premove every square the piece could ever reach is offered, whatever
+    // the position: nothing about the game is given away.
+    const list: Target[] =
+      square === null
+        ? []
+        : wishing
+          ? premoveSquares(board.position.board, square).map((to) => ({ square: to, move: { from: square, to }, capture: false, promotion: false }))
+          : board.targetsFrom(square);
     targets = new Map(list.map((t) => [t.square, t]));
     board.showTargets(list);
   };
 
   const commit = (target: Target, dropped: boolean): void => {
+    const wish = wishing;
     select(null);
-    if (target.promotion) openPicker(target);
+    if (wish) options.onPremove?.({ from: target.move.from, to: target.square });
+    else if (target.promotion) openPicker(target);
     else options.onMove(target.move, { dropped });
   };
 
@@ -133,6 +158,8 @@ export function attachInput(board: Board, options: InputOptions): () => void {
       commit(target, false);
       return;
     }
+    // Any other choice takes back the premove there was.
+    options.onPremove?.(null);
     if (!mayMove(square)) {
       select(null);
       return;
@@ -203,9 +230,9 @@ export function attachInput(board: Board, options: InputOptions): () => void {
       }
       const over = squareUnder(u, rect);
       const drop = over !== null && over !== square ? targets.get(over) : undefined;
-      // A promotion waits for the picker: the pawn goes back meanwhile.
-      settle(!drop || drop.promotion);
-      if (drop) commit(drop, !drop.promotion);
+      // A promotion waits for the picker, a premove for the opponent: the piece goes back meanwhile.
+      settle(!drop || drop.promotion || wishing);
+      if (drop) commit(drop, !drop.promotion && !wishing);
     };
 
     const onCancel = (): void => {
@@ -218,6 +245,14 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     host.addEventListener('pointermove', onMove);
     host.addEventListener('pointerup', onUp);
     host.addEventListener('pointercancel', onCancel);
+  };
+
+  // The right button takes back the premove, and lets go of the piece in hand.
+  const onContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+    endDrag?.();
+    select(null);
+    options.onPremove?.(null);
   };
 
   /* ---------- keyboard ---------- */
@@ -233,7 +268,8 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   const describe = (square: Square): string => {
     const target = selected !== null && square !== selected ? targets.get(square) : undefined;
     const text = speakSquare(square, board.position.board.get(square));
-    return target ? `${text}. ${target.capture ? 'Qui puoi prendere' : 'Qui puoi muovere'}` : text;
+    if (!target) return text;
+    return `${text}. ${wishing ? 'Qui puoi prenotare la mossa' : target.capture ? 'Qui puoi prendere' : 'Qui puoi muovere'}`;
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -259,7 +295,8 @@ export function attachInput(board: Board, options: InputOptions): () => void {
         select(square);
         const count = targets.size;
         const moves = count === 0 ? 'nessuna mossa' : count === 1 ? 'una mossa' : `${count} mosse`;
-        board.say(`${speakSquare(square, board.position.board.get(square))}: in mano, ${moves}`);
+        const hand = wishing ? 'in mano per la prossima mossa' : `in mano, ${moves}`;
+        board.say(`${speakSquare(square, board.position.board.get(square))}: ${hand}`);
       } else {
         const had = selected !== null;
         select(null);
@@ -281,12 +318,14 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     endDrag?.();
     closePicker();
     selected = null;
+    wishing = false;
     targets = new Map();
   });
 
   const role = host.getAttribute('role');
   host.addEventListener('pointerdown', onPointerDown);
   host.addEventListener('keydown', onKeyDown);
+  host.addEventListener('contextmenu', onContextMenu);
   host.classList.add('cb-live-input');
   // Arrow keys belong to the board while it has focus, also for screen readers.
   host.setAttribute('role', 'application');
@@ -301,6 +340,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     select(null);
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('keydown', onKeyDown);
+    host.removeEventListener('contextmenu', onContextMenu);
     host.classList.remove('cb-live-input');
     if (role) host.setAttribute('role', role);
     host.removeAttribute('tabindex');
