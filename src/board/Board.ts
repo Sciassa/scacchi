@@ -57,6 +57,7 @@ export class Board {
   #run = 0;
   #last: { from: Square; to: Square; kind: MoveKind } | null = null;
   #tag: HTMLElement | null = null;
+  #onStop = new Set<() => void>();
 
   readonly #stage: fx.Stage;
   readonly #marks: HTMLElement[];
@@ -174,6 +175,7 @@ export class Board {
    */
   stop(): number {
     this.#run++;
+    for (const listener of this.#onStop) listener();
     for (const a of this.host.getAnimations({ subtree: true })) a.cancel();
     for (const el of this.host.querySelectorAll('.cb-veil, .cb-ghost')) el.remove();
     this.#stage.overLayer.replaceChildren();
@@ -187,6 +189,16 @@ export class Board {
     this.clearTargets();
     for (const m of this.#marks) m.style.opacity = '0';
     return this.#run;
+  }
+
+  /**
+   * Calls `listener` whenever the board is stopped: a move is played or the
+   * position is replaced. Whatever was chosen on the old position is void.
+   * Returns a function that removes the listener.
+   */
+  onStop(listener: () => void): () => void {
+    this.#onStop.add(listener);
+    return () => this.#onStop.delete(listener);
   }
 
   destroy(): void {

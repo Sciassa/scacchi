@@ -197,10 +197,20 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     host.addEventListener('pointercancel', onCancel);
   };
 
+  // The position changed under the player's hand: drop the selection, the
+  // drag and the picker, which all refer to the old position.
+  const forget = board.onStop(() => {
+    endDrag?.();
+    closePicker();
+    selected = null;
+    targets = new Map();
+  });
+
   host.addEventListener('pointerdown', onPointerDown);
   host.classList.add('cb-live-input');
 
   return () => {
+    forget();
     endDrag?.();
     closePicker();
     select(null);

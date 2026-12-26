@@ -230,6 +230,18 @@ try {
   await sleep(250);
   check('an illegal drop puts the piece back', has(await readPieces(page), 'wp', 'd2') && !has(await readPieces(page), 'wp', 'd5'));
 
+  // A selection made on a position that is then replaced must not survive.
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  const e2 = await point(page, 'e2');
+  await page.mouse.click(e2.x, e2.y);
+  await page.getByRole('button', { name: 'La migliore', exact: true }).click();
+  await sleep(1500);
+  const stale = (await readPieces(page)).join();
+  const e4 = await point(page, 'e4');
+  await page.mouse.click(e4.x, e4.y);
+  await sleep(200);
+  check('an old selection is forgotten when the position changes', (await readPieces(page)).join() === stale);
+
   // en passant, castling
   await page.getByRole('button', { name: 'Posizione iniziale' }).click();
   for (const [a, b] of [['e2', 'e4'], ['a7', 'a6'], ['e4', 'e5'], ['d7', 'd5'], ['e5', 'd6']]) {
