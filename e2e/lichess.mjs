@@ -1,0 +1,147 @@
+/**
+ * The real client against a fake Lichess: the production build, with its
+ * Content-Security-Policy, in a Chromium that resolves lichess.org to
+ * e2e/fake-lichess.mjs. No account, no token of a real person, no network.
+ *
+ *   npm run build && npm run e2e
+ */
+import { startFakeLichess } from './fake-lichess.mjs';
+import { check, failed, launch, openPage, problems, says, settles, startApp } from './harness.mjs';
+
+const fake = await startFakeLichess();
+const app = await startApp(4175);
+const BASE = app.base;
+const browser = await launch(fake);
+
+/** Runs a group of checks; a crash in one group does not hide the others. */
+async function group(name, run) {
+  console.log(`\n# ${name}`);
+  fake.reset();
+  try {
+    await run();
+  } catch (error) {
+    check(`${name}: ran to the end`, false, String(error?.stack ?? error).split('\n').slice(0, 4).join(' | '));
+  }
+}
+
+const mainButton = (page) => page.locator('.go .b.main');
+const stored = (page) => page.evaluate(() => localStorage.getItem('scacchi:lichess'));
+/** Everything a secret could hide in: what was printed, and every address asked or shown. */
+const leaks = (seen, secrets) => {
+  const haystack = [...seen.console, ...seen.errors, ...seen.requests.filter((u) => !u.includes('/api/token') && !u.includes('?code=')), ...seen.urls.filter((u) => !u.includes('?code='))].join('\n');
+  return secrets.filter((s) => s && haystack.includes(s));
+};
+
+async function login(page) {
+  await mainButton(page).click();
+  return settles(() => page.locator('nav .account').isVisible(), 8000);
+}
+
+/* ------------------------------------------------------------------ */
+
+await group('Login, refusal, logout, expired token', async () => {
+  const { context, page, seen } = await openPage(browser);
+  await page.goto(`${BASE}#/gioca`);
+  check('logged out: the main action is the login', await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess'));
+  check('logged out: the demo is one discreet step away', await page.getByRole('button', { name: 'Prova la demo' }).isVisible());
+  check('logged out: nothing was asked to Lichess', fake.log.length === 0, JSON.stringify(fake.log));
+
+  // Refused on Lichess.
+  fake.oauth = 'deny';
+  await mainButton(page).click();
+  check('refusal: a clear message', await says(page, 'Non hai dato il permesso'));
+  check('refusal: the address is clean', await settles(() => page.url() === `${BASE}#/gioca`), page.url());
+  check('refusal: still a normal screen', (await mainButton(page).innerText()) === 'Accedi con Lichess');
+  check('refusal: no token was asked', fake.calls(/POST \/api\/token/).length === 0);
+
+  // Granted.
+  fake.oauth = 'grant';
+  check('login: the name appears in the bar', await login(page));
+  const asked = fake.authorizeRequests.at(-1);
+  check('login: Lichess was asked with PKCE S256 and our three permissions',
+    asked.response_type === 'code' && asked.client_id === 'sciassa-scacchi' && asked.code_challenge_method === 'S256' &&
+    asked.scope === 'board:play challenge:read challenge:write' && asked.redirect_uri === BASE && asked.state.length >= 16,
+    JSON.stringify(asked));
+  check('login: back where the user was, with nothing of the login in the address', page.url() === `${BASE}#/gioca`, page.url());
+  check('login: the name is the one of the account', (await page.locator('nav .account').innerText()).trim() === 'Tester');
+  check('login: the Rapid rating stands beside the chosen time', await says(page, 'Rapid · 1512'));
+  const saved = JSON.parse(await stored(page));
+  check('login: a long token is kept, in this browser only', saved.token.length > 512 && fake.tokens.has(saved.token));
+  check('login: the problem of the refusal is gone', !(await page.locator('.problem').count()));
+  check('login: one request at a time', fake.overlaps === 0);
+
+  // A reload keeps the session and asks the account again.
+  const before = fake.calls(/GET \/api\/account$/).length;
+  await page.reload();
+  check('reload: still logged in', await settles(() => page.locator('nav .account').isVisible()));
+  check('reload: the account is read again', await settles(() => fake.calls(/GET \/api\/account$/).length === before + 1));
+
+  // Logout revokes the token on Lichess.
+  await page.locator('nav .account').click();
+  check('logout: the first press only asks', await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?'));
+  await page.locator('nav .account').click();
+  check('logout: back to the login', await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess'));
+  check('logout: the token was revoked on Lichess', fake.calls(/DELETE \/api\/token/).length === 1 && !fake.tokens.has(saved.token));
+  check('logout: nothing is left in the browser', (await stored(page)) === null);
+
+  // Logout when Lichess cannot be reached: the local copy goes all the same.
+  await login(page);
+  const second = JSON.parse(await stored(page)).token;
+  fake.once(/DELETE \/api\/token/, 'drop');
+  await page.locator('nav .account').click();
+  await page.locator('nav .account').click();
+  check('logout offline: logged out here all the same', await settles(async () => (await stored(page)) === null && (await mainButton(page).innerText()) === 'Accedi con Lichess'));
+
+  // The token stops working: no refresh exists, so everything is forgotten.
+  await login(page);
+  const third = JSON.parse(await stored(page)).token;
+  fake.tokens.clear();
+  await page.reload();
+  check('expired token: asked to log in again', await says(page, 'Accedi di nuovo'));
+  check('expired token: forgotten', await settles(async () => (await stored(page)) === null && !(await page.locator('nav .account').count())));
+
+  // The code is no longer good when it comes back.
+  fake.codeLifetime = 0;
+  await mainButton(page).click();
+  check('expired code: a clear message', await says(page, 'Il codice di accesso è scaduto'));
+  check('expired code: clean address, normal screen', page.url() === `${BASE}#/gioca` && (await mainButton(page).innerText()) === 'Accedi con Lichess');
+  fake.codeLifetime = undefined;
+
+  // The page comes back with a code it never asked for (a reload half way, an old link).
+  const tokenCalls = fake.calls(/POST \/api\/token/).length;
+  await page.goto(`${BASE}?code=liu_stale&state=whatever#/aspetto`);
+  check('stale return: the address is cleaned at once', await settles(() => page.url() === `${BASE}#/aspetto`), page.url());
+  await page.goto(`${BASE}#/gioca`);
+  check('stale return: a clear message', await says(page, 'interrotto a metà'));
+  check('stale return: the code is not sent anywhere', fake.calls(/POST \/api\/token/).length === tokenCalls);
+
+  // An answer to somebody else's question: the state does not match.
+  await page.evaluate(() => sessionStorage.setItem('scacchi:oauth', JSON.stringify({ verifier: 'v'.repeat(43), state: 'mine', back: '#/gioca' })));
+  await page.goto(`${BASE}?code=liu_forged&state=theirs`);
+  check('wrong state: refused without asking a token', (await says(page, 'interrotto a metà')) && fake.calls(/POST \/api\/token/).length === tokenCalls);
+
+  // The demo still runs, without an account and without Lichess.
+  const calls = fake.log.length;
+  await page.goto(`${BASE}?demo#/gioca`);
+  await mainButton(page).click();
+  check('demo with ?demo: a game starts', await settles(async () => (await page.locator('[role=timer]').count()) === 2));
+  await page.goto(`${BASE}#/gioca`);
+  await page.getByRole('button', { name: 'Prova la demo' }).click();
+  check('demo without account: a game starts', await settles(async () => (await page.locator('[role=timer]').count()) === 2));
+  check('demo: Lichess is not contacted', fake.log.length === calls);
+
+  const secrets = [saved.token, second, third, ...fake.authorizeRequests.map((r) => r.code_challenge)];
+  check('no token in the console or in any address', leaks(seen, [saved.token, second, third]).length === 0);
+  check('no code left in the address bar', !seen.urls.at(-1).includes('code=') && secrets.length > 3);
+  const foreign = seen.requests.filter((u) => !u.startsWith('http://localhost:4175/') && !u.startsWith('https://lichess.org/') && !u.startsWith('data:') && !u.startsWith('blob:'));
+  check('requests go only to the app and to lichess.org', foreign.length === 0, foreign.join(' '));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await browser.close();
+await app.close();
+await fake.close();
+
+console.log(failed() ? `\n${failed()} check(s) failed` : '\nAll checks passed');
+process.exit(failed() ? 1 : 0);
