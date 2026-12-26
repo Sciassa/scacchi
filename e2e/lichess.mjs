@@ -139,6 +139,52 @@ await group('Login, refusal, logout, expired token', async () => {
   await context.close();
 });
 
+await group('The stream of events: one tab, reconnection, silence', async () => {
+  const first = await openPage(browser);
+  await first.page.goto(`${BASE}#/gioca`);
+  await login(first.page);
+  check('logged in: the stream of events opens', await settles(() => fake.open('event').length === 1));
+  check('the stream carries the token and is outside the queue', fake.calls(/GET \/api\/stream\/event/).every((e) => e.auth) && fake.overlaps === 0);
+
+  // A second tab of the same browser must not open a second stream.
+  const second = await openPage(browser, { context: first.context });
+  await second.page.goto(`${BASE}#/gioca`);
+  check('second tab: says the game is in the other tab', await says(second.page, 'La partita è nell’altra scheda'));
+  check('second tab: still one stream only', fake.open('event').length === 1 && fake.calls(/GET \/api\/stream\/event/).length === 1);
+  await second.page.getByRole('button', { name: 'Gioca qui' }).click();
+  check('"Gioca qui": the first tab gives way', await says(first.page, 'La partita è nell’altra scheda'));
+  check('"Gioca qui": one stream, now of the second tab', await settles(() => fake.open('event').length === 1 && fake.calls(/GET \/api\/stream\/event/).length === 2));
+  check('"Gioca qui": the second tab is a normal screen again', await settles(async () => !(await second.page.getByText('La partita è nell’altra scheda').count())));
+  await second.page.close();
+  check('the tab that plays is closed: the other one takes the stream back', await settles(() => fake.open('event').length === 1 && fake.calls(/GET \/api\/stream\/event/).length === 3, 8000));
+  check('back to a normal screen', await settles(async () => !(await first.page.getByText('La partita è nell’altra scheda').count())));
+
+  // The connection breaks: it comes back by itself, after about a second.
+  let opened = fake.calls(/GET \/api\/stream\/event/).length;
+  let at = Date.now();
+  fake.cut('event');
+  check('cut: the stream is opened again', await settles(() => fake.open('event').length === 1 && fake.calls(/GET \/api\/stream\/event/).length === opened + 1, 5000));
+  check('cut: not at once, and within a few seconds', Date.now() - at >= 900 && Date.now() - at < 4000, `${Date.now() - at} ms`);
+
+  // The connection stays open but nothing arrives any more, not even the empty lines.
+  fake.keepAlive = 1000;
+  fake.cut('event');
+  await settles(() => fake.open('event').length === 1, 5000);
+  opened = fake.calls(/GET \/api\/stream\/event/).length;
+  at = Date.now();
+  fake.stall('event');
+  const reopened = await settles(() => fake.calls(/GET \/api\/stream\/event/).length === opened + 1, 20_000);
+  check('silent stream: closed and opened again within 20 seconds', reopened, `${Date.now() - at} ms`);
+  check('silent stream: not before 15 seconds of silence', Date.now() - at >= 15_000, `${Date.now() - at} ms`);
+
+  // Logging out closes the stream.
+  await first.page.locator('nav .account').click();
+  await first.page.locator('nav .account').click();
+  check('logout: the stream is closed', await settles(() => fake.open('event').length === 0));
+  check('no errors in the console', problems(first.seen).length === 0, problems(first.seen).join(' | '));
+  await first.context.close();
+});
+
 await browser.close();
 await app.close();
 await fake.close();
