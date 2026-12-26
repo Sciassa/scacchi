@@ -3,6 +3,8 @@
   import { isTyping, openMusic, toggleFullscreen } from './ui/actions';
   import CommandPalette from './ui/CommandPalette.svelte';
   import type { Command } from './ui/commands';
+  import Fps from './ui/Fps.svelte';
+  import { fpsRequested } from './ui/fps';
   import Nav from './ui/Nav.svelte';
   import Notice from './ui/Notice.svelte';
   import { go, route } from './ui/router.svelte';
@@ -14,6 +16,7 @@
 
   let paletteOpen = $state(false);
   let shortcutsOpen = $state(false);
+  const fps = fpsRequested(location.search);
 
   const view = $derived(route.current.view);
   const section = $derived(sectionById(view));
@@ -110,9 +113,12 @@
 <CommandPalette bind:open={paletteOpen} {commands} />
 <Shortcuts bind:open={shortcutsOpen} />
 <Notice />
+{#if fps}<Fps />{/if}
 
 <style>
   main {
+    /* Views size themselves on the room they really have, not on the window. */
+    container: main / inline-size;
     padding-bottom: 72px;
     outline: none;
   }

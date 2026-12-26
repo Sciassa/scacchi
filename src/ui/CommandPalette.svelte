@@ -56,11 +56,16 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
 <dialog
   bind:this={dialog}
   aria-label="Cerca comandi"
-  onclose={() => (open = false)}
+  oncancel={() => (open = false)}
+  onclose={() => {
+    // This event arrives a moment after the dialog closed: if it has been
+    // opened again meanwhile, it stays open.
+    if (!dialog.open) open = false;
+  }}
   onclick={(e) => {
     if (e.target === dialog) open = false;
   }}

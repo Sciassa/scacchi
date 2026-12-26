@@ -127,169 +127,178 @@
     <BoardView label="Anteprima della scacchiera: puoi muovere i pezzi" {orientation} bind:board />
   </div>
 
-  <div class="settings">
-    <h1 class="title" id="aspetto-title">Aspetto</h1>
+  <div class="side">
+    <div class="settings">
+      <h1 class="title" id="aspetto-title">Aspetto</h1>
 
-    <div class="column">
-      <fieldset>
-        <legend>Scacchiera</legend>
-        <div class="swatches">
-          {#each BOARD_THEMES as theme (theme.id)}
-            <button
-              type="button"
-              class="pick"
-              aria-pressed={isTheme(theme.light, theme.dark)}
-              onclick={() => {
-                prefs.light = theme.light;
-                prefs.dark = theme.dark;
-              }}
-            >
-              {@render swatch(theme.light, theme.dark, prefs.pieces)}
-              {theme.name}
-            </button>
-          {/each}
-        </div>
-        <div class="colors">
-          <label><input type="color" bind:value={prefs.light} />Case chiare</label>
-          <label><input type="color" bind:value={prefs.dark} />Case scure</label>
-        </div>
-      </fieldset>
+      <!-- Near the board: what is read and pressed while looking at it. -->
+      <div class="column near">
+        <fieldset>
+          <legend>Animazioni</legend>
+          <div class="segment">
+            {#each MOTION as level (level.id)}
+              <button type="button" aria-pressed={prefs.motion === level.id} onclick={() => setMotion(level.id)}>
+                {level.name}
+              </button>
+            {/each}
+          </div>
+          {#if system.reducedMotion}
+            <p class="soft small">Il sistema chiede meno movimento: qui gli effetti restano spenti, qualunque scelta tu faccia.</p>
+          {/if}
+          <p class="sub">Rivedi una mossa con il suo effetto</p>
+          <div class="effects">
+            {#each LABELLED_KINDS as kind (kind)}
+              <button type="button" onclick={() => showEffect(kind)}>
+                <KindGlyph {kind} />
+                {KINDS[kind].label}
+              </button>
+            {/each}
+            <button type="button" class="plain" onclick={showWrong}>Risposta sbagliata</button>
+            <button type="button" class="plain" onclick={showHint}>Suggerimento</button>
+          </div>
+        </fieldset>
 
-      <fieldset>
-        <legend>Pezzi</legend>
-        <div class="swatches">
-          {#each PIECE_SET_IDS as id (id)}
-            <button type="button" class="pick" aria-pressed={prefs.pieces === id} onclick={() => (prefs.pieces = id)}>
-              {@render swatch(prefs.light, prefs.dark, id)}
-              {PIECE_SETS[id].name}
-            </button>
-          {/each}
-        </div>
-        <p class="soft small">
-          {PIECE_SETS[prefs.pieces].credit}
-          <a href={hrefFor('crediti')}>Tutti i crediti</a>
-        </p>
-      </fieldset>
+        <fieldset>
+          <legend>Scacchiera di prova</legend>
+          <p class="soft small">
+            Muovi i pezzi con un clic, trascinandoli o da tastiera, per sentire come risponde la scacchiera.
+          </p>
+          <div class="actions">
+            <button type="button" onclick={() => board?.setPosition()}>Posizione iniziale</button>
+            <button type="button" onclick={() => (orientation = opposite(orientation))}>Gira la scacchiera</button>
+            <button type="button" aria-pressed={prefs.coords} onclick={() => (prefs.coords = !prefs.coords)}>Coordinate</button>
+          </div>
+        </fieldset>
 
-      <fieldset>
-        <legend>Scacchiera di prova</legend>
-        <p class="soft small">Muovi i pezzi sulla scacchiera, con un clic o trascinandoli, per sentire come risponde.</p>
-        <div class="actions">
-          <button type="button" onclick={() => board?.setPosition()}>Posizione iniziale</button>
-          <button type="button" onclick={() => (orientation = opposite(orientation))}>Gira la scacchiera</button>
-          <button type="button" aria-pressed={prefs.coords} onclick={() => (prefs.coords = !prefs.coords)}>Coordinate</button>
-        </div>
-      </fieldset>
-    </div>
+        <fieldset>
+          <legend>Suoni</legend>
+          <div class="sound">
+            <button type="button" aria-pressed={prefs.sounds} onclick={toggleSounds}>Suoni delle mosse</button>
+            <label class={{ off: !prefs.sounds }}>
+              Volume
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                disabled={!prefs.sounds}
+                bind:value={prefs.volume}
+                onchange={() => playSound('tap')}
+              />
+            </label>
+          </div>
+        </fieldset>
 
-    <div class="column">
-      <fieldset>
-        <legend>Animazioni</legend>
-        <div class="segment">
-          {#each MOTION as level (level.id)}
-            <button type="button" aria-pressed={prefs.motion === level.id} onclick={() => setMotion(level.id)}>
-              {level.name}
-            </button>
-          {/each}
-        </div>
-        {#if system.reducedMotion}
-          <p class="soft small">Il sistema chiede meno movimento: qui gli effetti restano spenti, qualunque scelta tu faccia.</p>
-        {/if}
-        <p class="sub">Rivedi una mossa con il suo effetto</p>
-        <div class="effects">
-          {#each LABELLED_KINDS as kind (kind)}
-            <button type="button" onclick={() => showEffect(kind)}>
-              <KindGlyph {kind} />
-              {KINDS[kind].label}
-            </button>
-          {/each}
-          <button type="button" class="plain" onclick={showWrong}>Risposta sbagliata</button>
-          <button type="button" class="plain" onclick={showHint}>Suggerimento</button>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Suoni</legend>
-        <div class="sound">
-          <button type="button" aria-pressed={prefs.sounds} onclick={toggleSounds}>Suoni delle mosse</button>
-          <label class={{ off: !prefs.sounds }}>
-            Volume
+        <fieldset>
+          <legend>La mia musica</legend>
+          <p class="soft small">
+            Salva il link di una playlist: «Apri la mia musica» la apre in un’altra finestra, da affiancare all’app.
+          </p>
+          <form
+            class="music"
+            onsubmit={(e) => {
+              e.preventDefault();
+              saveMusic();
+            }}
+          >
             <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              disabled={!prefs.sounds}
-              bind:value={prefs.volume}
-              onchange={() => playSound('tap')}
+              type="url"
+              aria-label="Link della playlist"
+              aria-invalid={musicError !== ''}
+              aria-describedby={musicError ? 'music-error' : undefined}
+              placeholder="https://…"
+              autocomplete="off"
+              spellcheck="false"
+              bind:value={musicDraft}
             />
-          </label>
+            <button type="submit">Salva</button>
+            <button type="button" disabled={!prefs.musicUrl} onclick={() => openMusic(prefs.musicUrl)}>
+              Apri la mia musica
+            </button>
+          </form>
+          {#if musicError}<p class="error small" id="music-error" role="alert">{musicError}</p>{/if}
+        </fieldset>
+
+        <div class="actions">
+          <button type="button" onclick={resetPrefs}>Torna ai valori iniziali</button>
         </div>
-      </fieldset>
+      </div>
 
-      <fieldset>
-        <legend>La mia musica</legend>
-        <p class="soft small">
-          Salva il link di una playlist: «Apri la mia musica» la apre in un’altra finestra, da affiancare all’app.
-        </p>
-        <form
-          class="music"
-          onsubmit={(e) => {
-            e.preventDefault();
-            saveMusic();
-          }}
-        >
-          <input
-            type="url"
-            aria-label="Link della playlist"
-            aria-invalid={musicError !== ''}
-            aria-describedby={musicError ? 'music-error' : undefined}
-            placeholder="https://…"
-            autocomplete="off"
-            spellcheck="false"
-            bind:value={musicDraft}
-          />
-          <button type="submit">Salva</button>
-          <button type="button" disabled={!prefs.musicUrl} onclick={() => openMusic(prefs.musicUrl)}>
-            Apri la mia musica
-          </button>
-        </form>
-        {#if musicError}<p class="error small" id="music-error" role="alert">{musicError}</p>{/if}
-      </fieldset>
+      <!-- Further away: large samples, readable at a glance. -->
+      <div class="column far">
+        <fieldset>
+          <legend>Scacchiera</legend>
+          <div class="swatches boards">
+            {#each BOARD_THEMES as theme (theme.id)}
+              <button
+                type="button"
+                class="pick"
+                aria-pressed={isTheme(theme.light, theme.dark)}
+                onclick={() => {
+                  prefs.light = theme.light;
+                  prefs.dark = theme.dark;
+                }}
+              >
+                {@render swatch(theme.light, theme.dark, prefs.pieces)}
+                {theme.name}
+              </button>
+            {/each}
+          </div>
+          <div class="colors">
+            <label><input type="color" bind:value={prefs.light} />Case chiare</label>
+            <label><input type="color" bind:value={prefs.dark} />Case scure</label>
+          </div>
+        </fieldset>
 
-      <div class="actions">
-        <button type="button" onclick={resetPrefs}>Torna ai valori iniziali</button>
+        <fieldset>
+          <legend>Pezzi</legend>
+          <div class="swatches sets">
+            {#each PIECE_SET_IDS as id (id)}
+              <button type="button" class="pick" aria-pressed={prefs.pieces === id} onclick={() => (prefs.pieces = id)}>
+                {@render swatch(prefs.light, prefs.dark, id)}
+                {PIECE_SETS[id].name}
+              </button>
+            {/each}
+          </div>
+          <p class="soft small">
+            {PIECE_SETS[prefs.pieces].credit}
+            <a href={hrefFor('crediti')}>Tutti i crediti</a>
+          </p>
+        </fieldset>
       </div>
     </div>
   </div>
 </section>
 
 <style>
-  .aspetto {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+  /*
+   * The board takes the height of the window; the settings take what is left.
+   * Sizes follow the space this view really has (container queries), so a
+   * window docked beside another one keeps the board as large as before.
+   */
+  .stage {
+    width: min(100cqw - 2 * var(--s4), 100dvh - 2 * var(--s4) - 72px);
+    margin: var(--s4) auto;
   }
-  .settings {
-    display: grid;
-    align-content: start;
-    gap: 26px;
-    padding: 0 18px 24px;
+  .side {
+    container: side / inline-size;
+    padding: var(--s2) var(--s4) var(--s5);
   }
+  .settings,
   .column {
     display: grid;
     align-content: start;
-    gap: 26px;
+    gap: var(--s6);
   }
   fieldset {
     display: grid;
-    gap: 12px;
+    gap: var(--s3);
     margin: 0;
     padding: 0;
     border: 0;
   }
   legend {
-    padding: 0 0 10px;
+    padding: 0 0 var(--s2);
     font-size: 1.08em;
     font-weight: 600;
   }
@@ -299,7 +308,7 @@
     text-wrap: pretty;
   }
   .sub {
-    margin-top: 8px;
+    margin-top: var(--s2);
     font-weight: 500;
   }
   .error {
@@ -309,12 +318,12 @@
   /* board and piece pickers */
   .swatches {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: var(--s3);
   }
   .pick {
     display: block;
-    padding: 8px;
+    padding: var(--s2);
     background: var(--panel);
     line-height: 1.3;
     text-align: left;
@@ -327,10 +336,13 @@
     color: var(--ink);
     box-shadow: 0 0 0 2px var(--ink);
   }
+  .pick:focus-visible {
+    outline-offset: 4px;
+  }
   .quad {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    margin-bottom: 8px;
+    margin-bottom: var(--s2);
     overflow: hidden;
     border-radius: 3px;
   }
@@ -341,12 +353,12 @@
   .colors {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px 22px;
+    gap: var(--s2) var(--s5);
   }
   .colors label {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--s3);
   }
   .colors input {
     width: 52px;
@@ -360,23 +372,22 @@
   /* animations */
   .segment {
     display: flex;
-    gap: 6px;
-    max-width: 420px;
+    gap: var(--s2);
   }
   .segment button {
     flex: 1 1 0;
-    padding: 0 10px;
+    padding: 0 var(--s2);
   }
   .effects {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--s2);
   }
   .effects button {
-    padding: 0 14px 0 8px;
+    padding: 0 var(--s4) 0 var(--s2);
   }
   .effects .plain {
-    padding: 0 14px;
+    padding: 0 var(--s4);
   }
 
   /* sound and music */
@@ -384,67 +395,73 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 22px;
+    gap: var(--s2) var(--s5);
   }
   .sound label {
     display: flex;
+    flex: 1 1 200px;
     align-items: center;
-    gap: 12px;
+    gap: var(--s3);
     min-height: var(--hit);
   }
   .sound label.off {
     color: var(--soft);
   }
   .sound input {
-    width: 180px;
+    flex: 1 1 0;
+    max-width: 240px;
     accent-color: var(--ink);
   }
   .music {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--s2);
   }
   .music input {
     flex: 1 1 220px;
   }
 
-  @media (min-width: 760px) {
+  /* Board and settings side by side, as soon as a column fits beside the board. */
+  @container main (min-width: 800px) {
     .aspetto {
+      display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      gap: 0;
       height: 100dvh;
     }
     .stage {
       align-self: center;
-      width: min(100dvh - 32px, 46vw);
-      margin: 16px;
+      width: min(100dvh - 2 * var(--s4), 100cqw - 340px - 2 * var(--s4));
+      margin: var(--s4);
     }
-    .settings {
-      padding: 16px 24px;
+    .side {
+      padding: var(--s4) var(--s5) var(--s4) var(--s2);
       overflow-y: auto;
       scrollbar-width: thin;
       scrollbar-color: #3a414b transparent;
     }
-  }
-  @media (min-width: 1500px) and (min-aspect-ratio: 19/10) {
-    .stage {
-      width: min(100dvh - 3.6vh, 42vw);
-      margin: 0 1.2vw 0 1.4vw;
-    }
     .settings {
-      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      min-height: 100%;
       align-content: center;
-      gap: 3vh 3vw;
-      padding: 2vh 2.4vw 2vh 1.2vw;
+    }
+  }
+
+  /*
+   * Room for two columns. Text and buttons stay within about 500px of the
+   * board; the far column holds the large samples and grows with the window.
+   */
+  @container side (min-width: 880px) {
+    .settings {
+      grid-template-columns: minmax(0, 30em) minmax(0, 46em);
+      column-gap: var(--s7);
     }
     .settings h1 {
       grid-column: 1 / -1;
     }
-    .column {
-      gap: 3.2vh;
-    }
-    .swatches {
+    .boards {
       grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .sets {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 </style>

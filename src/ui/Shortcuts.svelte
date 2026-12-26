@@ -9,6 +9,8 @@
     { keys: ['F'], does: 'Schermo intero' },
     { keys: ['?'], does: 'Mostra questo elenco' },
     { keys: ['Esc'], does: 'Chiudi una finestra o annulla una promozione' },
+    { keys: ['←', '↑', '↓', '→'], does: 'Sulla scacchiera: sposta il cursore' },
+    { keys: ['Invio'], does: 'Sulla scacchiera: prendi il pezzo, poi posalo' },
   ];
 
   $effect(() => {
@@ -17,11 +19,15 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
   bind:this={dialog}
   aria-labelledby="shortcuts-title"
-  onclose={() => (open = false)}
+  oncancel={() => (open = false)}
+  onclose={() => {
+    // This event arrives a moment after the dialog closed: if it has been
+    // opened again meanwhile, it stays open.
+    if (!dialog.open) open = false;
+  }}
   onclick={(e) => {
     if (e.target === dialog) open = false;
   }}
@@ -38,7 +44,7 @@
         </div>
       {/each}
     </dl>
-    <form method="dialog"><button class="primary">Chiudi</button></form>
+    <div><button type="button" class="primary" onclick={() => (open = false)}>Chiudi</button></div>
   </div>
 </dialog>
 
@@ -77,7 +83,7 @@
     display: flex;
     gap: 6px;
   }
-  form {
+  .box > div:last-child {
     justify-self: end;
   }
 </style>
