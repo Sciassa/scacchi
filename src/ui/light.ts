@@ -66,7 +66,20 @@ export function glowFor(color: string): Glow {
   };
 }
 
-/** Share of the starting time below which a clock is short: the column turns amber. */
+/** The clock digits of a side that is short of time. Lighter than the light they stand on. */
+export const AMBER_TEXT = '#ffc14d';
+
+/**
+ * The amber column of a side short of time. Its clock turns amber too, so the
+ * column may only be as strong as amber digits, and primary text, can bear.
+ */
+export function lowGlow(): Pick<Glow, 'idle' | 'active'> {
+  const base = glowFor(AMBER);
+  const digits = maxGlow(AMBER, AMBER_TEXT);
+  return { idle: Math.min(base.idle, digits), active: Math.min(base.active, digits) };
+}
+
+/** Share of the starting time below which a clock is short: column and digits turn amber. */
 export const LOW_TIME = 0.1;
 
 export const isLow = (remaining: number, total: number): boolean => total > 0 && remaining / total < LOW_TIME;

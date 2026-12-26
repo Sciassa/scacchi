@@ -8,7 +8,7 @@
   import { onMount } from 'svelte';
 
   import { prefs, system } from '../store/prefs.svelte';
-  import { allowedScene, AMBER, glowFor, lampFor, type Lamp } from './light';
+  import { allowedScene, glowFor, lampFor, lowGlow, type Lamp } from './light';
   import { light } from './light.svelte';
   import { travelsWithBoard } from './stage.svelte';
   import TimeColumn from './TimeColumn.svelte';
@@ -16,7 +16,7 @@
   let halo: HTMLDivElement;
   onMount(() => travelsWithBoard(halo));
 
-  const amber = glowFor(AMBER);
+  const amber = lowGlow();
 
   // Two lamps: the lit one and the one that is being prepared in the dark.
   const OFF: Lamp = { color: 'var(--board-dark)', opacity: 0 };
@@ -28,7 +28,10 @@
     // Read here so the lamps follow the board colour and the intensity of effects.
     const boardGlow = glowFor(prefs.dark).rest;
     const force = prefs.motion === 'sobria' ? 0.45 : 1;
-    const wanted = lampFor(allowedScene(light.scene, light.live), boardGlow, force);
+    const scene = allowedScene(light.scene, light.live);
+    const wanted = lampFor(scene, boardGlow, force);
+    // At its peak the light only bears primary text: secondary text turns primary with it.
+    document.documentElement.classList.toggle('lit', scene.type === 'judgement' && scene.level === 'flash');
     if (wanted.opacity === 0) {
       pair[lit] = { ...pair[lit], opacity: 0 };
     } else {

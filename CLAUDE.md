@@ -71,4 +71,11 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - Le icone sono Phosphor (`@phosphor-icons/core`), incorporate da `ui/icons.ts`: contorno di base, piena quando attiva, sempre con l'etichetta.
 - La partita in Gioca vive in `play/session.svelte.ts` e sopravvive al cambio di sezione. Per ora è solo la partita demo; la fase 1 riempirà lo stesso `Game` con le partite di Lichess.
 - Durante una partita ogni mossa si gioca con il giudizio neutro (`good`, o `mate`): nessuna etichetta, nessun colore di giudizio.
-- Aspetto, Crediti, Cerca e Scorciatoie non sono ancora ridisegnati: usano la classe `.legacy` e i vecchi nomi dei token in fondo a `tokens.css` e `base.css`. Vanno tolti quando quelle schermate vengono rifatte.
+- Sotto il 10% del tempo le cifre dell'orologio usano `--amber-text`, a ogni misura; la colonna ambra è limitata da `lowGlow` (`ui/light.ts`) perché quelle cifre restino AA.
+- La linea in cima alla colonna del tempo vive solo nel margine tra scacchiera e contenuti (`--gutter-left`, `--gutter-right`) e lì sfuma: nessun testo può stare in quel margine. Lo verifica `e2e/run.mjs` a ogni misura.
+- La luce di una mossa giudicata viene da `lightCues` e `playLight` (`ui/moveLight.ts`, con test): la usa l'anteprima di Aspetto e la userà Rivedi. Al picco (`flash`) la classe `lit` rende primario anche il testo secondario.
+- Controlli condivisi: `Segmented.svelte` (scelta tra poche voci), `Switch.svelte` (acceso/spento), `Strip.svelte` (campioni grandi a scelta singola), `.quiet` (azione di solo testo e icona, per ciò che si usa di rado), `dialog.sheet` (Cerca e Scorciatoie).
+- Aspetto sta tutta nello schermo a 21:9 senza scorrere, anche in finestra affiancata; scorre solo su portatile e telefono. Lo verifica `e2e/run.mjs`.
+- In `e2e/run.mjs` ogni controllo che segue un tasto o un clic aspetta lo stato con `settles` (o `says`, `openSearch`): mai leggere indirizzo, DOM o `localStorage` subito dopo un gesto.
+- Il tempo che passa si prova in browser con l'orologio finto di Playwright (`page.clock`): le animazioni WAAPI però restano in tempo reale.
+- «Torna ai valori iniziali» non tocca il link della musica: non fa parte dell'aspetto.

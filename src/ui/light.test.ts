@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LABELLED_KINDS } from '../board/kinds';
 import { BOARD_THEMES } from '../store/prefs';
 import { blend, contrast } from './color';
-import { allowedScene, AMBER, FLOOR, glowFor, INK, isLow, KIND_LIGHT, lampFor, maxGlow, SOFT } from './light';
+import { allowedScene, AMBER, AMBER_TEXT, FLOOR, glowFor, INK, isLow, KIND_LIGHT, lampFor, lowGlow, maxGlow, SOFT } from './light';
 import tokens from './tokens.css?raw';
 
 const token = (name: string): string => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(tokens)![1]!;
@@ -34,6 +34,7 @@ describe('glow', () => {
     expect(INK).toBe(token('ink'));
     expect(SOFT).toBe(token('soft'));
     expect(AMBER).toBe(token('amber'));
+    expect(AMBER_TEXT).toBe(token('amber-text'));
   });
 
   it('keeps text readable on the light of every board, at AA', () => {
@@ -94,5 +95,27 @@ describe('low time', () => {
     expect(isLow(89_000, 900_000)).toBe(true);
     expect(isLow(90_000, 900_000)).toBe(false);
     expect(isLow(0, 0)).toBe(false);
+  });
+});
+
+describe('short of time', () => {
+  const low = lowGlow();
+
+  it('keeps amber digits at AA on the amber column, running or waiting', () => {
+    for (const alpha of [low.active, low.idle]) {
+      expect(contrast(blend(FLOOR, AMBER, alpha), AMBER_TEXT)).toBeGreaterThanOrEqual(4.5);
+    }
+    // In one column there is no light behind the clock.
+    expect(contrast(FLOOR, AMBER_TEXT)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps the other texts of the zone at AA as well', () => {
+    expect(contrast(blend(FLOOR, AMBER, low.active), INK)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(blend(FLOOR, AMBER, low.idle), SOFT)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('still lights the column clearly', () => {
+    expect(low.active).toBeGreaterThanOrEqual(0.4);
+    expect(low.active).toBeGreaterThan(low.idle);
   });
 });

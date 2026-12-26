@@ -73,6 +73,11 @@ describe('design tokens', () => {
     expect(textOnLight('#ebecd0')).toBe(token('on-light'));
   });
 
+  it('keeps error messages readable on the floor and on a sheet', () => {
+    expect(contrast(token('floor'), token('danger-text'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('sheet'), token('danger-text'))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('keeps the low-time amber readable as text', () => {
     expect(contrast(token('floor'), token('amber'))).toBeGreaterThanOrEqual(4.5);
   });

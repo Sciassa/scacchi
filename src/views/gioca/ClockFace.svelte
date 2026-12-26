@@ -54,11 +54,14 @@
   span.colon {
     width: 0.34em;
   }
-  /* Without the column of light beside it, the clock itself turns amber. */
+  /*
+   * Short of time: the digits turn amber, waiting or running, at every size.
+   * The amber column behind them is kept weak enough for AA (lowGlow).
+   */
+  .clock.low {
+    color: var(--amber-text);
+  }
   :global(.narrow-layout) .clock {
     font-size: 4.2rem;
-  }
-  :global(.narrow-layout) .clock.low {
-    color: var(--amber);
   }
 </style>

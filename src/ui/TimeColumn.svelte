@@ -70,11 +70,13 @@
     left: var(--rail);
     width: calc(var(--bx) - var(--rail));
     --dir: to left;
+    --gutter: var(--gutter-left);
   }
   .column.right {
     left: calc(var(--bx) + var(--bs));
     right: 0;
     --dir: to right;
+    --gutter: var(--gutter-right);
   }
   .level,
   .tone {
@@ -113,18 +115,31 @@
   .low.running .tone.amber {
     opacity: 1;
   }
-  /* The surface of the column: a thin line of the light squares' colour. */
+  /*
+   * The surface of the column: a short line of the light squares' colour. It
+   * starts at the board and fades out inside the gutter, before any text.
+   */
   .level::after {
     content: '';
     position: absolute;
-    inset: 0 0 auto;
+    top: 0;
+    width: calc(var(--gutter) * 0.85);
     height: 2px;
-    background: linear-gradient(var(--dir), var(--board-light), transparent 80%);
+    background: linear-gradient(var(--dir), var(--board-light), transparent);
     opacity: 0.35;
     transition: opacity 0.4s ease;
   }
+  .left .level::after {
+    right: 0;
+  }
+  .right .level::after {
+    left: 0;
+  }
   .running .level::after {
     opacity: 1;
+  }
+  .low .level::after {
+    background: linear-gradient(var(--dir), var(--amber-text), transparent);
   }
   :global(.calm) .tone,
   :global(.calm) .level::after {

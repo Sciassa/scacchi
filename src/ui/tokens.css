@@ -67,7 +67,11 @@
 
   /* states */
   --amber: #e2a52b;
+  /* Clock digits when time is short: a lighter amber, readable on the amber light. */
+  --amber-text: #ffc14d;
   --danger: #cf4046;
+  /* The same red as text on the floor: lighter, to stay readable. */
+  --danger-text: #ff8f8f;
 
   /* Spaces come only from this scale: 4 8 12 16 24 32 48 at a 16px text. */
   --s1: 0.25rem;
@@ -93,13 +97,12 @@
   --settle: 340ms;
   --out: cubic-bezier(0.2, 0.85, 0.2, 1);
 
-  /* Old names, still used by the screens waiting to be redrawn. Remove with them. */
-  --bg: var(--floor);
-  --panel: var(--sheet);
-  --raised: #262926;
-  --radius: var(--r-control);
-  --fast: var(--quick);
-  --ease: var(--out);
+  /*
+   * The strip between the board and the content beside it. The top line of a
+   * time column lives inside it, so it never crosses a text.
+   */
+  --gutter-left: clamp(0.9rem, (var(--bx) - var(--rail)) * 0.09, 2.6rem);
+  --gutter-right: clamp(0.9rem, (100vw - var(--bx) - var(--bs)) * 0.09, 2.6rem);
 
   /* Where the board is. Written by ui/stage.svelte.ts. */
   --bx: 0px;

@@ -112,6 +112,65 @@ button {
   font-stretch: 108%;
 }
 
+/*
+ * A quiet action: text and an icon, without a surface. For what is used
+ * rarely and must not compete with the controls.
+ */
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--hit);
+  color: var(--soft);
+  font-weight: 540;
+  text-decoration: none;
+}
+.quiet:hover {
+  color: var(--ink);
+}
+.quiet .icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+/* A slider: a thin line and a knob. */
+input[type='range'] {
+  height: var(--hit);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fill-2);
+}
+input[type='range']::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fill-2);
+}
+input[type='range']::-webkit-slider-thumb {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: calc(1px - 0.55rem);
+  border-radius: 50%;
+  background: var(--ink);
+  appearance: none;
+}
+input[type='range']::-moz-range-thumb {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+input[type='range']:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 input[type='text'],
 input[type='url'],
 input[type='search'] {
@@ -139,6 +198,37 @@ kbd {
   font-weight: 560;
   line-height: 1.7;
   text-align: center;
+}
+
+/*
+ * A sheet: what opens above the app for a moment (search, shortcuts). The only
+ * surface that is not a control.
+ */
+dialog.sheet {
+  max-height: 84vh;
+  padding: 0;
+  border: 0;
+  border-radius: 1.4rem;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow:
+    0 2.4rem 5rem -1rem #000c,
+    0 0 0 1px #ffffff14;
+}
+dialog.sheet::backdrop {
+  background: #060706c4;
+}
+dialog.sheet[open] {
+  animation: sheet-in var(--settle) var(--out);
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.6rem) scale(0.985);
+  }
+}
+.calm dialog.sheet[open] {
+  animation: none;
 }
 
 /* One typeface, three widths. */
@@ -186,13 +276,13 @@ kbd {
   width: calc(var(--bx) - var(--rail));
   /* Side padding gives way first when a docked window leaves little room. */
   --room: calc(var(--bx) - var(--rail));
-  padding: 3vh clamp(0.9rem, var(--room) * 0.09, 2.6rem) 3vh clamp(0.7rem, var(--room) * 0.07, 2rem);
+  padding: 3vh var(--gutter-left) 3vh clamp(0.7rem, var(--room) * 0.07, 2rem);
 }
 .zone.right {
   left: calc(var(--bx) + var(--bs));
   right: 0;
   --room: calc(100vw - var(--bx) - var(--bs));
-  padding: 3vh clamp(0.8rem, var(--room) * 0.08, 2.4rem) 3vh clamp(0.9rem, var(--room) * 0.09, 2.6rem);
+  padding: 3vh clamp(0.8rem, var(--room) * 0.08, 2.4rem) 3vh var(--gutter-right);
 }
 
 /* Narrow windows: one column, the board in the flow, the bar at the bottom. */
@@ -208,48 +298,17 @@ kbd {
   width: auto;
 }
 
+/*
+ * At the peak of a judgement the light is strong: it bears primary text only,
+ * so for that moment secondary text is primary too (set by Light.svelte).
+ */
+.lit {
+  --soft: var(--ink);
+}
+
 /* Animations switched off, here or in the system: every state is reached at once. */
 .calm *,
 .calm *::before,
 .calm *::after {
   transition-duration: 0.01ms !important;
-}
-
-/* ---- Old look, for the screens waiting to be redrawn. Remove with them. ---- */
-.legacy button,
-.legacy .button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5em;
-  min-height: var(--hit);
-  padding: 0 1rem;
-  border-radius: var(--r-control);
-  background: var(--fill);
-  font-weight: 560;
-  text-decoration: none;
-}
-.legacy button:hover,
-.legacy .button:hover {
-  background: var(--fill-2);
-}
-.legacy button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.legacy button.primary,
-.legacy button[aria-pressed='true'] {
-  background: var(--board-light);
-  color: var(--on-light);
-}
-.legacy .title {
-  font-size: 2.6rem;
-  font-weight: 640;
-  font-stretch: 112%;
-  line-height: 1.04;
-}
-.legacy .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
 }

@@ -53,14 +53,14 @@
   });
 </script>
 
-<aside class="fps num" aria-label="Misura della fluidità">
+<aside class="fps" aria-label="Misura della fluidità">
   <dl>
     <div><dt>Frequenza</dt><dd>{stats.hz} Hz</dd></div>
     <div><dt>Fotogramma medio</dt><dd>{ms(stats.mean)} ms</dd></div>
     <div><dt>Il più lungo</dt><dd>{ms(stats.worst)} ms</dd></div>
     <div><dt>Saltati</dt><dd>{skipped}</dd></div>
   </dl>
-  <button type="button" onclick={() => reset++}>Azzera</button>
+  <button type="button" class="b" onclick={() => reset++}>Azzera</button>
 </aside>
 
 <style>
@@ -73,8 +73,9 @@
     gap: var(--s2);
     width: 17em;
     padding: var(--s3);
-    border-radius: var(--radius);
-    background: var(--panel);
+    border-radius: var(--r-control);
+    background: var(--sheet);
+    font-variant-numeric: tabular-nums;
     box-shadow: 0 0 0 1px var(--line);
     font-size: max(0.9em, 13px);
     line-height: 1.5;
