@@ -1,0 +1,76 @@
+/**
+ * Icons: Phosphor (MIT), outline by default and filled when active.
+ * Only the ones listed here end up in the build. Always shown with a label.
+ */
+import arrowCounterClockwise from '@phosphor-icons/core/assets/regular/arrow-counter-clockwise.svg?raw';
+import barbellFill from '@phosphor-icons/core/assets/fill/barbell-fill.svg?raw';
+import barbell from '@phosphor-icons/core/assets/regular/barbell.svg?raw';
+import binocularsFill from '@phosphor-icons/core/assets/fill/binoculars-fill.svg?raw';
+import binoculars from '@phosphor-icons/core/assets/regular/binoculars.svg?raw';
+import broadcastFill from '@phosphor-icons/core/assets/fill/broadcast-fill.svg?raw';
+import broadcast from '@phosphor-icons/core/assets/regular/broadcast.svg?raw';
+import cornersIn from '@phosphor-icons/core/assets/regular/corners-in.svg?raw';
+import cornersOut from '@phosphor-icons/core/assets/regular/corners-out.svg?raw';
+import cpuFill from '@phosphor-icons/core/assets/fill/cpu-fill.svg?raw';
+import cpu from '@phosphor-icons/core/assets/regular/cpu.svg?raw';
+import flag from '@phosphor-icons/core/assets/regular/flag.svg?raw';
+import handshake from '@phosphor-icons/core/assets/regular/handshake.svg?raw';
+import magnifyingGlass from '@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw';
+import musicNotes from '@phosphor-icons/core/assets/regular/music-notes.svg?raw';
+import paletteFill from '@phosphor-icons/core/assets/fill/palette-fill.svg?raw';
+import palette from '@phosphor-icons/core/assets/regular/palette.svg?raw';
+import playFill from '@phosphor-icons/core/assets/fill/play-fill.svg?raw';
+import shuffleFill from '@phosphor-icons/core/assets/fill/shuffle-fill.svg?raw';
+import shuffle from '@phosphor-icons/core/assets/regular/shuffle.svg?raw';
+import swordFill from '@phosphor-icons/core/assets/fill/sword-fill.svg?raw';
+import sword from '@phosphor-icons/core/assets/regular/sword.svg?raw';
+import treeStructureFill from '@phosphor-icons/core/assets/fill/tree-structure-fill.svg?raw';
+import treeStructure from '@phosphor-icons/core/assets/regular/tree-structure.svg?raw';
+import userPlusFill from '@phosphor-icons/core/assets/fill/user-plus-fill.svg?raw';
+import userPlus from '@phosphor-icons/core/assets/regular/user-plus.svg?raw';
+
+const SOURCES = {
+  'arrow-counter-clockwise': arrowCounterClockwise,
+  barbell,
+  'barbell-fill': barbellFill,
+  binoculars,
+  'binoculars-fill': binocularsFill,
+  broadcast,
+  'broadcast-fill': broadcastFill,
+  'corners-in': cornersIn,
+  'corners-out': cornersOut,
+  cpu,
+  'cpu-fill': cpuFill,
+  flag,
+  handshake,
+  'magnifying-glass': magnifyingGlass,
+  'music-notes': musicNotes,
+  palette,
+  'palette-fill': paletteFill,
+  'play-fill': playFill,
+  shuffle,
+  'shuffle-fill': shuffleFill,
+  sword,
+  'sword-fill': swordFill,
+  'tree-structure': treeStructure,
+  'tree-structure-fill': treeStructureFill,
+  'user-plus': userPlus,
+  'user-plus-fill': userPlusFill,
+} as const;
+
+export type IconName = keyof typeof SOURCES;
+
+/** The `d` of every path in a Phosphor file. Their viewBox is always 0 0 256 256. */
+export function pathsOf(svg: string): string[] {
+  return Array.from(svg.matchAll(/<path[^>]*\sd="([^"]+)"/g), (m) => m[1]!);
+}
+
+const PATHS = Object.fromEntries(Object.entries(SOURCES).map(([name, svg]) => [name, pathsOf(svg)])) as Record<
+  IconName,
+  string[]
+>;
+
+export const iconPaths = (name: IconName): readonly string[] => PATHS[name];
+
+/** The filled twin of an icon, when the build carries one. */
+export const filled = (name: IconName): IconName => (`${name}-fill` in PATHS ? (`${name}-fill` as IconName) : name);

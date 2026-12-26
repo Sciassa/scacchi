@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PIECE_SET_IDS, PIECE_SETS } from '../../board/pieces';
   import { hrefFor } from '../../ui/route';
+  import { zoneIn, zoneOut } from '../../ui/transitions';
 
   interface Credit {
     readonly what: string;
@@ -20,11 +21,18 @@
     },
     { what: 'Svelte', who: 'Autori di Svelte', license: 'MIT', link: 'https://svelte.dev', note: 'Interfaccia.' },
     {
-      what: 'Geist',
-      who: 'The Geist Project Authors',
+      what: 'Mona Sans',
+      who: 'The Mona Sans Project Authors',
       license: 'SIL Open Font License 1.1',
-      link: 'https://github.com/vercel/geist-font',
-      note: 'Il carattere di tutta l’app.',
+      link: 'https://github.com/github/mona-sans',
+      note: 'Il carattere di tutta l’app, in tre larghezze.',
+    },
+    {
+      what: 'Phosphor Icons',
+      who: 'Phosphor Icons',
+      license: 'MIT',
+      link: 'https://phosphoricons.com',
+      note: 'Le icone.',
     },
   ];
 
@@ -40,9 +48,9 @@
   });
 </script>
 
-<section class="credits" aria-labelledby="credits-title">
+<section class="zone right legacy credits" aria-labelledby="credits-title" in:zoneIn out:zoneOut>
   <header>
-    <h1 class="title" id="credits-title">Crediti</h1>
+    <h2 class="title" id="credits-title">Crediti</h2>
     <p class="lead">
       Scacchi è software libero, distribuito con licenza GNU GPL versione 3 o successiva. Non è affiliato a Lichess.
     </p>
@@ -88,8 +96,10 @@
   .credits {
     display: grid;
     align-content: start;
-    gap: 36px;
-    padding: 24px 18px 48px;
+    gap: var(--s6);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #3a414b transparent;
   }
   header {
     display: grid;
@@ -119,23 +129,11 @@
     max-width: 70ch;
     text-wrap: pretty;
   }
-  @media (min-width: 760px) {
-    .credits {
-      min-height: 100dvh;
-      padding: 4vh 4vw 6vh;
-    }
+  /* Sized on the zone, not on the window: the board beside it never shrinks. */
+  @container (min-width: 640px) {
     li {
       grid-template-columns: 12em minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr);
       align-items: baseline;
-    }
-  }
-  @media (min-width: 1500px) and (min-aspect-ratio: 19/10) {
-    .credits {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 5vh 4vw;
-    }
-    header {
-      grid-column: 1 / -1;
     }
   }
 </style>

@@ -4,7 +4,6 @@
   import { tick } from 'svelte';
 
   import type { Board } from '../../board/Board';
-  import BoardView from '../../board/BoardView.svelte';
   import { attachInput } from '../../board/input';
   import { KINDS, LABELLED_KINDS, type MoveKind } from '../../board/kinds';
   import type { MotionLevel } from '../../board/motion';
@@ -16,7 +15,10 @@
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
   import { openMusic } from '../../ui/actions';
   import KindGlyph from '../../ui/KindGlyph.svelte';
+  import { showLight } from '../../ui/light.svelte';
   import { hrefFor } from '../../ui/route';
+  import { stage } from '../../ui/stage.svelte';
+  import { zoneIn, zoneOut } from '../../ui/transitions';
 
   const steps = replay(DEMO_GAME.moves.map((m) => m.san));
 
@@ -39,7 +41,7 @@
   ];
   const SWATCH = ['wn', 'wk', 'bq', 'bb'] as const;
 
-  let board: Board | undefined = $state();
+  const board = $derived(stage.board);
   let orientation: Color = $state('white');
   let musicDraft = $state(prefs.musicUrl);
   let musicError = $state('');
@@ -49,12 +51,18 @@
     if (!board) return;
     const b = board;
     const step = steps[START]!;
+    b.host.setAttribute('aria-label', 'Anteprima della scacchiera: puoi muovere i pezzi');
     b.setPosition(step.fen, step.move, 'good');
     return attachInput(b, {
       movable: () => 'both',
       onMove: (move, meta) => void b.play(move, resultOf(b, move), meta),
     });
   });
+
+  $effect(() => {
+    board?.setOrientation(orientation);
+  });
+  $effect(() => showLight({ type: 'ambient' }));
 
   function resultOf(b: Board, move: NormalMove): MoveKind {
     const after = b.position.clone();
@@ -122,14 +130,10 @@
   </span>
 {/snippet}
 
-<section class="aspetto" aria-labelledby="aspetto-title">
-  <div class="stage">
-    <BoardView label="Anteprima della scacchiera: puoi muovere i pezzi" {orientation} bind:board />
-  </div>
-
+<section class="zone right legacy aspetto" aria-labelledby="aspetto-title" in:zoneIn out:zoneOut>
   <div class="side">
     <div class="settings">
-      <h1 class="title" id="aspetto-title">Aspetto</h1>
+      <h2 class="title" id="aspetto-title">Aspetto</h2>
 
       <!-- Near the board: what is read and pressed while looking at it. -->
       <div class="column near">
@@ -271,18 +275,15 @@
 </section>
 
 <style>
-  /*
-   * The board takes the height of the window; the settings take what is left.
-   * Sizes follow the space this view really has (container queries), so a
-   * window docked beside another one keeps the board as large as before.
-   */
-  .stage {
-    width: min(100cqw - 2 * var(--s4), 100dvh - 2 * var(--s4) - 72px);
-    margin: var(--s4) auto;
+  /* The settings take the zone to the right of the board, and scroll inside it. */
+  .aspetto {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #3a414b transparent;
   }
   .side {
     container: side / inline-size;
-    padding: var(--s2) var(--s4) var(--s5);
+    margin: auto 0;
   }
   .settings,
   .column {
@@ -421,30 +422,6 @@
     flex: 1 1 220px;
   }
 
-  /* Board and settings side by side, as soon as a column fits beside the board. */
-  @container main (min-width: 800px) {
-    .aspetto {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      height: 100dvh;
-    }
-    .stage {
-      align-self: center;
-      width: min(100dvh - 2 * var(--s4), 100cqw - 340px - 2 * var(--s4));
-      margin: var(--s4);
-    }
-    .side {
-      padding: var(--s4) var(--s5) var(--s4) var(--s2);
-      overflow-y: auto;
-      scrollbar-width: thin;
-      scrollbar-color: #3a414b transparent;
-    }
-    .settings {
-      min-height: 100%;
-      align-content: center;
-    }
-  }
-
   /*
    * Room for two columns. Text and buttons stay within about 500px of the
    * board; the far column holds the large samples and grows with the window.
@@ -454,7 +431,7 @@
       grid-template-columns: minmax(0, 30em) minmax(0, 46em);
       column-gap: var(--s7);
     }
-    .settings h1 {
+    .settings h2 {
       grid-column: 1 / -1;
     }
     .boards {

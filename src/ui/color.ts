@@ -45,3 +45,14 @@ export function readableOn(background: string, wanted: string, min = 4.5): strin
   }
   return toHex(to);
 }
+
+/** `over` laid on `under` at the given opacity, the way the browser composites it. */
+export function blend(under: string, over: string, alpha: number): string {
+  const a = parse(under);
+  const b = parse(over);
+  return toHex([0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * alpha) as unknown as Rgb);
+}
+
+/** Text for the main action, which is painted in the colour of the light squares. */
+export const textOnLight = (light: string): string =>
+  contrast(light, '#14160f') >= 4.5 ? '#14160f' : inkOn(light);

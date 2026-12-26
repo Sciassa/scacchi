@@ -5,14 +5,17 @@
   import type { Command } from './ui/commands';
   import Fps from './ui/Fps.svelte';
   import { fpsRequested } from './ui/fps';
-  import Nav from './ui/Nav.svelte';
+  import { ARRANGEMENT } from './ui/frame';
+  import Light from './ui/Light.svelte';
   import Notice from './ui/Notice.svelte';
+  import Rail from './ui/Rail.svelte';
   import { go, route } from './ui/router.svelte';
   import { sectionById, SECTIONS } from './ui/sections';
   import Shortcuts from './ui/Shortcuts.svelte';
+  import Stage from './ui/Stage.svelte';
   import Aspetto from './views/aspetto/Aspetto.svelte';
-  import ComingSoon from './views/ComingSoon.svelte';
   import Crediti from './views/crediti/Crediti.svelte';
+  import Gioca from './views/gioca/Gioca.svelte';
 
   let paletteOpen = $state(false);
   let shortcutsOpen = $state(false);
@@ -20,6 +23,8 @@
 
   const view = $derived(route.current.view);
   const section = $derived(sectionById(view));
+  /** Sections that can be opened, in the order of their number keys. */
+  const open = SECTIONS.filter((s) => s.ready);
 
   $effect(() => {
     document.title = section ? `${section.label} · Scacchi` : view === 'crediti' ? 'Crediti · Scacchi' : 'Scacchi';
@@ -33,12 +38,12 @@
       run: () => (prefs.motion = level),
     });
     return [
-      ...SECTIONS.map(
-        (s, i): Command => ({
+      ...open.map(
+        (s): Command => ({
           id: `go-${s.id}`,
           title: `Vai a ${s.label}`,
           group: 'Sezioni',
-          keys: String(i + 1),
+          keys: String(SECTIONS.indexOf(s) + 1),
           run: () => go(s.id),
         }),
       ),
@@ -87,8 +92,9 @@
       e.preventDefault();
       void toggleFullscreen();
     } else if (/^[1-6]$/.test(e.key)) {
+      // The number of a section is its place in the bar; switched-off ones do not answer.
       const target = SECTIONS[Number(e.key) - 1];
-      if (target) go(target.id);
+      if (target?.ready) go(target.id);
     }
   }
 </script>
@@ -98,16 +104,18 @@
 <a class="skip" href="#contenuto" onclick={(e) => { e.preventDefault(); document.getElementById('contenuto')?.focus(); }}>
   Vai al contenuto
 </a>
-<Nav onsearch={() => (paletteOpen = true)} />
+<Light />
+<Rail onsearch={() => (paletteOpen = true)} />
 <main id="contenuto" tabindex="-1">
-  {#if view === 'aspetto'}
+  <h1 class="sr-only">{section?.label ?? 'Crediti'}</h1>
+  <!-- One board for the whole app: it travels, the content around it takes turns. -->
+  <Stage arrangement={ARRANGEMENT[view]} />
+  {#if view === 'gioca'}
+    <Gioca />
+  {:else if view === 'aspetto'}
     <Aspetto />
   {:else if view === 'crediti'}
     <Crediti />
-  {:else if section}
-    {#key section.id}
-      <ComingSoon {section} />
-    {/key}
   {/if}
 </main>
 <CommandPalette bind:open={paletteOpen} {commands} />
@@ -117,29 +125,27 @@
 
 <style>
   main {
-    /* Views size themselves on the room they really have, not on the window. */
-    container: main / inline-size;
-    padding-bottom: 72px;
     outline: none;
+  }
+  /* Narrow windows: one column, with room for the bar at the bottom. */
+  :global(.narrow-layout) main {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 5.4rem;
   }
   .skip {
     position: fixed;
     z-index: 50;
-    top: 8px;
-    left: 8px;
-    padding: 10px 14px;
-    border-radius: var(--radius);
+    top: var(--s2);
+    left: var(--s2);
+    padding: 0.6rem 0.9rem;
+    border-radius: var(--r-control);
     background: var(--ink);
-    color: var(--bg);
-    font-weight: 500;
-    transform: translateY(-200%);
+    color: var(--floor);
+    font-weight: 560;
+    transform: translateY(-300%);
   }
   .skip:focus-visible {
     transform: none;
-  }
-  @media (min-width: 760px) {
-    main {
-      padding: 0 0 0 var(--nav);
-    }
   }
 </style>

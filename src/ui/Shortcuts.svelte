@@ -44,7 +44,7 @@
         </div>
       {/each}
     </dl>
-    <div><button type="button" class="primary" onclick={() => (open = false)}>Chiudi</button></div>
+    <div><button type="button" class="b primary" onclick={() => (open = false)}>Chiudi</button></div>
   </div>
 </dialog>
 

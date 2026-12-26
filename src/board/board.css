@@ -42,7 +42,35 @@
 .cb-tilt {
   position: absolute;
   inset: 0;
+  border-radius: var(--r-board, 0.68cqw);
   background: #0c0e11;
+}
+/*
+ * Rounded outer corners. Only the four corner cells of each grid are rounded:
+ * nothing is clipped, so effects cost exactly what they cost before.
+ */
+.cb-squares > :nth-child(1),
+.cb-fx > :nth-child(1),
+.cb-veil > :nth-child(1) {
+  border-top-left-radius: var(--r-board, 0.68cqw);
+}
+.cb-squares > :nth-child(8),
+.cb-fx > :nth-child(8),
+.cb-veil > :nth-child(8) {
+  border-top-right-radius: var(--r-board, 0.68cqw);
+}
+.cb-squares > :nth-child(57),
+.cb-fx > :nth-child(57),
+.cb-veil > :nth-child(57) {
+  border-bottom-left-radius: var(--r-board, 0.68cqw);
+}
+.cb-squares > :nth-child(64),
+.cb-fx > :nth-child(64),
+.cb-veil > :nth-child(64) {
+  border-bottom-right-radius: var(--r-board, 0.68cqw);
+}
+.cb-sq u {
+  border-radius: inherit;
 }
 
 /* squares */

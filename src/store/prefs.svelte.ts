@@ -2,7 +2,8 @@
 import { applyMotionLevel } from '../board/motion';
 import { applyPieceSet } from '../board/pieces';
 import { setSoundEnabled, setSoundVolume } from '../board/sound';
-import { readableOn } from '../ui/color';
+import { readableOn, textOnLight } from '../ui/color';
+import { glowFor } from '../ui/light';
 import { DEFAULT_PREFS, parsePrefs, PREFS_KEY, sanitizePrefs, type Prefs } from './prefs';
 
 function read(): Prefs {
@@ -45,6 +46,17 @@ export function initPrefs(): void {
       root.style.setProperty('--coord-on-light', readableOn(prefs.light, prefs.dark));
       root.style.setProperty('--coord-on-dark', readableOn(prefs.dark, prefs.light));
       root.classList.toggle('no-coords', !prefs.coords);
+      // The whole app wears the board: the main action takes the light squares,
+      // the light beside the board takes the dark ones, as strong as text allows.
+      root.style.setProperty('--on-light', textOnLight(prefs.light));
+      const glow = glowFor(prefs.dark);
+      root.style.setProperty('--glow-rest', String(glow.rest));
+      root.style.setProperty('--glow-idle', String(glow.idle));
+      root.style.setProperty('--glow-active', String(glow.active));
+    });
+    $effect(() => {
+      // Interface transitions follow the same switch as the board effects.
+      document.documentElement.classList.toggle('calm', system.reducedMotion || prefs.motion === 'spente');
     });
     $effect(() => applyPieceSet(prefs.pieces));
     $effect(() => applyMotionLevel(prefs.motion, system.reducedMotion));

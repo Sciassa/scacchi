@@ -1,0 +1,154 @@
+<script lang="ts">
+  /*
+   * The bar: narrow, icon above and name below. The highlight slides from one
+   * section to the next. Sections not built yet stay in their place, switched off.
+   */
+  import { prefs } from '../store/prefs.svelte';
+  import { openMusic, toggleFullscreen } from './actions';
+  import Icon from './Icon.svelte';
+  import { hrefFor } from './route';
+  import { route } from './router.svelte';
+  import { SECTIONS } from './sections';
+  import { stage } from './stage.svelte';
+
+  let { onsearch }: { onsearch: () => void } = $props();
+
+  let fullscreen = $state(false);
+  const view = $derived(route.current.view);
+  let list: HTMLUListElement;
+  let marker = $state({ y: 0, height: 0, shown: false });
+
+  $effect(() => {
+    const current = view;
+    // Sizes change with the window: measure again when the frame does.
+    void stage.frame;
+    const item = list.querySelector<HTMLElement>(`[data-id="${current}"]`);
+    // Outside the sections (Crediti) the highlight fades where it stands.
+    if (item) marker = { y: item.offsetTop, height: item.offsetHeight, shown: true };
+    else marker.shown = false;
+  });
+</script>
+
+<svelte:document onfullscreenchange={() => (fullscreen = !!document.fullscreenElement)} />
+
+<nav aria-label="Sezioni">
+  <ul bind:this={list}>
+    <li class={['marker', { shown: marker.shown }]} aria-hidden="true" style:height="{marker.height}px" style:transform="translateY({marker.y}px)"></li>
+    {#each SECTIONS as section (section.id)}
+      <li data-id={section.id}>
+        {#if section.ready}
+          <a href={hrefFor(section.id)} aria-current={view === section.id ? 'page' : undefined}>
+            <Icon name={section.icon} active={view === section.id} />
+            {section.label}
+          </a>
+        {:else}
+          <!-- A link without a destination: announced as unavailable, skipped by Tab. -->
+          <span class="off" role="link" aria-disabled="true" title="Non ancora disponibile">
+            <Icon name={section.icon} />
+            {section.label}
+          </span>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+  <div class="foot">
+    <button type="button" onclick={onsearch} aria-keyshortcuts="Control+K" title="Ctrl K">
+      <Icon name="magnifying-glass" />
+      Cerca
+    </button>
+    {#if prefs.musicUrl}
+      <button type="button" onclick={() => openMusic(prefs.musicUrl)} aria-label="Apri la mia musica">
+        <Icon name="music-notes" />
+        Musica
+      </button>
+    {/if}
+    <button type="button" onclick={toggleFullscreen} aria-keyshortcuts="F" aria-pressed={fullscreen}>
+      <Icon name={fullscreen ? 'corners-in' : 'corners-out'} />
+      Schermo intero
+    </button>
+  </div>
+</nav>
+
+<style>
+  nav {
+    position: fixed;
+    z-index: 20;
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    width: var(--rail);
+    padding: 1.1rem 0.5rem;
+  }
+  ul {
+    position: relative;
+  }
+  a,
+  .off,
+  button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 0.25rem;
+    width: 100%;
+    padding: 0.7rem 0 0.6rem;
+    border-radius: 0.9rem;
+    color: var(--soft);
+    font-size: max(13px, 0.76rem);
+    font-weight: 540;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+  }
+  a[href]:hover,
+  button:hover,
+  a[aria-current='page'] {
+    color: var(--ink);
+  }
+  .off {
+    opacity: 0.42;
+    cursor: default;
+  }
+  .marker {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    border-radius: 0.9rem;
+    background: var(--fill-2);
+    opacity: 0;
+    transition:
+      transform 0.42s var(--out),
+      opacity var(--quick);
+  }
+  .marker.shown {
+    opacity: 1;
+  }
+  .foot {
+    display: grid;
+    margin-top: auto;
+  }
+
+  /* Narrow windows: the bar lies at the bottom and keeps only the sections. */
+  :global(.narrow-layout) nav {
+    inset: auto 0 0;
+    flex-direction: row;
+    width: auto;
+    padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: var(--floor);
+  }
+  :global(.narrow-layout) ul {
+    display: flex;
+    flex: 1;
+  }
+  :global(.narrow-layout) li {
+    flex: 1 1 0;
+  }
+  :global(.narrow-layout) .marker,
+  :global(.narrow-layout) .foot {
+    display: none;
+  }
+  :global(.narrow-layout) a[aria-current='page'] {
+    background: var(--fill-2);
+  }
+</style>
