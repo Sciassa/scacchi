@@ -102,6 +102,10 @@
       puzzle e le statistiche di apertura della modalità demo sono dati di esempio: partite storiche di pubblico dominio
       e conteggi tratti dal database dei maestri di Lichess.
     </p>
+    <p class="soft text">
+      Accesso, ricerca dell’avversario e partite passano dalle API pubbliche di Lichess. Il token di accesso resta in
+      questo browser e non viene inviato a nessun altro.
+    </p>
   </div>
 </section>
 

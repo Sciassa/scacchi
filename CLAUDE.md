@@ -29,7 +29,8 @@ Client personale per Lichess, ottimizzato per monitor 21:9, pubblicato su GitHub
 - `npm test`: test unitari (Vitest). `npm run test:watch` per tenerli aperti.
 - `npm run build`: build di produzione in `dist/`.
 - `npm run preview`: serve la build, come su GitHub Pages.
-- `npm run e2e`: serve la build sotto `/scacchi/`, come GitHub Pages, la apre in Chromium e controlla effetti, mosse, tastiera, preferenze e le misure della skill `layout-21-9`. Richiede `npm run build`. Le schermate finiscono in `e2e/shots/`.
+- `npm run e2e`: serve la build sotto `/scacchi/`, come GitHub Pages, e la apre in Chromium. Tre serie: `e2e/run.mjs` (demo, effetti, tastiera, preferenze, misure della skill `layout-21-9`), `e2e/lichess.mjs` (accesso e stream) e `e2e/partita.mjs` (ricerca e partita vera contro il finto Lichess). Richiede `npm run build`. Le schermate finiscono in `e2e/shots/`.
+- `node e2e/partita.mjs "testo"`: esegue solo i gruppi il cui nome contiene quel testo. Vale anche per `e2e/lichess.mjs`.
 - `npm run verify`: controllo dei tipi, lint, test e build, cioè quello che deve passare prima di pubblicare.
 - Aggiungere `?fps` all'indirizzo mostra frequenza e fotogrammi saltati: serve a misurare i 240 Hz sul monitor vero.
 
@@ -39,7 +40,7 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 
 - Versioni fissate: Vite 8, Svelte 5 (rune), TypeScript 6. TypeScript 7 no: svelte-check lo supporta solo in via sperimentale.
 - Percorso base relativo (`base: './'`) e navigazione con hash nella forma `#/sezione`.
-- La build ha una Content-Security-Policy in `vite.config.ts` che vieta ogni altro dominio: quando arriva il client vero di Lichess i suoi host vanno aggiunti a `connect-src`, e solo lì.
+- La build ha una Content-Security-Policy in `vite.config.ts` che vieta ogni altro dominio: `connect-src` ammette solo `'self'` e `https://lichess.org`. Un host nuovo (aperture, finali) va aggiunto lì, e solo lì.
 - La scacchiera è la classe `Board` in `src/board/Board.ts`, DOM imperativo: la crea una volta sola `src/ui/Stage.svelte` e Svelte non la ridisegna mai. Gli effetti stanno in `effects.ts`.
 - `Board.play()` aggiorna subito la posizione e poi anima; `Board.stop()` annulla tutto e lascia la scacchiera coerente. Ogni effetto nuovo deve reggere a `stop()` in qualsiasi momento.
 - L'input (`input.ts`) riferisce solo l'intenzione: chi possiede la scacchiera decide se giocare la mossa.
@@ -59,7 +60,7 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - Gli spazi vengono dalla scala `--s1`…`--s7` (4 8 12 16 24 32 48 a 16 px, in `rem`: crescono con la finestra). Nessun testo sotto i 13 px.
 - Contrasto AA verificato dai test (`color.test.ts`): le etichette dei giudizi usano testo nero, tranne Errore grave che lo usa bianco; le coordinate si calcolano con `readableOn`.
 - La scacchiera si usa anche da tastiera (frecce, Invio, Esc) quando `attachInput` è attivo.
-- Versione breve degli effetti per le partite dal vivo (massimo 400 ms, tranne il matto): da fare in fase 1.
+- In partita le mosse usano la versione breve: `board.play(…, { brief: true })` accelera lo stesso effetto con `stage.rate` (`board/brief.ts`, con test) fino a stare in 400 ms; il matto resta intero.
 - Le crepe di Errore grave sono geometria pura in `src/board/crack.ts`, con test; si disegnano nel livello `.cb-under`, sopra le case e sotto i pezzi.
 - Token in `src/ui/tokens.css`: fondo `--floor` `#0c0d0c`, testo `--ink`, secondario `--soft`. Raggi diversi: `--r-board` (circa 7 px), `--r-control` (14 px), `--r-main` (18 px). Niente schede: hanno uno sfondo solo i controlli (`.b`).
 - L'azione principale (`.b.primary`, `.b.main`) ha il colore delle case chiare, con il testo scelto da `textOnLight`: cambia con la scacchiera.
@@ -69,7 +70,7 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - L'intensità della luce è limitata da `glowFor` (`ui/light.ts`) perché il testo sopra resti AA; nella zona di chi muove tutto il testo è primario. Lo verificano `light.test.ts` e `color.test.ts`.
 - Nessuna transizione su colori o sfondi, nemmeno al passaggio del mouse: cambiano subito. Ciò che deve sfumare lo fa con l'opacità.
 - Le icone sono Phosphor (`@phosphor-icons/core`), incorporate da `ui/icons.ts`: contorno di base, piena quando attiva, sempre con l'etichetta.
-- La partita in Gioca vive in `play/session.svelte.ts` e sopravvive al cambio di sezione. Per ora è solo la partita demo; la fase 1 riempirà lo stesso `Game` con le partite di Lichess.
+- La partita in Gioca vive in `play/session.svelte.ts` e sopravvive al cambio di sezione. `Game` è lo stesso per demo e Lichess: cambia solo il `Driver` (quello demo sta in `session.svelte.ts`, quello vero in `play/live.svelte.ts`). Le viste non sanno quale dei due c'è dietro.
 - Durante una partita ogni mossa si gioca con il giudizio neutro (`good`, o `mate`): nessuna etichetta, nessun colore di giudizio.
 - Sotto il 10% del tempo le cifre dell'orologio usano `--amber-text`, a ogni misura; la colonna ambra è limitata da `lowGlow` (`ui/light.ts`) perché quelle cifre restino AA.
 - La linea in cima alla colonna del tempo vive solo nel margine tra scacchiera e contenuti (`--gutter-left`, `--gutter-right`) e lì sfuma: nessun testo può stare in quel margine. Lo verifica `e2e/run.mjs` a ogni misura.
@@ -79,3 +80,16 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - In `e2e/run.mjs` ogni controllo che segue un tasto o un clic aspetta lo stato con `settles` (o `says`, `openSearch`): mai leggere indirizzo, DOM o `localStorage` subito dopo un gesto.
 - Il tempo che passa si prova in browser con l'orologio finto di Playwright (`page.clock`): le animazioni WAAPI però restano in tempo reale.
 - «Torna ai valori iniziali» non tocca il link della musica: non fa parte dell'aspetto.
+- Con Lichess parla solo `src/lichess/`: `http.svelte.ts` è la coda (una richiesta alla volta, priorità mossa, azioni di partita, resto; dopo un 429 tutto aspetta 60 secondi), `stream.ts` apre gli stream ndjson fuori dalla coda (silenzio di 15 s, poi riapre dopo 1, 2, 4, 8 e 10 s), `events.svelte.ts` tiene l'unico stream degli eventi dietro il Web Lock `scacchi:lichess-events`.
+- Accesso OAuth con PKCE in `lichess/pkce.ts` e `auth.svelte.ts`, `client_id` in `config.ts`. Il token sta in `localStorage` alla chiave `scacchi:lichess`, il passaggio di andata e ritorno in `sessionStorage` (`scacchi:oauth`), le scelte di Gioca in `scacchi:gioca`. Il token non compare mai in indirizzi, log, errori o test.
+- Con `?demo` non parte nessuna richiesta verso Lichess, nemmeno se in quel browser c'è un account.
+- La verità di una partita è l'elenco `moves` del server: a ogni stato `live.svelte.ts` lo confronta con la propria linea (`relate` in `play/moves.ts`) e tocca la scacchiera solo se differiscono.
+- Una mossa non si rimanda mai alla cieca e un rifiuto non si crede subito: Chromium rimanda da solo un POST se la connessione riusata cade, e la seconda copia torna «Not your turn». Dopo un errore o un rifiuto si riapre lo stream e decide il `gameFull` nuovo.
+- La ricerca di un avversario è un POST che resta aperto (`longPost`): chiuderlo la annulla. La partita arriva come `gameStart` sullo stream degli eventi; se arriva mentre si annulla, vince la partita.
+- La premove è una sola, vive in `Game.premove`, si evidenzia con `.cb-sq.pre` e parte da `firePremove` solo se è legale nella posizione nuova. Le case possibili vengono da `board/premove.ts`.
+- Svelte riusa un blocco `{#if}` la cui uscita è ancora in corso: `Table.svelte` può ricevere una partita nuova senza essere ricreata. Tutto ciò che dipende dalla partita segue `Game.serial`, letto con `$derived`.
+- Cosa è permesso lo decide `play/assistance.svelte.ts` (`allowed`): con una partita dal vivo in corso, anche iniziata sul sito, o con lo stato sconosciuto, gli effetti di prova e la scacchiera di Aspetto sono spenti. La demo non conta come partita dal vivo.
+- Titolo e icona della scheda vengono da `play/tab.ts` (con test): «Partita trovata», «Tocca a te», «In partita». La barra ripete lo stesso segno sotto Gioca.
+- I testi di fine partita stanno tutti in `play/outcome.ts` (con test), uno per ogni `status` di Lichess.
+- `e2e/fake-lichess.mjs` è un finto Lichess in HTTPS, usato solo dalle prove: Chromium parte con `--host-resolver-rules` che porta `lichess.org` sull'indirizzo locale e nega ogni altro host. Rifiuta ciò che Lichess rifiuterebbe (mosse illegali, turno sbagliato, token assente, due richieste insieme). Non finisce nella build.
+- Un nome utente può essere lungo 20 caratteri e largo: nella partita si rimpicciolisce (`.name`) invece di uscire dalla sua zona.

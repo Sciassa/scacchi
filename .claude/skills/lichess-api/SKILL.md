@@ -44,11 +44,28 @@ Formato ndjson: un oggetto JSON per riga, righe vuote ogni 7 secondi circa per t
 
 ## Giocare
 
-- **Avversario casuale:** `POST /api/board/seek`, `time` in minuti e `increment` in secondi. Solo Rapid o più lento, oppure `days` per la corrispondenza. La ricerca resta attiva finché la connessione è aperta: chiuderla la annulla. Apri prima lo stream degli eventi.
-- **Amico:** `POST /api/challenge/{username}`. **Link aperto:** `POST /api/challenge/open`. **Computer:** `POST /api/challenge/ai`. Qui funziona anche il Blitz. Il Bullet mai.
+- **Avversario casuale:** `POST /api/board/seek`, modulo con `rated`, `time` in **minuti** e `increment` in **secondi**. Solo Rapid o più lento, oppure `days` per la corrispondenza. La ricerca resta attiva finché la connessione è aperta: chiuderla la annulla. Apri prima lo stream degli eventi e aspetta che sia attivo: la partita arriva lì come `gameStart`, non come risposta alla ricerca.
+- **Accoppiamento rapido:** una ricerca classificata, con variante normale, colore casuale e un tempo tra quelli dei pulsanti di Lichess (10+0, 10+5, 15+10, 30+0, 30+20) viene offerta anche al gruppo dell'accoppiamento rapido, dove l'avversario arriva in pochi secondi. Perciò non mandare `color` né `ratingRange`. Un'amichevole resta nella lista finché qualcuno la sceglie: può volerci molto di più.
+- Se la connessione della ricerca si chiude senza `gameStart`, la ricerca è scaduta: aspetta un paio di secondi (il `gameStart` può essere in viaggio), riprova una volta, poi chiedi all'utente.
+- **Amico:** `POST /api/challenge/{username}` con `rated`, `clock.limit` e `clock.increment` in **secondi** e `keepAliveStream=true`: la risposta resta aperta e finisce con `{"done":"accepted"}` o `{"done":"declined"}`. Per annullare: `POST /api/challenge/{id}/cancel`. **Link aperto:** `POST /api/challenge/open`. **Computer:** `POST /api/challenge/ai` con `level` da 1 a 8 e `clock.limit` in **secondi**. Qui funziona anche il Blitz. Il Bullet mai.
+- **Sfide ricevute:** evento `challenge` sullo stream degli eventi, poi `POST /api/challenge/{id}/accept` o `/decline`. Arrivano anche `challengeCanceled` e `challengeDeclined`.
+- `gameStart` porta `game.compat.board`: se è falso (Bullet, per esempio) la partita non si può giocare da qui. Conta comunque come partita in corso per il fair play.
 - **Mossa:** `POST /api/board/game/{gameId}/move/{uci}`. Poi `resign`, `abort`, `draw/{yes|no}`, `takeback/{yes|no}`, `claim-victory`, `claim-draw`.
+- **Arrocco:** invia la forma normale (`e1g1`). In lettura accetta anche «il re prende la torre» (`e1h1`), che è la forma di chessops. Promozione con la lettera finale (`e7e8q`).
 - **Premove:** non esiste nelle API. Lo gestisce il client e lo invia appena arriva la mossa avversaria, se è ancora legale.
-- **Orologio:** parti dal valore dell'ultimo `gameState` e scala in locale. Non correggere all'indietro sotto gli occhi dell'utente.
+- **Orologio:** parti da `wtime` e `btime` dell'ultimo `gameState` e scala in locale con `performance.now()`. Non correggere all'indietro sotto gli occhi dell'utente. **Gli orologi partono solo dopo la prima mossa di entrambi**: prima vale `expiration` (`idleMillis`, `millisToMove`), scaduto il quale la partita si annulla. L'orologio locale non decide mai la fine: a zero si aspetta il server.
+- **Stati:** `gameState.status` vale `created`, `started`, `aborted`, `mate`, `resign`, `stalemate`, `timeout` (avversario andato via), `draw`, `outoftime`, `insufficientMaterialClaim`, `cheat`, `noStart`, `unknownFinish`, `variantEnd`. `winner` può mancare: `outoftime` senza vincitore è una patta, perché chi resta non ha materiale per dare matto. Uno stato sconosciuto si tratta come «partita chiusa da Lichess». `wdraw`, `bdraw`, `wtakeback`, `btakeback` dicono chi ha un'offerta aperta. Una ripresa accettata accorcia `moves`.
+- **Avversario sparito:** `opponentGone` con `claimWinInSeconds`; dopo quel tempo `claim-victory`.
+- **Variazione del punteggio:** `ratingDiff` dentro `gameFinish`, sullo stream degli eventi. Può mancare o arrivare dopo la fine vista sullo stream della partita.
+
+## Insidie imparate
+
+- **Il browser rimanda da solo un POST** se la connessione riusata viene chiusa: una mossa già giocata può tornare come 400 «Not your turn». Un rifiuto non basta per riportare indietro il pezzo: riapri lo stream e guarda se la mossa è in `moves`.
+- **Rete caduta durante una mossa:** non rimandarla alla cieca. Riapri lo stream, e rimandala solo se manca ed è ancora il tuo turno.
+- **429 durante una partita:** la mossa aspetta il minuto in testa alla coda; l'orologio intanto scorre davvero, e va detto all'utente.
+- **Stream degli eventi unico per token:** due schede se lo contendono. Lo tiene una sola, con un Web Lock; l'altra offre «Gioca qui».
+- **CORS:** `lichess.org` risponde a qualsiasi origine e ammette l'intestazione `Authorization`. Senza token `/api/account` risponde 401 in JSON.
+- **Senza account non si prova nulla di vero.** Le prove usano `e2e/fake-lichess.mjs`: quando la specifica cambia, va aggiornato insieme al client.
 
 ## Dati
 
