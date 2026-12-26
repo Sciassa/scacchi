@@ -107,8 +107,33 @@ const moveCalls = () => fake.calls(/POST \/api\/board\/game\/\w+\/move\//);
 
 const PROMOTION = { q: 'Donna', r: 'Torre', b: 'Alfiere', n: 'Cavallo' };
 /** Plays our move (two clicks, or a drag) and waits for Lichess to have it. */
+/** Records what happens on the board, for the report of a move that got lost. */
+const trace = (page) =>
+  page.evaluate(() => {
+    if (window.__trace) return;
+    const lines = (window.__trace = []);
+    const host = document.querySelector('.stage .cb');
+    const log = (what) => lines.push(`${Math.round(performance.now())} ${what}`) > 80 && lines.shift();
+    new MutationObserver((records) => {
+      let added = 0;
+      let removed = 0;
+      for (const r of records) {
+        if (r.type === 'childList') {
+          added += r.addedNodes.length;
+          removed += r.removedNodes.length;
+        } else if (r.target === host) log(`host ${r.attributeName}=${host.getAttribute(r.attributeName)}`);
+        else if (r.target.classList?.contains('cb-sq') && r.oldValue !== r.target.className) log(`square ${r.oldValue} -> ${r.target.className}`);
+      }
+      if (added || removed) log(`nodes +${added} -${removed}`);
+    }).observe(host, { attributes: true, attributeFilter: ['class', 'data-side', 'role'], attributeOldValue: true, subtree: true, childList: true });
+    addEventListener('pointerdown', (e) => log(`down ${Math.round(e.clientX)},${Math.round(e.clientY)} on ${e.target.tagName}.${String(e.target.className).slice(0, 30)}`), true);
+    new MutationObserver(() => log(`zones ${[...document.querySelectorAll('.zone')].map((z) => z.className.replace('zone ', '').replace(/svelte-\w+/g, '').trim()).join(',')}`)).observe(document.querySelector('main'), { childList: true, subtree: false });
+  });
+
 async function mine(page, uci, { drag = false, g = game() } = {}) {
   const before = g.moves.length;
+  await trace(page);
+  await page.evaluate((move) => window.__trace.push(`${Math.round(performance.now())} --- ${move}`), uci);
   await (drag ? dragMove : clickMove)(page, uci.slice(0, 2), uci.slice(2, 4));
   if (uci[4]) await page.locator('.cb-promo').getByRole('button', { name: PROMOTION[uci[4]] }).click();
   const ok = await settles(() => g.moves.length === before + 1, 8000);
@@ -120,6 +145,7 @@ async function mine(page, uci, { drag = false, g = game() } = {}) {
         side: document.querySelector('.stage .cb')?.getAttribute('data-side'),
         right: document.querySelector('.zone.right')?.innerText.replace(/\n+/g, ' | ').slice(0, 300),
         notice: document.querySelector('.notice')?.innerText,
+        trace: window.__trace?.slice(-40),
       }))
       .catch((e) => String(e));
     const last = fake.log.slice(-8).map((e) => `${e.method} ${e.path} ${e.status ?? ''}`);
