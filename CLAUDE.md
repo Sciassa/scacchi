@@ -22,8 +22,30 @@ Client personale per Lichess, ottimizzato per monitor 21:9, pubblicato su GitHub
 
 ## Comandi
 
-Da completare nella fase 0: sviluppo, test, controllo dei tipi, build, anteprima.
+- `npm run dev`: sviluppo, con ricarica immediata.
+- `npm run check`: controllo dei tipi (svelte-check e tsc).
+- `npm test`: test unitari (Vitest). `npm run test:watch` per tenerli aperti.
+- `npm run build`: build di produzione in `dist/`.
+- `npm run preview`: serve la build, come su GitHub Pages.
+- `npm run e2e`: apre la build in Chromium a 2560×1080 e controlla effetti, mosse, preferenze. Richiede `npm run build`. Le schermate finiscono in `e2e/shots/`.
+- `npm run verify`: controllo dei tipi, test e build, cioè quello che deve passare prima di pubblicare.
 
 ## Decisioni
 
 Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra sessione deve conoscere.
+
+- Versioni fissate: Vite 8, Svelte 5 (rune), TypeScript 6. TypeScript 7 no: svelte-check lo supporta solo in via sperimentale.
+- Percorso base relativo (`base: './'`) e navigazione con hash nella forma `#/sezione`.
+- La build ha una Content-Security-Policy in `vite.config.ts` che vieta ogni altro dominio: quando arriva il client vero di Lichess i suoi host vanno aggiunti a `connect-src`, e solo lì.
+- La scacchiera è la classe `Board` in `src/board/Board.ts`, DOM imperativo: Svelte la monta con `BoardView.svelte` e non la ridisegna mai. Gli effetti stanno in `effects.ts`.
+- `Board.play()` aggiorna subito la posizione e poi anima; `Board.stop()` annulla tutto e lascia la scacchiera coerente. Ogni effetto nuovo deve reggere a `stop()` in qualsiasi momento.
+- L'input (`input.ts`) riferisce solo l'intenzione: chi possiede la scacchiera decide se giocare la mossa.
+- Nelle mosse di chessops l'arrocco è "il re prende la propria torre": usare `targetsFrom` e `planMove` di `legal.ts`, non rifare i conti.
+- I pezzi si leggono direttamente da `riferimento/pezzi/` e la build li incorpora: non duplicarli.
+- Il carattere è Geist, in `src/ui/fonts/` con la sua licenza.
+- I colori dei giudizi sono i token `--k-*` di `src/ui/tokens.css`; i nomi e i simboli stanno in `src/board/kinds.ts`.
+- Preferenze in `localStorage` alla chiave `scacchi:aspetto`, sempre ripulite da `sanitizePrefs`.
+- Il link della musica accetta solo `https:` e si apre con `window.open` in una finestra separata.
+- `e2e/run.mjs` verifica in browser che ogni animazione tocchi solo `transform` e `opacity`: tenerlo aggiornato quando si aggiunge un effetto.
+- Le sezioni non ancora costruite mostrano una pagina "Arriva con la fase N", senza pulsanti finti.
+- La cartella `.claude/skills/` non era nella repo all'inizio della fase 0: tempi ed effetti sono ripresi da `riferimento/mockup/motore.js`.
