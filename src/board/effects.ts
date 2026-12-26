@@ -6,6 +6,7 @@
  * Effects never own state: the board cancels them all at once (see Board.stop)
  * and whatever they created is removed there.
  */
+import { fracture, fracturePath } from './crack';
 import { cellIndex, ringDistances, type Cell } from './geometry';
 import { KINDS, type MoveKind } from './kinds';
 import { amp, scaleBy } from './motion';
@@ -18,6 +19,8 @@ export interface Stage {
   readonly squares: readonly HTMLElement[];
   /** One colour overlay per square, for waves and flashes. */
   readonly fx: readonly HTMLElement[];
+  /** Above the squares, below the pieces: marks on the board itself. */
+  readonly underLayer: HTMLElement;
   readonly topLayer: HTMLElement;
   readonly overLayer: HTMLElement;
   /** Every animation still running or still holding its last frame. */
@@ -304,44 +307,33 @@ export function line(stage: Stage, from: Cell, to: Cell, color: string, duration
     .finished.then(remove, remove);
 }
 
-/** Cracks spreading from a cell. Drawn once, revealed by scaling from the centre. */
+/**
+ * The board cracks around a cell. The fracture is drawn once, under the
+ * pieces, and revealed by scaling it out from the point of impact; it heals
+ * when the colour comes back. Geometry in crack.ts.
+ */
 export function crack(stage: Stage, cell: Cell): void {
-  const cx = cell.col + 0.5;
-  const cy = cell.row + 0.5;
-  const clamp = (v: number): number => Math.max(0, Math.min(8, v));
-  let paths = '';
-  for (let i = 0; i < 9; i++) {
-    let angle = (i / 9) * Math.PI * 2 + Math.random() * 0.5;
-    let x = cx;
-    let y = cy;
-    let d = `M${x} ${y}`;
-    const segments = 3 + Math.floor(Math.random() * 4);
-    for (let j = 0; j < segments; j++) {
-      angle += (Math.random() - 0.5) * 1.1;
-      const step = 0.35 + Math.random() * 0.45;
-      x = clamp(x + Math.cos(angle) * step);
-      y = clamp(y + Math.sin(angle) * step);
-      d += `L${x.toFixed(3)} ${y.toFixed(3)}`;
-    }
-    paths += `<path d="${d}"/>`;
-  }
+  const d = fracturePath(fracture(cell));
   const holder = document.createElement('div');
   holder.className = 'cb-crack';
-  holder.style.transformOrigin = `${cx * 12.5}% ${cy * 12.5}%`;
-  holder.innerHTML = `<svg viewBox="0 0 8 8" aria-hidden="true">${paths}</svg>`;
-  stage.overLayer.prepend(holder);
+  holder.style.transformOrigin = `${(cell.col + 0.5) * 12.5}% ${(cell.row + 0.5) * 12.5}%`;
+  // The same shape twice: a pale edge, a hair to one side, makes the dark
+  // line read as a cut in the surface on light and dark squares alike.
+  holder.innerHTML = `<svg viewBox="0 0 8 8" aria-hidden="true"><path class="lip" d="${d}"/><path d="${d}"/></svg>`;
+  stage.underLayer.append(holder);
   const remove = (): void => holder.remove();
   const dark = amp(1);
-  run(stage, holder, 
-      [
-        { transform: 'scale(.05)', opacity: dark, easing: 'cubic-bezier(.1,.8,.2,1)' },
-        { transform: 'none', opacity: dark, offset: 0.14 },
-        { transform: 'none', opacity: dark, offset: 0.6 },
-        { transform: 'none', opacity: 0 },
-      ],
-      { duration: 1300, fill: 'both', easing: 'ease-out' },
-    )
-    .finished.then(remove, remove);
+  run(
+    stage,
+    holder,
+    [
+      { transform: 'scale(.06)', opacity: dark, easing: 'cubic-bezier(.1,.8,.2,1)' },
+      { transform: 'none', opacity: dark, offset: 0.11 },
+      { transform: 'none', opacity: dark, offset: 0.7 },
+      { transform: 'none', opacity: 0 },
+    ],
+    { duration: 1500, fill: 'both', easing: 'ease-out' },
+  ).finished.then(remove, remove);
 }
 
 /**

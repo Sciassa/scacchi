@@ -115,6 +115,7 @@
 }
 
 /* layers */
+.cb-under,
 .cb-pieces,
 .cb-top,
 .cb-over,
@@ -122,6 +123,8 @@
 .cb-veil {
   pointer-events: none;
 }
+/* .cb-under has no z-index: it sits right above the squares, below everything else. */
+.cb-under,
 .cb-pieces,
 .cb-top,
 .cb-over {
@@ -208,7 +211,7 @@
   border-radius: inherit;
 }
 
-/* cracks of a blunder */
+/* cracks of a blunder: filled slivers, under the pieces */
 .cb-crack {
   position: absolute;
   inset: 0;
@@ -217,11 +220,12 @@
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  fill: none;
-  stroke: #0a0c14;
-  stroke-width: 0.055;
-  stroke-linejoin: bevel;
+  fill: #07080c;
+}
+.cb-crack .lip {
+  fill: #fff;
+  opacity: 0.45;
+  transform: translate(0.009px, 0.011px);
 }
 
 /* label of a judged move */
