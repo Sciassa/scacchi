@@ -90,6 +90,8 @@ export function launch(fake) {
 export async function openPage(browser, { viewport = { width: 2560, height: 1080 }, ...options } = {}) {
   const context = options.context ?? (await browser.newContext({ viewport, ignoreHTTPSErrors: true, ...options }));
   const page = await context.newPage();
+  // E2E_CPU=4 makes the browser four times slower: what a busy CI machine does to the timing.
+  if (Number(process.env.E2E_CPU) > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.E2E_CPU) });
   const seen = { console: [], errors: [], requests: [], urls: [] };
   page.on('console', (m) => seen.console.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => seen.errors.push(String(e)));

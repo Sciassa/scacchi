@@ -25,7 +25,11 @@ async function group(name, run) {
     await run();
   } catch (error) {
     check(`${name}: ran to the end`, false, String(error?.stack ?? error).split('\n').slice(0, 5).join(' | '));
+    const page = browser.contexts().flatMap((c) => c.pages())[0];
+    if (page) await page.screenshot({ path: `${SHOTS}/failed-${name.slice(0, 24).replace(/\W+/g, '-')}.png` }).catch(() => {});
   }
+  // A group that stopped half way must not leave its tabs to disturb the next one.
+  for (const context of browser.contexts()) await context.close().catch(() => {});
 }
 
 const mainButton = (page) => page.locator('.go .b.main');
@@ -108,7 +112,19 @@ async function mine(page, uci, { drag = false, g = game() } = {}) {
   await (drag ? dragMove : clickMove)(page, uci.slice(0, 2), uci.slice(2, 4));
   if (uci[4]) await page.locator('.cb-promo').getByRole('button', { name: PROMOTION[uci[4]] }).click();
   const ok = await settles(() => g.moves.length === before + 1, 8000);
-  if (!ok) throw new Error(`our move ${uci} did not reach Lichess (moves: ${g.moves.join(' ')})`);
+  if (!ok) {
+    const state = await page
+      .evaluate(() => ({
+        marks: [...document.querySelectorAll('.stage .cb-sq')].filter((el) => el.className.trim() !== 'cb-sq' && !/^cb-sq (light|dark)$/.test(el.className.trim())).map((el) => el.className).slice(0, 6),
+        shown: document.querySelectorAll('.moves b').length,
+        side: document.querySelector('.stage .cb')?.getAttribute('data-side'),
+        right: document.querySelector('.zone.right')?.innerText.replace(/\n+/g, ' | ').slice(0, 300),
+        notice: document.querySelector('.notice')?.innerText,
+      }))
+      .catch((e) => String(e));
+    const last = fake.log.slice(-8).map((e) => `${e.method} ${e.path} ${e.status ?? ''}`);
+    throw new Error(`our move ${uci} did not reach Lichess (moves: ${g.moves.join(' ')}; status ${g.status}; ${JSON.stringify(state)}; last calls: ${last.join(', ')})`);
+  }
 }
 /** The opponent plays, and the list of moves shows it. */
 async function theirs(page, uci, g = game()) {
