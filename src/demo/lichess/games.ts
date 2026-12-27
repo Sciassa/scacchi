@@ -1,6 +1,6 @@
 /** The games of the sample player, exported the way Lichess exports them. */
 import recorded from '../sample/games.json';
-import { json, notFound, type SampleAnswer, type SampleMe, type SampleState } from './types';
+import { type SampleAnswer, type SampleMe, type SampleState } from './types';
 
 interface RawPlayer {
   /** Missing for the computer of Lichess, which has `aiLevel` instead. */
@@ -120,9 +120,10 @@ export class SampleGames {
     return { status: 200, lines: games.slice(0, max).map((game) => this.shown(game, query)) };
   }
 
-  /** `GET /game/export/{gameId}` */
-  one(id: string, query: URLSearchParams): SampleAnswer {
-    const game = this.raw(id);
-    return game ? json(this.shown(game, query)) : notFound();
+  /** `POST /api/games/export/_ids`: the ids in the body, separated by commas; the newest game first. */
+  byIds(body: string, query: URLSearchParams): SampleAnswer {
+    const ids = body.split(',').map((id) => id.trim()).filter(Boolean).slice(0, 300);
+    const games = ids.map((id) => this.raw(id)).filter((game): game is RawGame => game !== undefined);
+    return { status: 200, lines: games.sort((a, b) => b.createdAt - a.createdAt).map((game) => this.shown(game, query)) };
   }
 }

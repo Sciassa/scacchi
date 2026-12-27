@@ -304,9 +304,16 @@ export function setFast(on: boolean): void {
 export const isFast = (summary: Pick<GameSummary, 'speed'>): boolean => FAST.toLowerCase().split(',').includes(summary.speed.toLowerCase());
 export const shown = (): GameSummary[] => (archive.fast ? archive.list : archive.list.filter((summary) => !isFast(summary)));
 
-/** Asks Lichess for one game again: its analysis may have arrived, or it has just been played. */
+/**
+ * Asks Lichess for one game again: its analysis may have arrived, or it has just been played.
+ *
+ * Only a path under `/api/`: a request with a token is preceded by an `OPTIONS`, and Lichess
+ * answers that with 404 anywhere else (lila, `HttpRequestHandler` and `HTTPRequest.isApiOrApp`),
+ * so `/game/export/{id}` cannot be read from a browser. One id, one line of ndjson; none if
+ * Lichess does not have the game.
+ */
 export async function fetchGame(id: string): Promise<StoredGame | null> {
-  const raw = await request(`/game/export/${id}`, { query: FIELDS, purpose: 'review' });
+  const raw = await request('/api/games/export/_ids', { method: 'POST', text: id, query: FIELDS, accept: 'ndjson', purpose: 'review' });
   const game = readGame(raw, who().id);
   if (game) await keep([game]).stored;
   return game;

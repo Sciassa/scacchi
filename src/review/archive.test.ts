@@ -314,7 +314,8 @@ describe('one game', () => {
     const id = sample.games.ids[5]!;
     const game = await gameById(id);
     expect(game!.id).toBe(id);
-    expect(asked.map((url) => url.pathname)).toEqual([`/game/export/${id}`]);
+    // Only a path under `/api/`: Lichess answers the preflight of any other with 404.
+    expect(asked.map((url) => url.pathname)).toEqual(['/api/games/export/_ids']);
     expect(await gameById(id)).toEqual(game);
     expect(asked).toHaveLength(1);
     expect(archive.list.map((summary) => summary.id)).toEqual([id]);
