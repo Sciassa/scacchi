@@ -455,7 +455,7 @@ export async function startFakeLichess() {
    * Starts a game for the tester. `color` is the tester's side; `opponent` a
    * user of the site, or { aiLevel }.
    */
-  fake.startGame = ({ color = 'white', opponent = fake.users.rivale, limit = 600, increment = 0, rated = true, source = 'lobby', id = randomId(8), time, moves = [] } = {}) => {
+  fake.startGame = ({ color = 'white', opponent = fake.users.rivale, limit = 600, increment = 0, rated = true, source = 'lobby', id = randomId(8), time, moves = [], speed } = {}) => {
     const mine = { id: fake.account.id, name: fake.account.username, rating: fake.account.perfs.rapid.rating };
     const game = {
       id,
@@ -463,7 +463,8 @@ export async function startFakeLichess() {
       black: color === 'white' ? opponent : mine,
       rated,
       source,
-      speed: speedOf(limit, increment),
+      // A game by correspondence started on the site: only its speed matters here.
+      speed: speed ?? speedOf(limit, increment),
       initial: limit * 1000,
       increment: increment * 1000,
       time: { white: time?.white ?? limit * 1000, black: time?.black ?? limit * 1000 },
@@ -473,7 +474,7 @@ export async function startFakeLichess() {
       winner: undefined,
       draw: null,
       takeback: null,
-      expirable: !opponent.aiLevel,
+      expirable: !opponent.aiLevel && speed !== 'correspondence',
       moves: [],
       pos: Chess.default(),
     };
@@ -868,6 +869,7 @@ export async function startFakeLichess() {
       if (sampled) {
         if (scope && !fake.tokens.get(token).has(scope)) return send(res, 403, { error: `Missing scope: ${scope}` });
         if (req.method !== 'GET') for await (const chunk of req) wanted.body += chunk;
+        entry.body = wanted.body;
         const answer = fake.sample.answer(wanted);
         if (answer) return sendSample(req, res, answer, CORS);
       }

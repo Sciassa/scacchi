@@ -13,6 +13,7 @@
     { keys: ['Invio'], does: 'Sulla scacchiera: prendi il pezzo, poi posalo' },
     { keys: ['←', '→'], does: 'In una partita rivista: mossa prima, mossa dopo' },
     { keys: ['Spazio'], does: 'In una partita rivista: falla scorrere' },
+    { keys: ['Invio'], does: 'In un esercizio finito: passa al prossimo' },
   ];
 
   $effect(() => {

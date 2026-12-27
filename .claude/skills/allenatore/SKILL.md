@@ -11,6 +11,8 @@ Vale la regola della skill `analisi`: **gli scacchi li pensa Lichess**. Qui non 
 
 Allenati si apre su una sola proposta: circa dieci minuti, **massimo 15 posizioni**, in quest'ordine: errori miei in scadenza, errori miei nuovi, puzzle di Lichess sui temi dove rendo meno. Un pulsante: «Comincia». Sotto, più discreti, i tre ingressi separati.
 
+Di errori nuovi ne entrano al massimo 5 per sessione (`NEW_MAX`): il resto del posto va ai puzzle. Al primo colpo la fila avanza da sola dopo un attimo; altrimenti aspetta «Avanti» (o Invio).
+
 A fine sessione una frase concreta, mai un voto: «12 su 15. Tornano domani 3 posizioni.» Poi l'azione principale è «Gioca».
 
 Niente serie di giorni, monete, trofei, medaglie o notifiche.
@@ -31,9 +33,9 @@ La soluzione è la `best` di Lichess, e solo quella. Se gioco altro: «Lichess p
 
 ## Puzzle di Lichess
 
-- **Temi deboli:** `/api/puzzle/dashboard/30`. Si prendono i temi con almeno 10 tentativi e il rapporto `firstWins / nb` più basso. Se i dati non bastano si chiede `mix`, e lo si dice.
+- **Temi deboli:** `/api/puzzle/dashboard/30`. Si prendono i temi con almeno 10 tentativi e il rapporto `firstWins / nb` più basso. Il tema del giorno gira tra i tre più deboli (`angleFor`), così chi risolve non sa quale gli è toccato. Se i dati non bastano si chiede `mix`, e lo si dice.
 - **Lotti di 15:** `GET /api/puzzle/batch/{tema}?nb=15`. Non scaricarli in massa.
-- **Risultati:** `POST /api/puzzle/batch/{tema}` con `{"solutions":[{"id","win","rated"}]}`. **Contano sul punteggio puzzle solo se l'utente accende l'interruttore**, che all'inizio è spento (`rated: false`). Se la rete cade, i risultati aspettano nell'archivio (`outbox`) e partono dopo, una volta sola.
+- **Risultati:** `POST /api/puzzle/batch/{tema}` con `{"solutions":[{"id","win","rated"}]}`. **Contano sul punteggio puzzle solo se l'utente accende l'interruttore**, che all'inizio è spento (`rated: false`). Se la rete cade, i risultati aspettano nell'archivio (`outbox`) e partono dopo, una volta sola: una riga si cancella solo quando Lichess ha risposto. `win` è vero solo se risolto al primo colpo e senza aiuto. La risposta porta il punteggio puzzle aggiornato, che si mostra.
 - **Posizione di partenza:** `game.pgn` è un elenco di mosse senza numeri e ne contiene `initialPly + 1`: l'ultima è la mossa dell'avversario che crea l'occasione, e si anima. **Dopo tutte le mosse del PGN tocca a me, e `solution[0]` è la mia prima mossa**; poi si alternano la risposta dell'avversario e la mia. La soluzione ha sempre un numero dispari di mosse. (Nel database CSV dei puzzle è diverso: lì la prima mossa è dell'avversario. Qui no.) Verificato su 98 puzzle veri; lo copre un test sui puzzle di esempio. Se c'è `fen`, è la posizione dopo `initialPly` semimosse.
 - **Mossa giusta:** quella della soluzione. Una mossa diversa che dà matto subito è giusta lo stesso (lo dicono le regole).
 - Nomi dei temi in italiano (`src/train/themes.ts`). **Durante l'esercizio il tema resta nascosto**, perché è un aiuto.
@@ -44,7 +46,7 @@ La soluzione è la `best` di Lichess, e solo quella. Se gioco altro: «Lichess p
 |---|---|
 | **Geniale** | risolvo al primo colpo un puzzle che Lichess segna con il tema `sacrifice`, sulla mossa finale |
 | **Grande mossa** | risolvo al primo colpo un puzzle almeno 200 punti sopra il mio punteggio puzzle (`glicko.rating` del lotto) |
-| **La migliore** | trovo la mossa di Lichess in un mio errore |
+| **La migliore** | trovo la mossa di Lichess in un mio errore, anche dopo altri tentativi (per il calendario resta un errore) |
 | **Scacco matto** | la soluzione finisce con il matto |
 
 Ogni etichetta ha una condizione che si legge nei dati di Lichess. Nessuna nasce da un nostro giudizio.
@@ -56,7 +58,9 @@ Un elenco breve di posizioni celebri (opposizione, regola del quadrato, Lucena, 
 - Ogni casa d'arrivo si segna con l'esito: vince, patta, perde, con un segno oltre al colore.
 - **Le `category` delle mosse descrivono la posizione dopo la mossa, vista dall'avversario: si invertono.** `loss` per lui è una vittoria per me. Test obbligatorio.
 - L'avversario risponde con la prima mossa dell'elenco della tablebase, che è la difesa migliore.
-- `cursed-win` e `blessed-loss` sono patte per la regola delle cinquanta mosse: si dicono così.
+- `cursed-win` e `blessed-loss` sono patte per la regola delle cinquanta mosse: si dicono così. `maybe-win` e `maybe-loss` si leggono come vittoria e sconfitta.
+- I finali dalle mie partite: la prima posizione con al massimo 7 pezzi in cui tocca a me e seguono almeno 6 mosse.
+- Nella demo la tablebase conosce solo le linee registrate: fuori da quelle lo dice.
 
 ## Dove perdo tempo
 
@@ -64,6 +68,8 @@ Tre domande, ognuna con un grafico semplice e una frase:
 1. In quale fase spendo il tempo, e in quale sbaglio?
 2. Gli errori arrivano in fretta o dopo aver pensato?
 3. Quante partite perdo per il tempo?
+
+«In fretta» vuol dire meno tempo della mia mossa mediana in quella partita: è scritto sotto il grafico.
 
 Solo partite analizzate, e solo **da 20 in su**: sotto quella soglia si mostra quante ne mancano. I tempi vengono da `clocks`, le fasi da `division`, gli errori dai giudizi di Lichess, le sconfitte per il tempo dallo `status` `outoftime`. Ogni numero apre le partite da cui nasce. I conti stanno in un worker.
 

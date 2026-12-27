@@ -62,6 +62,16 @@ let current: object | null = null;
 
 const games = () => table<'games', StoredGame>('games');
 
+/** Told whenever games reach the disk, or another owner's archive is opened: the exercises are made from them. */
+const onStored: (() => void)[] = [];
+export function onGamesStored(listener: () => void): () => void {
+  onStored.push(listener);
+  return () => void onStored.splice(onStored.indexOf(listener) >>> 0, 1);
+}
+const tellStored = (): void => {
+  for (const listener of [...onStored]) listener();
+};
+
 function merge(batch: readonly StoredGame[]): number {
   const byId: Record<string, GameSummary> = {};
   for (const summary of archive.list) byId[summary.id] = summary;
@@ -80,7 +90,8 @@ function keep(batch: readonly StoredGame[]): { fresh: number; stored: Promise<vo
   const list = $state.snapshot(archive.list);
   const stored = games()
     .then((store) => store.putAll(batch))
-    .then(() => remember(LIST, list));
+    .then(() => remember(LIST, list))
+    .then(tellStored);
   return { fresh, stored };
 }
 
@@ -99,6 +110,7 @@ export async function openArchive(): Promise<void> {
   if (mine !== epoch) return;
   archive.list = [...list].sort((a, b) => b.at - a.at);
   archive.ready = true;
+  tellStored();
 }
 
 /**

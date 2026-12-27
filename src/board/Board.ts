@@ -68,6 +68,7 @@ export class Board {
   readonly #piecesLayer: HTMLElement;
   readonly #shadow: HTMLElement;
   readonly #live: HTMLElement | null;
+  #verdict: ((target: Target) => 'win' | 'draw' | 'loss' | null) | null = null;
   #premove: { from: Square; to: Square } | null = null;
 
   constructor(host: HTMLElement, options: BoardOptions = {}) {
@@ -168,14 +169,28 @@ export class Board {
   showTargets(targets: readonly Target[]): void {
     this.clearTargets();
     for (const t of targets) {
-      const cls = this.#square(t.square).classList;
-      cls.add('dot');
-      if (t.capture) cls.add('cap');
+      const square = this.#square(t.square);
+      square.classList.add('dot');
+      if (t.capture) square.classList.add('cap');
+      const verdict = this.#verdict?.(t);
+      if (verdict) square.dataset.v = verdict;
     }
   }
 
   clearTargets(): void {
-    for (const s of this.#stage.squares) s.classList.remove('dot', 'cap');
+    for (const s of this.#stage.squares) {
+      s.classList.remove('dot', 'cap');
+      delete s.dataset.v;
+    }
+  }
+
+  /**
+   * What each square a piece can go to comes to, when somebody knows for
+   * certain (the tablebase, in the endings): the square carries a sign and a
+   * colour instead of the dot. Null: plain dots again. Never set in a game.
+   */
+  setVerdicts(verdict: ((target: Target) => 'win' | 'draw' | 'loss' | null) | null): void {
+    this.#verdict = verdict;
   }
 
   /**

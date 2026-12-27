@@ -16,6 +16,7 @@
   import { sectionById, SECTIONS } from './ui/sections';
   import Shortcuts from './ui/Shortcuts.svelte';
   import Stage from './ui/Stage.svelte';
+  import Allenati from './views/allenati/Allenati.svelte';
   import Aspetto from './views/aspetto/Aspetto.svelte';
   import Crediti from './views/crediti/Crediti.svelte';
   import Gioca from './views/gioca/Gioca.svelte';
@@ -129,6 +130,8 @@
     <Gioca />
   {:else if view === 'rivedi'}
     <Rivedi />
+  {:else if view === 'allenati'}
+    <Allenati />
   {:else if view === 'aspetto'}
     <Aspetto />
   {:else if view === 'crediti'}
