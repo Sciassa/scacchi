@@ -6,7 +6,6 @@
   import { auth, logout } from '../lichess/auth.svelte';
   import { allowed } from '../play/assistance.svelte';
   import { play } from '../play/session.svelte';
-  import { prefs } from '../store/prefs.svelte';
   import { toggleFullscreen } from './actions';
   import Icon from './Icon.svelte';
   import { hrefFor } from './route';

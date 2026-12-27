@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BRIEF_LIMIT, briefRate, fullTime, type MoveShape } from './brief';
+import { DROP_STYLES, landingTime } from './drop';
 
 const shape = (over: Partial<MoveShape>): MoveShape => ({ distance: 1, capture: false, promotion: false, castle: false, dropped: false, ...over });
 
@@ -23,6 +24,22 @@ describe('the short version of a move', () => {
     }
     const castle = shape({ distance: 2, castle: true });
     expect(fullTime(castle) / briefRate(castle)).toBeLessThanOrEqual(BRIEF_LIMIT - 20);
+  });
+
+  it('a piece let go lands within the limit too, whichever way it lands', () => {
+    for (const style of DROP_STYLES) {
+      for (const capture of [false, true]) {
+        const s = shape({ distance: 3, capture, dropped: true, landing: landingTime(style) });
+        expect(fullTime(s)).toBeGreaterThanOrEqual(landingTime(style));
+        expect(fullTime(s) / briefRate(s), JSON.stringify(s)).toBeLessThanOrEqual(BRIEF_LIMIT - 20);
+      }
+    }
+    // The two short ones run at their own speed; the long one is the only one hurried.
+    expect(briefRate(shape({ dropped: true, landing: landingTime('appoggio') }))).toBe(1);
+    expect(briefRate(shape({ dropped: true, landing: landingTime('rimbalzo') }))).toBe(1);
+    expect(briefRate(shape({ dropped: true, landing: landingTime('oscillazione') }))).toBeGreaterThan(1.2);
+    // A move that was not dragged has no landing to count.
+    expect(fullTime(shape({ landing: 460 }))).toBe(fullTime(shape({})));
   });
 
   it('speeds up a long capture, and never slows anything down', () => {

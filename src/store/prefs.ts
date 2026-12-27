@@ -1,4 +1,5 @@
 /** Preferences: plain data and validation. The reactive store is in prefs.svelte.ts. */
+import { DEFAULT_DROP, DROP_STYLES, type DropStyle } from '../board/drop';
 import type { MotionLevel } from '../board/motion';
 import { PIECE_SET_IDS, type PieceSetId } from '../board/pieces';
 
@@ -9,6 +10,8 @@ export interface Prefs {
   dark: string;
   pieces: PieceSetId;
   motion: MotionLevel;
+  /** What a dragged piece does when it is let go. */
+  drop: DropStyle;
   coords: boolean;
   sounds: boolean;
   /** 0 to 1. */
@@ -20,6 +23,7 @@ export const DEFAULT_PREFS: Readonly<Prefs> = {
   dark: '#739552',
   pieces: 'merida',
   motion: 'piena',
+  drop: DEFAULT_DROP,
   coords: true,
   sounds: true,
   volume: 0.7,
@@ -59,6 +63,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     dark: colorsOk ? (r.dark as string).toLowerCase() : DEFAULT_PREFS.dark,
     pieces: PIECE_SET_IDS.includes(r.pieces as PieceSetId) ? (r.pieces as PieceSetId) : DEFAULT_PREFS.pieces,
     motion: MOTION.includes(r.motion as MotionLevel) ? (r.motion as MotionLevel) : DEFAULT_PREFS.motion,
+    drop: DROP_STYLES.includes(r.drop as DropStyle) ? (r.drop as DropStyle) : DEFAULT_PREFS.drop,
     coords: typeof r.coords === 'boolean' ? r.coords : DEFAULT_PREFS.coords,
     sounds: typeof r.sounds === 'boolean' ? r.sounds : DEFAULT_PREFS.sounds,
     volume:

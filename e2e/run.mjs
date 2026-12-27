@@ -390,13 +390,13 @@ try {
     });
   const fit = await fits();
   check('Aspetto: everything is on the screen, nothing scrolls', fit.zone && fit.page && fit.last, JSON.stringify(fit));
-  check('Aspetto: no title repeating the section, no grey rows of buttons', (await page.locator('main h2').allTextContents()).join('|') === 'Scacchiera|Pezzi|Effetti delle mosse' && (await page.locator('.zone.aspetto .b').count()) === 0);
+  check('Aspetto: no title repeating the section, no grey rows of buttons', (await page.locator('main h2').allTextContents()).join('|') === 'Scacchiera|Pezzi|Quando lasci un pezzo|Effetti delle mosse' && (await page.locator('.zone.aspetto .b').count()) === 0);
   const samples = await page.evaluate(() => {
     const groups = [...document.querySelectorAll('.zone.aspetto [role=radiogroup]')].slice(0, 2);
     const zone = document.querySelector('.zone.aspetto').getBoundingClientRect();
     return groups.map((g) => ({ n: g.querySelectorAll('[role=radio]').length, checked: g.querySelector('[aria-checked=true]')?.textContent.trim(), share: g.getBoundingClientRect().height / zone.height }));
   });
-  check('Aspetto: boards and pieces are large samples, one chosen each', samples[0].n === 5 && samples[0].checked === 'Verde' && samples[1].n === 4 && samples[1].checked === 'Merida' && samples[0].share > 0.18 && samples[1].share > 0.18, JSON.stringify(samples));
+  check('Aspetto: boards and pieces are large samples, one chosen each', samples[0].n === 5 && samples[0].checked === 'Verde' && samples[1].n === 5 && samples[1].checked === 'Merida' && samples[0].share > 0.15 && samples[1].share > 0.15, JSON.stringify(samples));
   // What the lamps are asked to show: the opacity and the colour set on them.
   const lampsNow = () =>
     page.evaluate(() => {
@@ -496,7 +496,9 @@ try {
   const held = await page.evaluate(() => document.querySelector('.cb-drag')?.style.transform ?? '');
   const there = await point(page, 'e4');
   const here = await point(page, 'e2');
-  check('dragged piece follows the pointer', held === `translate(${there.x - here.x}px, ${there.y - here.y}px) scale(1.1)`, held);
+  // With «Oscillazione», the default, the piece also leans with the speed of the hand: never more than 16 degrees.
+  const lean = Number(/ rotate\((-?[\d.]+)deg\)$/.exec(held)?.[1] ?? NaN);
+  check('dragged piece follows the pointer', held.startsWith(`translate(${there.x - here.x}px, ${there.y - here.y}px) scale(1.1)`) && Math.abs(lean) <= 16, held);
   await page.mouse.up();
   check('drop plays the move', await settles(async () => has(await readPieces(page), 'wp', 'e4')));
   check('move is announced in Italian', await says(page, 'Bianco: pedone e4'), await live(page));
@@ -512,6 +514,110 @@ try {
   await drag(page, 'd2', 'd5');
   await sleep(250);
   check('an illegal drop puts the piece back', has(await readPieces(page), 'wp', 'd2') && !has(await readPieces(page), 'wp', 'd5'));
+
+  /* ---------- letting a piece go ---------- */
+  /** The animations running on pieces: how long, whether added to another, and what they change. */
+  const landings = () =>
+    page.evaluate(() =>
+      document
+        .querySelector('.stage .cb')
+        .getAnimations({ subtree: true })
+        // With no effects every style changes through a transition of a hundredth of a millisecond: not a landing.
+        .filter((a) => a.effect.target.classList.contains('cb-pc') && !(a instanceof CSSTransition))
+        .map((a) => ({
+          ms: a.effect.getComputedTiming().duration,
+          add: a.effect.composite === 'add',
+          first: a.effect.getKeyframes()[0].transform,
+          props: [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)),
+        })),
+    );
+  const landed = () => settles(async () => (await landings()).length === 0 && (await page.locator('.stage .cb-land-press, .stage .cb-land-rock, .stage .cb-land-bounce, .stage .cb-drag, .stage .cb-lean').count()) === 0 && (await page.evaluate(() => [...document.querySelectorAll('.stage .cb-pc')].every((el) => el.style.transform === ''))));
+  const dropGroup = page.getByRole('radiogroup', { name: 'Quando lasci un pezzo' });
+  check('letting go: «Oscillazione» is the choice to start with', (await dropGroup.getByRole('radio', { checked: true }).innerText()).startsWith('Oscillazione') && (await stored(page)).drop === 'oscillazione');
+  for (const [name, id, ms, glide] of [['Appoggio', 'appoggio', 230, 130], ['Oscillazione', 'oscillazione', 460, 110], ['Rimbalzo', 'rimbalzo', 340, 90]]) {
+    await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+    await settles(async () => (await readPieces(page)).length === 32);
+    await dropGroup.getByRole('radio', { name: new RegExp(`^${name}`) }).click();
+    const sample = await landings();
+    check(`${name}: choosing it shows it on a piece`, sample.length === 2 && sample.some((a) => a.add && a.ms === ms), JSON.stringify(sample));
+    check(`${name}: the choice is kept`, await settles(async () => (await stored(page)).drop === id));
+    await landed();
+
+    // A dragged move: played the moment the piece is let go, while it glides to its square and lands.
+    await drag(page, 'g1', 'f3', { hold: true });
+    const inHand = await page.evaluate(() => ({ style: document.querySelector('.cb-drag')?.style.transform ?? '', lean: document.querySelector('.cb-drag')?.classList.contains('cb-lean') }));
+    check(`${name}: in the hand the piece is 1.1 times bigger${id === 'oscillazione' ? ' and leans' : ', upright'}`, inHand.style.includes('scale(1.1)') && inHand.lean === (id === 'oscillazione') && / rotate\(/.test(inHand.style) === (id === 'oscillazione'), JSON.stringify(inHand));
+    const f3 = await point(page, 'f3');
+    await page.mouse.move(f3.x + 22, f3.y - 14);
+    await page.mouse.up();
+    const [pieces, running] = [await readPieces(page), await landings()];
+    check(`${name}: the move is played at once, before anything lands`, has(pieces, 'wn', 'f3') && !has(pieces, 'wn', 'g1'), pieces.filter((x) => x.startsWith('wn')).join(' '));
+    const slide = running.find((a) => !a.add);
+    const land = running.find((a) => a.add);
+    check(`${name}: it glides to the centre of the square in ${glide} ms and lands in ${ms}`, running.length === 2 && slide?.ms === glide && land?.ms === ms && slide.first === 'translate(22px, -14px)', JSON.stringify(running));
+    check(`${name}: only the transform moves`, running.every((a) => a.props.join() === 'transform'), JSON.stringify(running.map((a) => a.props)));
+    check(`${name}: when it has landed nothing is left on the piece`, await landed());
+
+    // Let go where it cannot go: it glides back to its square, and lands there. Black is to move now.
+    await drag(page, 'a7', 'a3', { hold: true });
+    await page.mouse.up();
+    const back = await landings();
+    check(`${name}: a piece that goes back lands too`, back.length === 2 && back.some((a) => a.add && a.ms === ms) && has(await readPieces(page), 'bp', 'a7'), JSON.stringify(back));
+    // Taken again while it lands: the landing is cut, and the piece is in the hand.
+    const a7 = await point(page, 'a7');
+    await page.mouse.move(a7.x, a7.y);
+    await page.mouse.down();
+    await page.mouse.move(a7.x + 30, a7.y + 30, { steps: 3 });
+    const again = await page.evaluate(() => ({ drag: document.querySelectorAll('.stage .cb-drag').length, landing: document.querySelectorAll('.stage .cb-land-press, .stage .cb-land-rock, .stage .cb-land-bounce').length }));
+    check(`${name}: taking the piece again interrupts the landing`, (await landings()).length === 0 && again.drag === 1 && again.landing === 0, `${JSON.stringify(again)} ${JSON.stringify(await landings())}`);
+    await page.mouse.move(a7.x, a7.y);
+    await page.mouse.up();
+    check(`${name}: put down again, it lands again and is clean`, (await landed()) && has(await readPieces(page), 'bp', 'a7'));
+
+    // Another move while it lands: the landing is cut clean.
+    await drag(page, 'b8', 'c6');
+    await clickMove(page, 'e2', 'e4');
+    check(`${name}: a move during the landing interrupts it clean`, await settles(async () => has(await readPieces(page), 'wp', 'e4') && (await landings()).every((a) => !a.add) && (await page.locator('.stage .cb-land-press, .stage .cb-land-rock, .stage .cb-land-bounce').count()) === 0));
+    await landed();
+  }
+
+  // A move with an effect of its own keeps it: the two do not add up. Fool's mate, with the queen dragged.
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await settles(async () => (await readPieces(page)).length === 32);
+  for (const [a, b] of [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4']]) {
+    await clickMove(page, a, b);
+    await settles(async () => has(await readPieces(page), a === 'e7' ? 'bp' : 'wp', b));
+  }
+  await drag(page, 'd8', 'h4');
+  const mating = await landings();
+  check('a dragged move with an effect of its own: no landing on top of it', has(await readPieces(page), 'bq', 'h4') && mating.every((a) => !a.add) && (await page.locator('.stage .cb-land-rock').count()) === 0, JSON.stringify(mating));
+  await sleep(2600);
+
+  // Sober effects: the same landing, smaller. No effects: the piece is simply put down.
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await dropGroup.getByRole('radio', { name: /^Appoggio/ }).click();
+  await landed();
+  await page.getByRole('radio', { name: 'Sobrie' }).click();
+  await sleep(2600);
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await settles(async () => (await readPieces(page)).length === 32);
+  await drag(page, 'g1', 'f3');
+  const sober = (await landings()).find((a) => a.add);
+  check('sober effects: the landing is the same, with less of it', sober?.ms === 230 && sober.first === 'scale(1.054)', JSON.stringify(sober));
+  await landed();
+  await page.getByRole('radio', { name: 'Spente' }).click();
+  await sleep(600);
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await settles(async () => (await readPieces(page)).length === 32);
+  await drag(page, 'g1', 'f3', { hold: true });
+  const upright = await page.evaluate(() => document.querySelector('.cb-drag')?.style.transform ?? '');
+  await page.mouse.up();
+  check('no effects: the piece does not lean, and is simply put down', !upright.includes('rotate') && has(await readPieces(page), 'wn', 'f3') && (await landings()).length === 0, `${upright} ${JSON.stringify(await landings())}`);
+  check('no effects: the page says so', await page.getByText('Con le animazioni spente il pezzo si posa e basta.').isVisible());
+  await page.getByRole('radio', { name: 'Piene' }).click();
+  await sleep(2600);
+  await dropGroup.getByRole('radio', { name: /^Oscillazione/ }).click();
+  await landed();
 
   // A selection made on a position that is then replaced must not survive.
   await page.getByRole('button', { name: 'Posizione iniziale' }).click();
@@ -661,7 +767,7 @@ try {
     const saved = JSON.parse(localStorage.getItem('scacchi:aspetto') ?? '{}');
     localStorage.setItem('scacchi:aspetto', JSON.stringify({ ...saved, musicUrl: 'https://example.com/playlist' }));
   });
-  const before = problems.length;
+  const calmBefore = problems.length;
   await page.reload();
   await page.waitForSelector('.zone.aspetto');
   check('an old music link: the look is kept', await settles(async () => (await page.getByRole('radio', { name: 'Kosal', checked: true }).count()) === 1));
@@ -671,7 +777,7 @@ try {
   check('an old music link: no command in Cerca', await settles(() => page.locator('dialog[open] .empty').isVisible()) && (await page.locator('dialog[open] [role=option]').filter({ hasText: /musica/i }).count()) === 0);
   await page.keyboard.press('Escape');
   await settles(async () => (await page.locator('dialog[open]').count()) === 0);
-  check('an old music link: no error', problems.length === before, problems.slice(before).join(' | '));
+  check('an old music link: no error', problems.length === calmBefore, problems.slice(calmBefore).join(' | '));
   check('an old music link: the key is not saved again', await settles(async () => !('musicUrl' in (await stored(page)))));
 
   await page.evaluate(() => document.activeElement?.blur());

@@ -15,13 +15,15 @@ export interface MoveShape {
   readonly castle: boolean;
   /** The piece was dragged there: there is no slide. */
   readonly dropped: boolean;
+  /** How long the piece takes to land after being let go, in milliseconds: 0 or absent when it does not. */
+  readonly landing?: number;
 }
 
 /** How long the slide of a piece lasts at full length, in milliseconds. */
 export const slideTime = (distance: number): number => 170 + distance * 22;
 
 /** How long an ordinary move lasts at full length, until its last animation ends. */
-export function fullTime({ distance, capture, promotion, castle, dropped }: MoveShape): number {
+export function fullTime({ distance, capture, promotion, castle, dropped, landing = 0 }: MoveShape): number {
   const slide = dropped ? 0 : slideTime(distance);
   return Math.max(
     slide,
@@ -30,6 +32,7 @@ export function fullTime({ distance, capture, promotion, castle, dropped }: Move
     // The pawn turns into the new piece after the slide.
     promotion ? slide + 400 : 0,
     castle ? 380 : 0,
+    dropped ? landing : 0,
   );
 }
 

@@ -13,6 +13,7 @@
   import { allowed } from '../../play/assistance.svelte';
 
   import type { Board } from '../../board/Board';
+  import { DROP_STYLES, type DropStyle } from '../../board/drop';
   import { attachInput } from '../../board/input';
   import { KINDS, LABELLED_KINDS, type MoveKind } from '../../board/kinds';
   import { motion, type MotionLevel } from '../../board/motion';
@@ -24,6 +25,7 @@
   import { BOARD_THEMES } from '../../store/prefs';
   import { DEMO_OWNER, deleteMine, exportMine, importMine } from '../../store/mine.svelte';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
+  import { roveRadio } from '../../ui/radio';
   import { inDemo, who } from '../../lichess/who.svelte';
   import { notify } from '../../ui/notice.svelte';
   import Icon from '../../ui/Icon.svelte';
@@ -56,6 +58,13 @@
     { id: 'sobria', name: 'Sobrie' },
     { id: 'spente', name: 'Spente' },
   ];
+
+  /** What a dragged piece does when it is let go: the name and what one sees. */
+  const DROPS: Readonly<Record<DropStyle, { name: string; what: string }>> = {
+    appoggio: { name: 'Appoggio', what: 'Scende, preme appena la casa e si ferma.' },
+    oscillazione: { name: 'Oscillazione', what: 'Si inclina mentre lo porti, poi dondola e si raddrizza.' },
+    rimbalzo: { name: 'Rimbalzo', what: 'Cade, si schiaccia un attimo e rimbalza.' },
+  };
 
   const board = $derived(stage.board);
   /** False during a live game: no trial effects, and the preview cannot be played on. */
@@ -161,6 +170,24 @@
     void tick().then(() => showEffect('brilliant'));
   }
 
+  /** Chooses how a piece lands, and shows it: the piece that moved last is let go from a little above. */
+  function pickDrop(style: DropStyle): void {
+    prefs.drop = style;
+    void tick().then(() => {
+      const b = board;
+      if (!b || !allowed('effects')) return;
+      let el: HTMLElement | undefined;
+      for (const square of [steps[START]!.move.to, ...Array.from({ length: 64 }, (_, i) => i)]) {
+        el = b.pieceElement(square);
+        if (el) break;
+      }
+      if (!el) return;
+      const cell = b.host.clientWidth / 8;
+      b.cancelAnimations(el);
+      b.land(el, { x: cell * 0.45, y: -cell * 0.6, tilt: 12, cell, fresh: false });
+    });
+  }
+
   function setSounds(on: boolean): void {
     prefs.sounds = on;
     if (on) void tick().then(() => playSound('good'));
@@ -241,6 +268,35 @@
 
   <div class="block">
     <header>
+      <h2 id="drop-title">Quando lasci un pezzo</h2>
+      {#if system.reducedMotion || prefs.motion === 'spente'}
+        <p class="aside soft">Con le animazioni spente il pezzo si posa e basta.</p>
+      {:else}
+        <p class="aside soft hint">Trascina un pezzo sulla scacchiera per provare.</p>
+        <!-- Where the three sentences do not fit side by side, only the one of the choice made is shown. -->
+        <p class="aside soft chosen">{DROPS[prefs.drop].what}</p>
+      {/if}
+    </header>
+    <div class="drops" role="radiogroup" aria-labelledby="drop-title">
+      {#each DROP_STYLES as style, i (style)}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={prefs.drop === style}
+          tabindex={prefs.drop === style ? 0 : -1}
+          title={DROPS[style].what}
+          onclick={() => pickDrop(style)}
+          onkeydown={(e) => roveRadio(e, i, DROP_STYLES.length, (n) => pickDrop(DROP_STYLES[n]!))}
+        >
+          <b>{DROPS[style].name}</b>
+          <span>{DROPS[style].what}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="block">
+    <header>
       <h2>Effetti delle mosse</h2>
       {#if !free}
         <p class="aside soft" role="status">Spenti durante la partita: tornano quando finisce.</p>
@@ -298,12 +354,6 @@
     {/if}
   </div>
 
-  <div class="row last">
-    <button type="button" class="quiet" onclick={resetPrefs}>
-      <Icon name="arrow-counter-clockwise" />Torna ai valori iniziali
-    </button>
-  </div>
-
   <!-- My data: what this browser remembers of my training. Used rarely, said plainly. -->
   <div class="row last data" role="group" aria-labelledby="data-title">
     <p id="data-title" class="about">Esercizi e progressi stanno solo in questo browser.</p>
@@ -320,6 +370,10 @@
     />
     <button type="button" class={['quiet', { sure: deleting }]} onclick={() => void askDelete()}>
       <Icon name="trash" />{deleting ? 'Confermi? Cancella tutto' : 'Cancella tutto'}
+    </button>
+    <!-- The look, not the data: apart from the three before it. -->
+    <button type="button" class="quiet reset" onclick={resetPrefs}>
+      <Icon name="arrow-counter-clockwise" />Torna ai valori iniziali
     </button>
   </div>
 </section>
@@ -415,6 +469,41 @@
     border-radius: 50%;
   }
 
+  /* How a piece lands: three choices on a line each, the chosen one under a bright line. */
+  .drops {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 1.4rem;
+  }
+  .drops button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+    min-height: var(--hit);
+    padding: 0.55rem 0 0.2rem;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+    text-align: left;
+  }
+  .drops b {
+    font-size: 1.12rem;
+    font-weight: 640;
+    font-stretch: 108%;
+  }
+  .drops span {
+    font-size: var(--small);
+    line-height: 1.3;
+  }
+  .chosen {
+    display: none;
+  }
+  .drops button[aria-checked='true'] {
+    border-top-color: var(--ink);
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 var(--ink);
+  }
+
   /* Effects: a list on thin lines. A click plays the move on the board. */
   .effects {
     display: grid;
@@ -507,7 +596,11 @@
     column-gap: 1.6rem;
   }
   .row.data {
-    margin-top: -1.1rem;
+    margin-top: -0.5rem;
+  }
+  /* The last action stands at the far end of the row when there is room for that. */
+  .reset {
+    margin-left: auto;
   }
   /* In a narrow window the sentence takes a line of its own and may go on two. */
   .about {
@@ -531,6 +624,33 @@
     margin-top: 0;
     row-gap: var(--s2);
   }
+  /*
+   * A zone that is not the whole side of a 21:9 screen: how a piece lands
+   * is three names on one line, with the sentence of the chosen one beside
+   * the heading, and the samples are lower.
+   */
+  @container (max-width: 64rem) {
+    .drops span,
+    p.hint {
+      display: none;
+    }
+    p.chosen {
+      display: block;
+    }
+    .drops button {
+      padding-top: 0.35rem;
+    }
+    .aspetto :global(.strip .tiles) {
+      min-height: 4.7rem;
+    }
+    .effects button {
+      min-height: var(--hit);
+    }
+    header {
+      min-height: 2.2rem;
+      margin-bottom: 0.3rem;
+    }
+  }
   /* A zone of middle width: the list of effects in smaller type, so that three columns stay. */
   @container (max-width: 48rem) {
     .effects {
@@ -549,6 +669,20 @@
     .row {
       gap: 0.5rem 1.6rem;
     }
+    /* The names say enough: the sentence of each is in its tooltip. */
+    p.chosen {
+      display: none;
+    }
+    /* Two lines of controls instead of three: the intensity beside the coordinates, the engine beside the sounds. */
+    .row :global(.seg) {
+      width: 17.5rem;
+    }
+    .sound {
+      gap: 0.9rem;
+    }
+    .volume {
+      width: 5rem;
+    }
   }
   /* Beside another window: the essential, closer together. */
   @container (max-width: 34rem) {
@@ -565,6 +699,9 @@
     }
     header {
       min-height: 0;
+    }
+    .reset {
+      margin-left: 0;
     }
     .row.last {
       margin-top: -0.3rem;
