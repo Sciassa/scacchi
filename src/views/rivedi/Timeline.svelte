@@ -90,7 +90,7 @@
         <span class={['phase', { end: phase.x > 0.85 }]} style:left="{phase.x * 100}%"><span>{phase.label}</span></span>
       {/each}
       {#each line.marks as mark (`${mark.ply}${mark.kind}`)}
-        <span class={['mark', { theirs: !mark.mine, on: mark.ply === ply }]} style:left="{mark.x * 100}%" style:top="{mark.y * 100}%">
+        <span class={['mark', { theirs: !mark.mine, on: mark.ply === ply }]} data-kind={mark.kind} style:left="{mark.x * 100}%" style:top="{mark.y * 100}%">
           <!-- Mine carry the symbol; the opponent's are only a dot of the same colour. -->
           {#if mark.mine}<KindGlyph kind={mark.kind} />{:else}<i style:background="var(--k-{mark.kind})"></i>{/if}
         </span>

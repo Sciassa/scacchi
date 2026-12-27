@@ -146,6 +146,7 @@ await group('A game with the analysis of Lichess', async () => {
   await settles(async () => (await plyOf(page)) === -1);
   const wrong = [];
   let judged = 0;
+  let praised = 0;
   const pos = Chess.default();
   for (let ply = 0; ply < sans.length; ply++) {
     await page.keyboard.press('ArrowRight');
@@ -161,7 +162,15 @@ await group('A game with the analysis of Lichess', async () => {
     const move = parseSan(pos, sans[ply]);
     pos.play(move);
     const expected = entry?.judgment ? LABEL[entry.judgment.name] : pos.isCheckmate() ? 'Scacco matto' : undefined;
-    if ((shown[0]?.trim() ?? undefined) !== expected) wrong.push(`${ply}: ${shown[0]} / ${expected}`);
+    const label = shown[0]?.trim() ?? undefined;
+    // Where Lichess judged nothing Stockfish may, meanwhile, have found a move to praise: it is its own
+    // label, said in its name, and it never stands where Lichess has a judgment.
+    const praise = expected === undefined && (label === 'Geniale' || label === 'Grande mossa');
+    if (praise) {
+      praised++;
+      const text = await words(page);
+      if (!/Stockfish/.test(text) || /Lichess giocava/.test(text)) wrong.push(`${ply}: ${label} without the name of Stockfish «${text.replace(/\n/g, ' ')}»`);
+    } else if (label !== expected) wrong.push(`${ply}: ${shown[0]} / ${expected}`);
     if (entry?.judgment) {
       judged++;
       const text = await words(page);
@@ -171,7 +180,7 @@ await group('A game with the analysis of Lichess', async () => {
   }
   check(`judgments: identical to the data of Lichess, move by move (${sans.length} moves, ${judged} judged)`, wrong.length === 0 && judged > 6, wrong.slice(0, 4).join(' ; '));
   check('animations: they ran, and touched only transform and opacity', props.size > 0 && [...props].every((prop) => prop === 'transform' || prop === 'opacity'), [...props].join(', '));
-  check('judgments: Geniale, Grande mossa and La migliore are never given here', !/Geniale|Grande mossa|La migliore/.test(await page.locator('main').innerText()));
+  check(`judgments: the praise of Stockfish is rare, and never on a move Lichess judged (${praised} seen while walking)`, praised <= 6);
 
   // The line of Lichess plays on the second board; its moves can be clicked.
   const error = myErrors[0];
@@ -231,7 +240,7 @@ await group('A game with the analysis of Lichess', async () => {
   const box = await track.boundingBox();
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.4);
   check('strip: a click goes to that move', await settles(async () => Math.abs((await plyOf(page)) - sans.length / 2) <= 2), String(await plyOf(page)));
-  check('strip: marks for the judged moves, bars for the time of each move', (await page.locator('.strip .mark').count()) === game.analysis.filter((entry) => entry.judgment).length && (await page.locator('.strip .times rect').count()) > sans.length * 0.8);
+  check('strip: marks for the judged moves, bars for the time of each move', (await page.locator('.strip .mark:is([data-kind="inacc"], [data-kind="mistake"], [data-kind="blunder"])').count()) === game.analysis.filter((entry) => entry.judgment).length && (await page.locator('.strip .times rect').count()) > sans.length * 0.8);
   await page.keyboard.press('End');
   check('keyboard: End, Home and the arrows', (await settles(async () => (await plyOf(page)) === sans.length - 1)) && (await page.keyboard.press('ArrowLeft'), await settles(async () => (await plyOf(page)) === sans.length - 2)));
   check('address: it follows the move, so a reload comes back to it', (await hash(page)) === `#/rivedi/${id}/${sans.length - 1}`, await hash(page));

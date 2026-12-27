@@ -394,7 +394,7 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   await page.locator('.praised button', { hasText: '25. Axg6' }).click();
   check('Geniale: the large word, on the move', await settles(async () => (await page.locator('.judged h2').innerText().catch(() => '')) === 'Geniale'), await words(page));
   check('Geniale: what is offered, and whose first choice it is', (await words(page)).replace(/\s+/g, ' ').includes('Offre l’Alfiere in g6. È la prima scelta di Stockfish.'), await words(page));
-  check('Geniale: the mark is on the board and on the line of the game', (await page.locator('.stage .cb [data-kind="brilliant"], .stage .cb .brilliant').count()) > 0 || (await page.locator('.strip .mark').count()) > 0);
+  check('Geniale: its mark is on the line of the game, with its symbol because the move is mine', (await page.locator('.strip .mark[data-kind="brilliant"]:not(.theirs)').count()) >= 1, String(await page.locator('.strip .mark[data-kind="brilliant"]').count()));
   await page.keyboard.press('ArrowLeft');
   await sleep(300);
   await page.keyboard.press('ArrowRight');
@@ -481,6 +481,8 @@ await group('The games of before: analysed while the app is still, one engine, n
   const toggle = page.getByRole('switch', { name: 'Analizza le partite vecchie' });
   await toggle.waitFor();
   check('the switch is in Aspetto', (await toggle.getAttribute('aria-checked')) === 'false');
+  // What it should take first, as the archive is before anything is analysed.
+  const wanted = (await stored(page, fake.account.id, 'games')).sort((a, b) => b.at - a.at).slice(0, 20).filter((row) => !row.analysis);
   await toggle.click();
   check('switched on, and remembered', (await toggle.getAttribute('aria-checked')) === 'true' && (await page.evaluate(() => localStorage.getItem('scacchi:motore'))) === '{"old":true}');
   check('not at once: only when the app has been still for a while', (await sleep(5000), engines(page) === 0), String(engines(page)));
@@ -492,8 +494,8 @@ await group('The games of before: analysed while the app is still, one engine, n
   }
   check('one engine, never more', most === 1, String(most));
   const first = await settles(async () => (await stored(page, fake.account.id, 'engine')).length > 0, 10_000);
-  const record = first ? (await stored(page, fake.account.id, 'engine'))[0] : null;
-  const wanted = (await stored(page, fake.account.id, 'games')).sort((a, b) => b.at - a.at).slice(0, 20).filter((row) => !row.analysis);
+  // On a fast machine the first game may be over already, and a second one begun: the first is the oldest record.
+  const record = first ? (await stored(page, fake.account.id, 'engine')).sort((a, b) => a.at - b.at)[0] : null;
   check('it is one of the last twenty games, and the most recent that nobody analysed', record !== null && wanted[0]?.id === record.id, `${record?.id} ${wanted[0]?.id}`);
 
   // A game starts: it stops at once. It ends: the game just played comes first.
