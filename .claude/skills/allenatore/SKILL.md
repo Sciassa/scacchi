@@ -15,7 +15,9 @@ Di errori nuovi ne entrano al massimo 5 per sessione (`NEW_MAX`): il resto del p
 
 A fine sessione una frase concreta, mai un voto: «12 su 15. Tornano domani 3 posizioni.» Poi l'azione principale è «Gioca».
 
-Niente serie di giorni, monete, trofei, medaglie o notifiche.
+Dalla fine di una revisione si arriva qui con «Allena questi N errori»: una corsa sui soli errori di quella partita non ancora imparati (`#/allenati/errori/{partita}`), con le stesse regole e lo stesso calendario.
+
+Quando oggi tornano degli esercizi, la barra lo dice con un punto sotto Allenati. Niente serie di giorni, monete, trofei, medaglie o notifiche.
 
 ## I miei errori
 

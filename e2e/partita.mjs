@@ -251,7 +251,9 @@ await group('Rapid 10+0 as White and as Black, from the seek to mate', async () 
   check('White: the stream of the game is closed', await settles(() => fake.open('game').length === 0));
   check('White: the tab is quiet again', await settles(async () => (await title(page)) === 'Gioca · Scacchi'), await title(page));
   const again = page.getByRole('button', { name: 'Un’altra 10+0' });
-  check('end: the main action is another 10+0', (await again.isVisible()) && (await again.evaluate((el) => el.classList.contains('main'))));
+  const reviewIt = page.locator('.zone.mine .next a.b.main');
+  check('end: the main action is "Rivedi", on this game', (await reviewIt.innerText()).trim() === 'Rivedi' && (await reviewIt.getAttribute('href')) === `#/rivedi/${g.id}`);
+  check('end: another 10+0 stays beside it', (await again.isVisible()) && !(await again.evaluate((el) => el.classList.contains('main'))));
   check('end: rematch, change of time and Lichess are at hand', (await page.getByRole('button', { name: 'Rivincita' }).isVisible()) && (await page.getByRole('button', { name: 'Cambia tempo' }).isVisible()));
   const link = page.getByRole('link', { name: 'Apri su Lichess' });
   check('end: the link goes to the game on Lichess, in a new window', (await link.getAttribute('href')) === `https://lichess.org/${g.id}/white` && (await link.getAttribute('target')) === '_blank' && (await link.getAttribute('rel')).includes('noopener'));

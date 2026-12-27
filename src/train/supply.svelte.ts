@@ -115,8 +115,19 @@ export function prepare(want = BATCH): Promise<void> {
   const run = async (): Promise<void> => {
     if (!puzzlesAllowed()) return void (supply.state = 'permission');
     if (stock.length >= want && supply.angle) return void (supply.state = 'ready');
-    // During the minute Lichess asked for nothing is queued: it is asked again when the minute is over.
-    if (supply.state === 'rate' && pauseLeft() > 0) return;
+    // During the minute Lichess asked for (of the puzzles or of anything else, the games at login
+    // for one) nothing is queued: it is said at once, and asked again when the minute is over.
+    const pause = pauseLeft();
+    if (pause > 0) {
+      if (supply.state !== 'rate') {
+        supply.state = 'rate';
+        clearTimeout(retry);
+        retry = setTimeout(() => {
+          if (supply.state === 'rate') void prepare();
+        }, pause + 1000);
+      }
+      return;
+    }
     supply.state = 'loading';
     try {
       if (!supply.angle) {

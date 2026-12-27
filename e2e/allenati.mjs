@@ -757,8 +757,9 @@ await group('A game begins while I train', async () => {
 });
 
 await group('429 and no network in Allenati', async () => {
-  // The first visit, and Lichess says "too many requests" at once: everything waits a minute, games included.
-  fake.once(/GET \/api\/puzzle\/dashboard\//, { status: 429 });
+  // The first access, and Lichess says "too many requests" to the first thing asked, the games
+  // (they are asked at login now): everything waits a minute, puzzles and tablebase included.
+  fake.once(/GET \/api\/games\/user\//, { status: 429 });
   fake.keepAlive = 100;
   const { page, seen, context } = await openPage(browser);
   await page.clock.install();

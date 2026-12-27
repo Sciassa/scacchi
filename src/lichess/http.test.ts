@@ -124,6 +124,23 @@ describe('the queue of requests to Lichess', () => {
     await later;
   });
 
+  it('a 429 tells at once whoever was waiting for its turn, but keeps a move for later', async () => {
+    // A POST is never cut short by a move: its answer is the 429.
+    const first = request('/api/puzzle/batch/mix', { method: 'POST' });
+    const waiting = request('/api/puzzle/dashboard/30');
+    const move = request('/api/board/game/g/move/e2e4', { method: 'POST', priority: 'move' });
+    const told = expect(waiting).rejects.toMatchObject({ kind: 'rate', status: 429 });
+    calls[0]!.answer(429, { error: 'Too many requests' });
+    await expect(first).rejects.toMatchObject({ kind: 'rate' });
+    await told;
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(60_100);
+    expect(calls).toHaveLength(2);
+    expect(path(calls[1]!)).toBe('/api/board/game/g/move/e2e4');
+    calls[1]!.answer(200);
+    await move;
+  });
+
   it('tells apart a refusal, an expired token and a network that is down', async () => {
     const unauthorized = vi.fn();
     connectSession({ token: () => 'lio_test', unauthorized });
@@ -324,6 +341,22 @@ describe('a request whose answer stays open', () => {
     await expect(post.done).resolves.toBe('cancelled');
     await flush();
     expect(calls).toHaveLength(1);
+  });
+
+  it('does not wait behind a long read: the read gives way and says it was interrupted', async () => {
+    const seen: unknown[] = [];
+    const list = requestLines('/api/games/user/me', (value) => seen.push(value), { priority: 'background' });
+    const body = calls[0]!.open();
+    body.enqueue(line({ id: 'a' }));
+    await flush();
+    const cut = expect(list).rejects.toMatchObject({ kind: 'interrupted' });
+    const post = seek();
+    await cut;
+    await flush();
+    expect(seen).toEqual([{ id: 'a' }]);
+    expect(path(calls[1]!)).toBe('/api/board/seek');
+    post.cancel();
+    await expect(post.done).resolves.toBe('cancelled');
   });
 
   it('a quick refusal is told with its reason', async () => {

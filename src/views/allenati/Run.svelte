@@ -44,23 +44,25 @@
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
 
-  let { mode }: { mode: Mode } = $props();
+  /** `from`: the game my errors come from, when the run is about one game only. */
+  let { mode, from = '' }: { mode: Mode; from?: string } = $props();
 
   /* ---------- the run ---------- */
   let started = $state(false);
   $effect(() => {
     const wanted = mode;
+    const about = mode === 'errori' ? from : '';
     if (!training.ready || !archive.ready) return;
     let current = true;
     untrack(() => {
       started = false;
       const go = (): void => {
         if (!current) return;
-        begin(wanted);
+        begin(wanted, about);
         started = true;
       };
       // A run left half way goes on from where it was.
-      if (run.mode === wanted && !run.finished && run.items.length > 0) return go();
+      if (run.mode === wanted && run.from === about && !run.finished && run.items.length > 0) return go();
       // My errors are in this browser; puzzles have to be here before the first one is needed.
       const puzzles = wanted === 'errori' || !puzzlesAllowed() ? Promise.resolve() : prepare();
       void Promise.all([settle(), puzzles]).then(go);
@@ -74,7 +76,7 @@
     void training.list;
     void supply.state;
     untrack(() => {
-      if (itemsFor(mode).length > 0) begin(mode);
+      if (itemsFor(mode, from).length > 0) begin(mode, from);
     });
   });
 
@@ -335,14 +337,14 @@
         {#if mode === 'puzzle'}
           {supply.state === 'permission' ? 'Per i puzzle di Lichess serve un permesso in più: si dà da Allenati.' : supply.state === 'rate' ? 'Troppe richieste: Lichess chiede una pausa di un minuto.' : 'Lichess non ha mandato puzzle: riprova tra poco.'}
         {:else if mode === 'errori'}
-          Nessun errore in scadenza e nessuno nuovo. Arrivano dalle partite che Lichess ha analizzato.
+          {from ? 'Di questa partita non c’è nessun errore da allenare.' : 'Nessun errore in scadenza e nessuno nuovo. Arrivano dalle partite che Lichess ha analizzato.'}
         {:else}
           Nessun errore in scadenza, e i puzzle di Lichess adesso non arrivano.
         {/if}
       </p>
       <a class="b primary" href={hrefFor('gioca')}><Icon name="sword" />Gioca</a>
     {:else if finished}
-      <p class="soft kind">{BACK[mode]}</p>
+      <p class="soft kind">{mode === 'errori' && from ? 'Gli errori di questa partita' : BACK[mode]}</p>
       <h2 class="big wide">{summary[0]}.</h2>
       <p class="then">{summary.slice(1).join('. ')}</p>
       {#if supply.waiting > 0}<p class="soft">{supply.waiting === 1 ? 'Un risultato aspetta' : `${supply.waiting} risultati aspettano`} la rete per arrivare a Lichess.</p>{/if}

@@ -206,6 +206,11 @@ export function useDatabase(owner: string): void {
   for (const listener of onSwitch) listener();
 }
 
+/** The archive was emptied by its owner: whoever read from it reads again, as for a new owner. */
+export function databaseEmptied(): void {
+  for (const listener of onSwitch) listener();
+}
+
 export function database(): Promise<Database> {
   if (!current) useDatabase('demo');
   return current!.opening;

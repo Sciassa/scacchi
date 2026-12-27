@@ -3,8 +3,10 @@ import recorded from '../sample/games.json';
 import { json, notFound, type SampleAnswer, type SampleMe, type SampleState } from './types';
 
 interface RawPlayer {
-  user: { name: string; id: string };
-  rating: number;
+  /** Missing for the computer of Lichess, which has `aiLevel` instead. */
+  user?: { name: string; id: string };
+  aiLevel?: number;
+  rating?: number;
   ratingDiff?: number;
   provisional?: boolean;
   analysis?: { inaccuracy: number; mistake: number; blunder: number; acpl: number; accuracy?: number; phases?: Record<string, number> };
@@ -34,7 +36,7 @@ const DAY = 86_400_000;
 /** Days between one game and the one before it: a believable month, not a timetable. */
 const GAPS = [0.08, 0.9, 0.05, 1.2, 2.1, 0.04, 0.06, 1.0, 1.8, 0.07, 0.9, 3.2, 0.05, 1.1, 0.9, 0.06, 2.2, 1.0, 0.04, 0.05, 1.3, 0.9, 1.9, 0.06, 1.1, 4.0, 0.05, 0.9, 1.2, 0.07, 2.0, 1.0, 0.9, 1.4];
 
-export const colorOfMe = (game: RawGame): 'white' | 'black' => (game.players.white.user.id === '@me' ? 'white' : 'black');
+export const colorOfMe = (game: RawGame): 'white' | 'black' => (game.players.white.user?.id === '@me' ? 'white' : 'black');
 
 export class SampleGames {
   /** Newest first, with the placeholder `@me` still in place. */
@@ -83,6 +85,7 @@ export class SampleGames {
     const analysed = !this.state.unanalysed.includes(game.id) && game.analysis !== undefined;
     const player = (raw: RawPlayer): RawPlayer => {
       const { analysis, user, ...rest } = raw;
+      if (!user) return rest;
       const who = user.id === '@me' ? { name: this.me.name, id: this.me.id } : user;
       if (!analysed || !analysis) return { user: who, ...rest };
       const { accuracy, phases, ...counts } = analysis;
@@ -112,7 +115,7 @@ export class SampleGames {
     if (query.has('rated')) games = games.filter((game) => game.rated === (query.get('rated') === 'true'));
     if (query.has('color')) games = games.filter((game) => colorOfMe(game) === query.get('color'));
     if (query.has('analysed')) games = games.filter((game) => !this.state.unanalysed.includes(game.id) === (query.get('analysed') === 'true'));
-    if (query.has('vs')) games = games.filter((game) => [game.players.white.user.id, game.players.black.user.id].includes(query.get('vs')!.toLowerCase()));
+    if (query.has('vs')) games = games.filter((game) => [game.players.white.user?.id, game.players.black.user?.id].includes(query.get('vs')!.toLowerCase()));
     if (query.get('sort') === 'dateAsc') games = [...games].reverse();
     return { status: 200, lines: games.slice(0, max).map((game) => this.shown(game, query)) };
   }

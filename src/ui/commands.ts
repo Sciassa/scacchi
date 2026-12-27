@@ -24,3 +24,16 @@ export function filterCommands<T extends { title: string; group: string }>(comma
     return words.every((w) => text.includes(w));
   });
 }
+
+/** Things found only when something is typed (games, opponents, openings): a few of each. */
+export interface Shelf<T> {
+  readonly items: readonly T[];
+  readonly max: number;
+}
+
+/** The commands that match, then what each shelf has that matches. With nothing typed, the commands alone. */
+export function search<T extends { title: string; group: string }>(base: readonly T[], shelves: readonly Shelf<T>[], query: string): T[] {
+  const found = filterCommands(base, query);
+  if (query.trim() === '') return found;
+  return [...found, ...shelves.flatMap((shelf) => filterCommands(shelf.items, query).slice(0, shelf.max))];
+}

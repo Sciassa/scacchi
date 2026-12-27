@@ -27,6 +27,8 @@
   import { chartHeight, clockAfter, colorAt, evalAfter, evalBefore, evalText, judgmentAt, moments, timeSpent, type Judgment } from '../../review/reading';
   import { sentenceFor, SEVERITY_LABEL } from '../../review/sentence';
   import { clockText, thinkText, timelineOf, valueAt } from '../../review/timeline';
+  import { errorsOf } from '../../train/run.svelte';
+  import { training } from '../../train/store.svelte';
   import { awaitAnalysis, onAnalysis, checkAgain, lichessGameUrl, stopWaiting, waiting } from '../../review/waiting.svelte';
   import { isTyping } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
@@ -115,6 +117,8 @@
   const last = $derived(steps.length - 1);
   const line = $derived(game ? timelineOf(game) : null);
   const key = $derived(game ? moments(game) : []);
+  /** My errors of this game that became exercises and are not learned yet. */
+  const toTrain = $derived(game ? errorsOf(game.id, training.list).length : 0);
   const analysed = $derived(game?.analysis !== undefined);
   /** The moments with the position each one left on the board. */
   const pictures = $derived(key.flatMap((moment) => (steps[moment.ply] ? [{ moment, step: steps[moment.ply]! }] : [])));
@@ -464,6 +468,9 @@
           <button type="button" class="b primary main" onclick={() => go(upcoming.ply)}>{ply < 0 ? (key.length === 1 ? 'Vai al momento' : 'Primo momento') : 'Prossimo momento'}</button>
         {:else if ply < 0}
           <button type="button" class="b primary main" onclick={() => go(0)}>Scorri la partita</button>
+        {:else if toTrain > 0 && allowed('puzzles')}
+          <!-- The review is over: its errors are the next thing to do. -->
+          <a class="b primary main" href={hrefFor('allenati', 'errori', game.id)} data-train={toTrain}>{toTrain === 1 ? 'Allena questo errore' : `Allena questi ${toTrain} errori`}</a>
         {:else}
           <a class="b primary main" href={hrefFor('rivedi')}>Altre partite</a>
         {/if}

@@ -11,6 +11,7 @@ import { startEvents, stopEvents } from './lichess/events.svelte';
 import { useTransport } from './lichess/http.svelte';
 import { demoRequested } from './lichess/mode';
 import { sessionChanged, startLobby } from './play/lobby.svelte';
+import { startImport } from './review/auto.svelte';
 import { useDatabase } from './store/db';
 import { initPrefs } from './store/prefs.svelte';
 import { initRouter } from './ui/router.svelte';
@@ -38,6 +39,8 @@ const followSession = (): void => {
 };
 onSessionChange(followSession);
 followSession();
+// My games are brought here by themselves, whatever section is open.
+startImport();
 initRouter();
 unlockSoundOnGesture();
 
