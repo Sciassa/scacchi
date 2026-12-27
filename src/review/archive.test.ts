@@ -90,6 +90,38 @@ describe('the first download', () => {
     expect(archive.problem).toBe('');
   });
 
+  it('asked twice while the archive is still being read, downloads once', async () => {
+    install(340);
+    // A new owner: the archive is read again, and the list is opened before that is done.
+    useDatabase(`test-${++owner}`);
+    const first = syncGames();
+    const second = syncGames();
+    expect(second).toBe(first);
+    await first;
+    await settled();
+    expect(queries()).toEqual([`max=${FIRST}&perfType=rapid,classical`, `max=${LIMIT - FIRST}&until=T&perfType=rapid,classical`]);
+    expect(archive.list).toHaveLength(LIMIT);
+    expect(await (await database()).table('games').count()).toBe(LIMIT);
+  });
+
+  it('after a cut that came while the archive was still being read, goes on from where it was', async () => {
+    install(340);
+    cut = { match: /max=50/, after: 20 };
+    useDatabase(`test-${++owner}`);
+    const first = syncGames();
+    void syncGames();
+    await first;
+    await settled();
+    expect(archive.problem).toBe('offline');
+    asked = [];
+    await syncGames();
+    await settled();
+    // Never the first fifty again: only what is newer, then what is older than the oldest it has.
+    expect(queries()).toEqual(['since=T&perfType=rapid,classical', `max=${LIMIT - 20}&until=T&perfType=rapid,classical`]);
+    expect(archive.list).toHaveLength(LIMIT);
+    expect(new Set(archive.list.map((game) => game.id)).size).toBe(LIMIT);
+  });
+
   it('asks for the analysis, the clocks, the accuracy, the opening and the phases', async () => {
     install(10);
     await syncGames();
