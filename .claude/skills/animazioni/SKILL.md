@@ -18,7 +18,23 @@ A 240 Hz un fotogramma dura 4,17 ms. Il browser disegna alla frequenza del monit
 7. Con `prefers-reduced-motion` o animazioni spente: stato finale immediato, colore delle case ed etichetta restano.
 8. L'intensità "sobria" riduce ampiezze e opacità al 45%, non la durata.
 
-**Trascinamento:** `pointermove` salva solo le coordinate, un unico `requestAnimationFrame` scrive il `transform`. Usa `setPointerCapture` e `touch-action: none` sul pezzo.
+**Trascinamento:** `pointermove` salva solo le coordinate, un unico `requestAnimationFrame` scrive il `transform`. Usa `setPointerCapture` e `touch-action: none` sul pezzo. Il layout si legge una volta, al `pointerdown`.
+
+**Quando lasci un pezzo** (`src/board/drop.ts`, con test; scelta in Aspetto, predefinita Oscillazione):
+
+| | In mano | Al rilascio | Durata |
+|---|---|---|---|
+| Appoggio | ingrandito 1,1 | scende, preme (0,95), si ferma | 230 ms |
+| Oscillazione | si inclina con la velocità della mano, al massimo 16° | dondola smorzandosi sulla base e si raddrizza | 460 ms |
+| Rimbalzo | ingrandito 1,1 | cade, si schiaccia, rimbalza una volta | 340 ms |
+
+- **La mossa parte al rilascio**, mai a fine animazione: `commit` gioca subito, poi `Board.land` anima. Né l'invio a Lichess né l'orologio aspettano.
+- Sono due animazioni del solo `transform`, tutte e due da `fx.run`: lo scivolo fino al centro della casa (90-130 ms) e, sommato sopra (`composite: 'add'`), l'atterraggio. Il perno sta in una classe (`cb-land-press`, `cb-land-rock`, `cb-land-bounce`; `cb-lean` in mano), mai in uno stile scritto a mano. `stop()` le annulla e toglie le classi.
+- Vale anche per il pezzo che torna indietro. Un'altra presa, una mossa mia o dell'avversario la interrompono pulita.
+- Una mossa con un effetto suo (Geniale, Errore grave, matto…) tiene il suo effetto: l'atterraggio c'è solo con il giudizio neutro.
+- L'inclinazione in mano non dipende dalla frequenza dello schermo (`sway` lavora sul tempo passato) e si ridisegna solo finché il pezzo non è dritto.
+- «Sobrie» riduce l'ampiezza con `amp()`, «Spente» e la preferenza di sistema la tolgono: il pezzo si posa e basta.
+- In partita la mossa trascinata sta comunque nei 400 ms (`brief.ts` conta anche l'atterraggio): Oscillazione viene accelerata, le altre due no.
 
 **Nel mockup ci sono scorciatoie da non copiare,** perché obbligano il browser a ricalcolare o ridisegnare:
 - la coda dei puzzle anima `width`, `left` e `top`: rifalla con `transform: translate() scale()`;

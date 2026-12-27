@@ -8,7 +8,7 @@ const files = import.meta.glob<string>('../../riferimento/pezzi/*/*.svg', {
   import: 'default',
 });
 
-export const PIECE_SET_IDS = ['merida', 'cburnett', 'kosal', 'chessnut'] as const;
+export const PIECE_SET_IDS = ['merida', 'novecento', 'cburnett', 'kosal', 'chessnut'] as const;
 export type PieceSetId = (typeof PIECE_SET_IDS)[number];
 
 export const PIECE_CODES = ['wk', 'wq', 'wr', 'wb', 'wn', 'wp', 'bk', 'bq', 'br', 'bb', 'bn', 'bp'] as const;
@@ -31,6 +31,13 @@ export const PIECE_SETS: Readonly<Record<PieceSetId, PieceSet>> = {
     author: 'Armando Hernández Marroquín',
     license: 'GPL v2 o successiva',
     credit: 'Pezzi Merida di Armando Hernández Marroquín, licenza GPL v2 o successiva, con colori adattati.',
+  },
+  novecento: {
+    id: 'novecento',
+    name: 'Novecento',
+    author: 'Disegnati per questo progetto',
+    license: 'CC0',
+    credit: 'Pezzi Novecento, disegnati per questo progetto e liberi da vincoli (CC0).',
   },
   cburnett: {
     id: 'cburnett',

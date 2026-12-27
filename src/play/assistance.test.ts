@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { request, resetQueue, useTransport } from '../lichess/http.svelte';
 
-import { allowed, allowedWith, connectGate, gameFinished, gameStarted, liveGameOn, onEngineStop, setKnown, setSeeking, type Aid } from './assistance.svelte';
+import { allowed, allowedWith, closedBecause, connectGate, effective, follow, gameFinished, gameStarted, liveGameOn, onEngineStop, setKnown, setSeeking, type Aid } from './assistance.svelte';
+import { readTold } from './share.svelte';
 
 const AIDS: readonly Aid[] = ['review', 'openings', 'tablebase', 'eval', 'puzzles', 'watch', 'effects', 'engine'];
 const table = (watch: Parameters<typeof allowedWith>[1]): Record<Aid, boolean> =>
@@ -114,6 +115,79 @@ describe('fair play: the state follows the games', () => {
     // The stream is back: Lichess sends again the games in progress.
     setKnown(true, true);
     expect(AIDS.every(allowed)).toBe(true);
+  });
+});
+
+describe('fair play: a tab that does not hold the stream of events', () => {
+  const none = { known: true, live: [], correspondence: [] };
+  beforeEach(() => {
+    follow(null);
+    setKnown(true, true);
+    setSeeking(false);
+    onEngineStop(() => {});
+  });
+  afterEach(() => follow(null));
+
+  it('what a tab knows by itself counts before what it is told', () => {
+    const own = { known: true, live: ['abcdefgh'], correspondence: [] };
+    expect(effective(own, none)).toBe(own);
+    expect(effective({ ...none, known: false }, null)).toEqual({ ...none, known: false });
+    expect(effective({ ...none, known: false }, { known: true, live: ['x'], correspondence: [] }).live).toEqual(['x']);
+    // A search of either tab keeps the engine closed.
+    expect(effective({ ...none, known: false, seeking: true }, none).seeking).toBe(true);
+    expect(effective({ ...none, known: false }, { ...none, seeking: true }).seeking).toBe(true);
+  });
+
+  it('stays closed until the tab that holds the stream has spoken', () => {
+    setKnown(false);
+    expect(AIDS.some(allowed)).toBe(false);
+    expect(closedBecause()).toBe('unknown');
+    follow(none);
+    expect(AIDS.every(allowed)).toBe(true);
+    expect(closedBecause()).toBe('');
+  });
+
+  it('a game played in the other tab closes everything here and ends the engine at once', () => {
+    let stops = 0;
+    onEngineStop(() => stops++);
+    setKnown(false);
+    stops = 0;
+    follow(none);
+    expect(stops).toBe(0);
+    expect(allowed('engine')).toBe(true);
+    follow({ known: true, live: ['abcdefgh'], correspondence: [] });
+    expect(stops).toBe(1);
+    expect(AIDS.some(allowed)).toBe(false);
+    expect(closedBecause()).toBe('game');
+    expect(liveGameOn()).toBe(true);
+    // A search there: only the engine closes. The other tab not knowing: everything does.
+    follow({ ...none, seeking: true });
+    expect(stops).toBe(2);
+    expect(allowed('engine')).toBe(false);
+    expect(allowed('review')).toBe(true);
+    follow({ ...none, known: false });
+    expect(stops).toBe(3);
+    expect(AIDS.some(allowed)).toBe(false);
+    follow(none);
+    expect(AIDS.every(allowed)).toBe(true);
+  });
+
+  it('when the other tab goes away nothing is known until this one hears from Lichess', () => {
+    setKnown(false);
+    follow(none);
+    expect(allowed('engine')).toBe(true);
+    follow(null);
+    expect(AIDS.some(allowed)).toBe(false);
+    setKnown(true, true);
+    expect(AIDS.every(allowed)).toBe(true);
+  });
+
+  it('reads only what has the right shape', () => {
+    expect(readTold({ type: 'watch', watch: { known: true, live: ['a'], correspondence: [], seeking: true }, guard: true })).toEqual({ type: 'watch', watch: { known: true, live: ['a'], correspondence: [], seeking: true }, guard: true });
+    expect(readTold({ type: 'watch', watch: { known: true, live: [], correspondence: [] } })).toEqual({ type: 'watch', watch: { known: true, live: [], correspondence: [], seeking: false }, guard: false });
+    for (const wrong of [null, 'watch', { type: 'ask' }, { type: 'watch' }, { type: 'watch', watch: { known: 'yes', live: [], correspondence: [] } }, { type: 'watch', watch: { known: true, live: [1], correspondence: [] } }, { type: 'watch', watch: { known: true, live: [] } }]) {
+      expect(readTold(wrong)).toBeNull();
+    }
   });
 });
 

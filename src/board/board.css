@@ -261,6 +261,17 @@
 .cb-pc.cb-pivot {
   transform-origin: 50% 88%;
 }
+/* A carried piece that leans, and the three ways of landing: each turns around its own point. */
+.cb-pc.cb-lean,
+.cb-pc.cb-land-rock {
+  transform-origin: 50% 88%;
+}
+.cb-pc.cb-land-press {
+  transform-origin: 50% 60%;
+}
+.cb-pc.cb-land-bounce {
+  transform-origin: 50% 92%;
+}
 .cb-pc.cb-ghost {
   z-index: 1;
 }

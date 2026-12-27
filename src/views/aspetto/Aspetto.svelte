@@ -3,7 +3,7 @@
    * How the board looks and moves. Two strips of large samples (boards,
    * pieces), the effects to try with a click, and one row of controls.
    * Everything changes the board beside it at once. What is used rarely
-   * (own colours, music, turning the board, defaults) stays in the margins,
+   * (own colours, turning the board, defaults) stays in the margins,
    * as quiet text.
    */
   import type { Color, NormalMove } from 'chessops/types';
@@ -13,6 +13,7 @@
   import { allowed } from '../../play/assistance.svelte';
 
   import type { Board } from '../../board/Board';
+  import { DROP_STYLES, type DropStyle } from '../../board/drop';
   import { attachInput } from '../../board/input';
   import { KINDS, LABELLED_KINDS, type MoveKind } from '../../board/kinds';
   import { motion, type MotionLevel } from '../../board/motion';
@@ -21,12 +22,12 @@
   import { DEMO_GAME } from '../../demo/game';
   import { replay } from '../../board/replay';
   import { LAST, old, setOld } from '../../engine/old.svelte';
-  import { BOARD_THEMES, cleanMusicUrl } from '../../store/prefs';
+  import { BOARD_THEMES } from '../../store/prefs';
   import { DEMO_OWNER, deleteMine, exportMine, importMine } from '../../store/mine.svelte';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
+  import { roveRadio } from '../../ui/radio';
   import { inDemo, who } from '../../lichess/who.svelte';
   import { notify } from '../../ui/notice.svelte';
-  import { openMusic } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
@@ -58,17 +59,17 @@
     { id: 'spente', name: 'Spente' },
   ];
 
+  /** What a dragged piece does when it is let go: the name and what one sees. */
+  const DROPS: Readonly<Record<DropStyle, { name: string; what: string }>> = {
+    appoggio: { name: 'Appoggio', what: 'Scende, preme appena la casa e si ferma.' },
+    oscillazione: { name: 'Oscillazione', what: 'Si inclina mentre lo porti, poi dondola e si raddrizza.' },
+    rimbalzo: { name: 'Rimbalzo', what: 'Cade, si schiaccia un attimo e rimbalza.' },
+  };
+
   const board = $derived(stage.board);
   /** False during a live game: no trial effects, and the preview cannot be played on. */
   const free = $derived(allowed('effects'));
   let orientation: Color = $state('white');
-  let musicDraft = $state(prefs.musicUrl);
-  let musicError = $state('');
-  // The field follows the saved link when it changes elsewhere: defaults, another tab.
-  $effect(() => {
-    musicDraft = prefs.musicUrl;
-    musicError = '';
-  });
   let stopLight = (): void => {};
 
   // Side by side the samples read as a strip of board: light and dark alternate.
@@ -169,6 +170,24 @@
     void tick().then(() => showEffect('brilliant'));
   }
 
+  /** Chooses how a piece lands, and shows it: the piece that moved last is let go from a little above. */
+  function pickDrop(style: DropStyle): void {
+    prefs.drop = style;
+    void tick().then(() => {
+      const b = board;
+      if (!b || !allowed('effects')) return;
+      let el: HTMLElement | undefined;
+      for (const square of [steps[START]!.move.to, ...Array.from({ length: 64 }, (_, i) => i)]) {
+        el = b.pieceElement(square);
+        if (el) break;
+      }
+      if (!el) return;
+      const cell = b.host.clientWidth / 8;
+      b.cancelAnimations(el);
+      b.land(el, { x: cell * 0.45, y: -cell * 0.6, tilt: 12, cell, fresh: false });
+    });
+  }
+
   function setSounds(on: boolean): void {
     prefs.sounds = on;
     if (on) void tick().then(() => playSound('good'));
@@ -181,16 +200,6 @@
     prefs.dark = picked.dark;
   }
 
-  function saveMusic(): void {
-    const clean = cleanMusicUrl(musicDraft);
-    if (musicDraft.trim() !== '' && clean === '') {
-      musicError = 'Il link non è valido. Deve cominciare con https://';
-      return;
-    }
-    musicError = '';
-    prefs.musicUrl = clean;
-    musicDraft = clean;
-  }
   /* ---------- my data ---------- */
   let picker = $state<HTMLInputElement | undefined>();
   // Deleting takes two presses, like resigning: the first one only asks.
@@ -199,8 +208,13 @@
   $effect(() => () => clearTimeout(deletingTimer));
   const count = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
+  /** A fault while reading or writing what this browser keeps: said, with what to do. */
+  const storageTrouble = (what: string): void => notify(`Non riesco a ${what}: l’archivio di questo browser non risponde. Ricarica la pagina e riprova.`, 7000);
+
   async function saveData(): Promise<void> {
-    const { exercises, lines } = await exportMine();
+    const made = await exportMine().catch(() => null);
+    if (!made) return storageTrouble('preparare il file');
+    const { exercises, lines } = made;
     notify(exercises + lines === 0 ? 'File salvato. Per ora è vuoto: non c’è ancora nessun esercizio.' : `File salvato: ${count(exercises, 'esercizio', 'esercizi')}, ${count(lines, 'linea', 'linee')} del repertorio.`);
   }
 
@@ -209,7 +223,8 @@
     // The same file can be chosen again.
     input.value = '';
     if (!file) return;
-    const result = await importMine(await file.text().catch(() => ''));
+    const result = await importMine(await file.text().catch(() => '')).catch(() => null);
+    if (!result) return storageTrouble('prendere i dati dal file');
     if (!result.ok) {
       const here = inDemo() ? 'qui c’è la demo' : `qui ci sono i dati di ${who().username}`;
       notify(result.why === 'unreadable' ? 'Questo file non contiene dati di Scacchi.' : result.owner === DEMO_OWNER ? `Questo file viene dalla demo: ${here}.` : `Questo file è di ${result.owner}: ${here}.`, 7000);
@@ -220,6 +235,7 @@
     }
   }
 
+  let clearing = $state(false);
   async function askDelete(): Promise<void> {
     clearTimeout(deletingTimer);
     if (!deleting) {
@@ -228,8 +244,13 @@
       return;
     }
     deleting = false;
-    await deleteMine();
-    notify('Cancellato da questo browser: partite scaricate, esercizi e progressi. Su Lichess non è cambiato nulla.', 7000);
+    // A result of a puzzle may still be on its way to Lichess: until that is settled the button says it is working.
+    clearing = true;
+    const done = await deleteMine().catch(() => null);
+    clearing = false;
+    if (!done) return storageTrouble('cancellare');
+    const lost = done.unsent === 0 ? '' : done.unsent === 1 ? ' Un risultato di un puzzle non era ancora arrivato a Lichess: è andato perso.' : ` ${done.unsent} risultati di puzzle non erano ancora arrivati a Lichess: sono andati persi.`;
+    notify(`Cancellato da questo browser: partite scaricate, esercizi e progressi. Su Lichess non è cambiato nulla.${lost}`, lost ? 10_000 : 7000);
   }
 </script>
 
@@ -255,6 +276,35 @@
       </p>
     </header>
     <Strip label="Pezzi" items={sets} value={prefs.pieces} onpick={(id) => (prefs.pieces = id)} />
+  </div>
+
+  <div class="block">
+    <header>
+      <h2 id="drop-title">Quando lasci un pezzo</h2>
+      {#if system.reducedMotion || prefs.motion === 'spente'}
+        <p class="aside soft">Con le animazioni spente il pezzo si posa e basta.</p>
+      {:else}
+        <p class="aside soft hint">Trascina un pezzo sulla scacchiera per provare.</p>
+        <!-- Where the three sentences do not fit side by side, only the one of the choice made is shown. -->
+        <p class="aside soft chosen">{DROPS[prefs.drop].what}</p>
+      {/if}
+    </header>
+    <div class="drops" role="radiogroup" aria-labelledby="drop-title">
+      {#each DROP_STYLES as style, i (style)}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={prefs.drop === style}
+          tabindex={prefs.drop === style ? 0 : -1}
+          title={DROPS[style].what}
+          onclick={() => pickDrop(style)}
+          onkeydown={(e) => roveRadio(e, i, DROP_STYLES.length, (n) => pickDrop(DROP_STYLES[n]!))}
+        >
+          <b>{DROPS[style].name}</b>
+          <span>{DROPS[style].what}</span>
+        </button>
+      {/each}
+    </div>
   </div>
 
   <div class="block">
@@ -316,41 +366,6 @@
     {/if}
   </div>
 
-  <div class="row last">
-    <form
-      class="music"
-      onsubmit={(e) => {
-        e.preventDefault();
-        saveMusic();
-      }}
-    >
-      <Icon name="music-notes" />
-      <input
-        type="url"
-        aria-label="Link della tua musica"
-        aria-invalid={musicError !== ''}
-        aria-describedby={musicError ? 'music-error' : undefined}
-        placeholder="Link della tua playlist, https://…"
-        autocomplete="off"
-        spellcheck="false"
-        bind:value={musicDraft}
-      />
-      <!-- There is something to save only when the field differs from the saved link. -->
-      {#if musicDraft.trim() !== prefs.musicUrl}
-        <button type="submit" class="b">Salva</button>
-      {/if}
-      {#if prefs.musicUrl}
-        <button type="button" class="quiet" onclick={() => openMusic(prefs.musicUrl)}>
-          <Icon name="arrow-up-right" />Apri la mia musica
-        </button>
-      {/if}
-      {#if musicError}<p class="error" id="music-error" role="alert">{musicError}</p>{/if}
-    </form>
-    <button type="button" class="quiet" onclick={resetPrefs}>
-      <Icon name="arrow-counter-clockwise" />Torna ai valori iniziali
-    </button>
-  </div>
-
   <!-- My data: what this browser remembers of my training. Used rarely, said plainly. -->
   <div class="row last data" role="group" aria-labelledby="data-title">
     <p id="data-title" class="about">Esercizi e progressi stanno solo in questo browser.</p>
@@ -365,8 +380,12 @@
       aria-hidden="true"
       onchange={(e) => void loadData(e.currentTarget)}
     />
-    <button type="button" class={['quiet', { sure: deleting }]} onclick={() => void askDelete()}>
-      <Icon name="trash" />{deleting ? 'Confermi? Cancella tutto' : 'Cancella tutto'}
+    <button type="button" class={['quiet', { sure: deleting }]} disabled={clearing} onclick={() => void askDelete()}>
+      <Icon name="trash" />{clearing ? 'Cancello…' : deleting ? 'Confermi? Cancella tutto' : 'Cancella tutto'}
+    </button>
+    <!-- The look, not the data: apart from the three before it. -->
+    <button type="button" class="quiet reset" onclick={resetPrefs}>
+      <Icon name="arrow-counter-clockwise" />Torna ai valori iniziali
     </button>
   </div>
 </section>
@@ -462,6 +481,42 @@
     border-radius: 50%;
   }
 
+  /* How a piece lands: three choices on a line each, the chosen one under a bright line. */
+  .drops {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 1.4rem;
+  }
+  .drops button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+    min-height: var(--hit);
+    padding: 0.55rem 0 0.2rem;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+    text-align: left;
+  }
+  .drops b {
+    font-size: 1.12rem;
+    font-weight: 640;
+    font-stretch: 108%;
+  }
+  .drops span {
+    font-size: var(--small);
+    line-height: 1.3;
+  }
+  /* Only where the three sentences are not shown under the names (see below). */
+  p.chosen {
+    display: none;
+  }
+  .drops button[aria-checked='true'] {
+    border-top-color: var(--ink);
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 var(--ink);
+  }
+
   /* Effects: a list on thin lines. A click plays the move on the board. */
   .effects {
     display: grid;
@@ -550,19 +605,15 @@
     flex: 1 1 14rem;
     font-size: var(--small);
   }
-  /* The form lays its parts out in the row itself, beside the last action. */
-  .music {
-    display: contents;
-  }
-  .music input {
-    flex: 0 1 19rem;
-    min-width: 12rem;
-  }
   .row.last {
     column-gap: 1.6rem;
   }
   .row.data {
-    margin-top: -1.1rem;
+    margin-top: -0.5rem;
+  }
+  /* The last action stands at the far end of the row when there is room for that. */
+  .reset {
+    margin-left: auto;
   }
   /* In a narrow window the sentence takes a line of its own and may go on two. */
   .about {
@@ -571,16 +622,6 @@
   }
   .sure {
     color: var(--ink);
-  }
-  /* Only the note beside the field: the icons of the buttons keep their own space. */
-  .music > :global(.icon) {
-    margin-right: -0.7rem;
-  }
-  .error {
-    order: 1;
-    flex-basis: 100%;
-    color: var(--danger-text);
-    font-size: var(--small);
   }
 
   /* One column: fixed heights, in the flow of the page. */
@@ -595,6 +636,33 @@
   :global(.narrow-layout) .row.last {
     margin-top: 0;
     row-gap: var(--s2);
+  }
+  /*
+   * A zone that is not the whole side of a 21:9 screen: how a piece lands
+   * is three names on one line, with the sentence of the chosen one beside
+   * the heading, and the samples are lower.
+   */
+  @container (max-width: 64rem) {
+    .drops span,
+    p.hint {
+      display: none;
+    }
+    p.chosen {
+      display: block;
+    }
+    .drops button {
+      padding-top: 0.35rem;
+    }
+    .aspetto :global(.strip .tiles) {
+      min-height: 4.7rem;
+    }
+    .effects button {
+      min-height: var(--hit);
+    }
+    header {
+      min-height: 2.2rem;
+      margin-bottom: 0.3rem;
+    }
   }
   /* A zone of middle width: the list of effects in smaller type, so that three columns stay. */
   @container (max-width: 48rem) {
@@ -614,6 +682,20 @@
     .row {
       gap: 0.5rem 1.6rem;
     }
+    /* The names say enough: the sentence of each is in its tooltip. */
+    p.chosen {
+      display: none;
+    }
+    /* Two lines of controls instead of three: the intensity beside the coordinates, the engine beside the sounds. */
+    .row :global(.seg) {
+      width: 17.5rem;
+    }
+    .sound {
+      gap: 0.9rem;
+    }
+    .volume {
+      width: 5rem;
+    }
   }
   /* Beside another window: the essential, closer together. */
   @container (max-width: 34rem) {
@@ -631,8 +713,8 @@
     header {
       min-height: 0;
     }
-    .music input {
-      flex: 1 1 12rem;
+    .reset {
+      margin-left: 0;
     }
     .row.last {
       margin-top: -0.3rem;

@@ -246,6 +246,91 @@ await group('Fair play: during a game the engine does not exist', async () => {
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
+await group('Fair play: the demo beside an account', async () => {
+  /** A page of the same browser on the demo, on the list of its games. */
+  const demoPage = async (context) => {
+    const opened = await openPage(browser, { context });
+    await watch(opened.page);
+    await opened.page.goto(`${BASE}?demo#/rivedi`);
+    return opened;
+  };
+  const unanalysed = async (page) => {
+    await settles(async () => (await page.locator('.games .row').count()) > 5, 8000);
+    return page.locator('.row', { hasText: 'da analizzare' }).evaluateAll((rows) => rows.map((row) => row.getAttribute('data-id')));
+  };
+  const closed = (page) => settles(() => page.getByText('Torna disponibile a fine partita').isVisible(), 6000);
+
+  // 1. One tab plays, another opens the demo: the demo is closed, and does not touch the stream.
+  const mine = await start();
+  let g = fake.startGame({ color: 'white', source: 'lobby', moves: [] });
+  await onTable(mine.page, g);
+  const streams = fake.log.filter((entry) => entry.path === '/api/stream/event').length;
+  let demo = await demoPage(mine.context);
+  check('a game in the other tab: the demo is closed', await closed(demo.page));
+  await to(demo.page, '#/rivedi/demo0013');
+  await sleep(2500);
+  check('a game in the other tab: no engine in the demo, none created, its files never asked for', engines(demo.page) === 0 && (await order(demo.page)).length === 0 && engineFiles(demo.seen) === 0, `${engines(demo.page)} ${(await order(demo.page)).join(' ')} ${engineFiles(demo.seen)}`);
+  check('the demo has not opened a stream of its own, and the one of the game is still there', fake.open('event').length === 1 && fake.log.filter((entry) => entry.path === '/api/stream/event').length === streams, `${fake.open('event').length} ${fake.log.filter((entry) => entry.path === '/api/stream/event').length - streams}`);
+  check('the tab that plays is still the one that plays', (await onTable(mine.page, g)) && (await mine.page.getByText('Gioca qui').count()) === 0);
+  await demo.page.screenshot({ path: `${SHOTS}/motore-demo-chiusa.png` });
+
+  // The game ends: the demo opens by itself, and its engine works.
+  fake.opponent(g.id).resign();
+  await over(mine.page);
+  await to(demo.page, '#/rivedi');
+  const ids = await unanalysed(demo.page);
+  check('the game is over: the demo opens again', ids.length >= 1, ids.join(' '));
+  await openGame(demo.page, ids[0]);
+  check('and its engine works', await settles(() => engines(demo.page) >= 1, 20_000), `${engines(demo.page)} ${await words(demo.page)}`);
+
+  // Another game, started on the site this time: the engine of the demo ends at once.
+  g = fake.startGame({ color: 'black', source: 'friend', moves: [] });
+  check('another game begins: the engine of the demo is ended at once', await settles(() => engines(demo.page) === 0, 3000), String(engines(demo.page)));
+  check('and the demo is closed again', await closed(demo.page));
+  fake.finish(g.id, 'aborted');
+  check('that game called off: the demo opens again', await settles(() => review(demo.page, ids[0]).isVisible(), 8000));
+  check('no errors in the console of the demo', problems(demo.seen).length === 0, problems(demo.seen).join(' | '));
+
+  // 2. Only the demo is open, in a browser where an account is saved: it keeps watch by itself.
+  await mine.page.close();
+  check('the tab that played is gone: the demo takes the stream, and only that', await settles(() => fake.open('event').length === 1, 8000));
+  await demo.page.close();
+  await settles(() => fake.open('event').length === 0, 5000);
+  const from = fake.log.length;
+  demo = await demoPage(mine.context);
+  check('the demo alone: it opens the stream of events', await settles(() => fake.open('event').length === 1, 8000));
+  const again = await unanalysed(demo.page);
+  await openGame(demo.page, again[0]);
+  check('the demo alone: no game is going on, the engine works', (await settles(() => engines(demo.page) >= 1, 20_000)) || /La tua precisione/.test(await words(demo.page)), `${engines(demo.page)} ${await words(demo.page)}`);
+  g = fake.startGame({ color: 'white', source: 'friend', moves: [] });
+  check('a game begins on the site: the engine of the demo is ended at once', await settles(() => engines(demo.page) === 0, 3000), String(engines(demo.page)));
+  check('the demo is closed, and the game is not played there', (await closed(demo.page)) && (await demo.page.locator(`.zone.mine[data-game="${g.id}"]`).count()) === 0);
+  const asked = fake.log.slice(from).map((entry) => `${entry.method} ${entry.path}`);
+  check('all the demo asked Lichess is the stream of events', asked.length > 0 && asked.every((line) => line === 'GET /api/stream/event'), [...new Set(asked)].join(' | '));
+
+  // A tab that plays is opened: it takes the stream by itself, and the game is there.
+  const real = await openPage(browser, { context: mine.context });
+  await real.page.goto(`${BASE}#/gioca`);
+  check('a tab that plays takes the stream from the demo by itself', (await onTable(real.page, g)) && (await real.page.getByText('Gioca qui').count()) === 0, await real.page.locator('.zone.right').innerText().catch(() => ''));
+  check('one stream of events', await settles(() => fake.open('event').length === 1, 5000), String(fake.open('event').length));
+  await sleep(1500);
+  check('the demo is still closed, told by the tab that plays', (await closed(demo.page)) && engines(demo.page) === 0);
+  fake.finish(g.id, 'aborted');
+  check('the game is over: the demo opens again', await settles(() => review(demo.page, again[0]).isVisible(), 8000));
+  check('no errors in the console', problems(demo.seen).length === 0 && problems(real.seen).length === 0, [...problems(demo.seen), ...problems(real.seen)].join(' | '));
+  await mine.context.close();
+
+  // 3. No account saved: the demo is as it was, and Lichess never hears of it.
+  const before = fake.log.length;
+  const plain = await openPage(browser);
+  await watch(plain.page);
+  await plain.page.goto(`${BASE}?demo#/rivedi`);
+  const free = await unanalysed(plain.page);
+  await openGame(plain.page, free[0]);
+  check('without an account: the engine of the demo works', await settles(() => engines(plain.page) >= 1, 20_000), String(engines(plain.page)));
+  check('without an account: Lichess is never asked anything', fake.log.length === before, fake.log.slice(before).map((entry) => entry.path).join(' '));
+});
+
 await group('Interruptions: a reload, another section, another game', async () => {
   const { page, seen } = await start();
   const id = longest();

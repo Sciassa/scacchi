@@ -6,7 +6,7 @@
    */
   import type { Snippet } from 'svelte';
 
-  import { login } from '../lichess/auth.svelte';
+  import { auth, login } from '../lichess/auth.svelte';
   import Icon from './Icon.svelte';
 
   let { children }: { children: Snippet } = $props();
@@ -14,7 +14,11 @@
 
 <div class="permission">
   <p>{@render children()}</p>
-  <button type="button" class="b" onclick={() => void login()}><Icon name="user-circle" />Accedi di nuovo</button>
+  <button type="button" class="b" disabled={auth.going || auth.busy} onclick={() => void login()}>
+    <Icon name="user-circle" />{auth.going ? 'Vado su Lichess…' : auth.busy ? 'Accesso in corso…' : 'Accedi di nuovo'}
+  </button>
+  <!-- The answer of Lichess to this very button: said here, where it was pressed. -->
+  {#if auth.problem}<p class="problem" role="alert">{auth.problem}</p>{/if}
 </div>
 
 <style>
@@ -23,6 +27,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s2) var(--s4);
+  }
+  .problem {
+    flex: 1 1 100%;
+    max-width: 52ch;
+    color: var(--ink);
   }
   p {
     flex: 1 1 16rem;

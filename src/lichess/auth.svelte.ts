@@ -6,6 +6,7 @@
  * and ask to log in again.
  */
 import { addressOf, connectSession, LichessError, request, send, slot } from './http.svelte';
+import { whyNot } from './why';
 import { authorizeUrl, challengeFor, randomString, readReturn, redirectUri, withoutReturn } from './pkce';
 import { demoRequested } from './mode';
 import { ALL_SCOPES, CLIENT_ID, SCOPES, type Scope } from './config';
@@ -31,9 +32,13 @@ export const auth: {
   scopes: readonly string[];
   /** True between the return from Lichess and the token. */
   busy: boolean;
+  /** «Accedi» has been pressed and the browser is on its way to Lichess. */
+  going: boolean;
+  /** «Esci» has been confirmed and Lichess is being told to forget the token. */
+  leaving: boolean;
   /** Why the last attempt failed, in words for the user. Empty when all is well. */
   problem: string;
-} = $state({ me: null, scopes: [], busy: false, problem: '' });
+} = $state({ me: null, scopes: [], busy: false, going: false, leaving: false, problem: '' });
 
 let token: string | null = null;
 let leaving = false;
@@ -146,12 +151,14 @@ export async function refreshAccount(): Promise<void> {
  */
 export async function login(): Promise<void> {
   auth.problem = '';
+  auth.going = true;
   try {
     const verifier = randomString();
     const state = randomString(16);
     sessionStorage.setItem(PENDING, JSON.stringify({ verifier, state, back: location.hash, scopes: ALL_SCOPES }));
     location.assign(authorizeUrl(redirectUri(), await challengeFor(verifier), state, ALL_SCOPES));
   } catch {
+    auth.going = false;
     auth.problem = 'Questo browser non permette l’accesso sicuro a Lichess. Prova con un browser aggiornato.';
   }
 }
@@ -162,6 +169,7 @@ const PROBLEMS = {
   interrupted: 'L’accesso si è interrotto a metà. Riprova.',
   expired: 'Il codice di accesso è scaduto o è già stato usato. Riprova.',
   offline: 'Non riesco a raggiungere Lichess. Controlla la connessione e riprova.',
+  rate: 'Troppe richieste: Lichess chiede una pausa di un minuto. Riprova tra poco.',
   token: 'L’accesso a Lichess non è più valido. Accedi di nuovo.',
 } as const;
 
@@ -178,6 +186,8 @@ export function startSession(): void {
     },
   });
   load();
+  // Back from Lichess without having answered (the browser shows the page it had kept): the button is itself again.
+  addEventListener('pageshow', () => (auth.going = false));
   // Another tab logged in or out: follow it.
   addEventListener('storage', (e) => {
     if (e.key !== STORE) return;
@@ -245,7 +255,17 @@ async function exchange(code: string, verifier: string, scopes: readonly string[
   } catch (error) {
     // The token we had, if any, is still good.
     token = before;
-    auth.problem = error instanceof LichessError && error.kind === 'refused' ? PROBLEMS.expired : PROBLEMS.offline;
+    auth.problem = !(error instanceof LichessError)
+      ? PROBLEMS.offline
+      : error.kind === 'rate'
+        ? PROBLEMS.rate
+        : error.kind === 'refused'
+          ? error.status >= 500
+            ? whyNot(error, 'completare l’accesso')
+            : error.status === 400
+              ? PROBLEMS.expired
+              : `Lichess non ha completato l’accesso (errore ${error.status}). Riprova.`
+          : PROBLEMS.offline;
   } finally {
     auth.busy = false;
   }
@@ -261,16 +281,23 @@ function takePending(): { verifier?: unknown; state?: unknown; back?: unknown; s
   }
 }
 
-/** Revokes the token on Lichess, then forgets it here whatever Lichess answered. */
-export async function logout(): Promise<void> {
-  if (!token) return;
+/**
+ * Revokes the token on Lichess, then forgets it here whatever Lichess answered.
+ * Returns why Lichess could not be told, or null if it was: out of here one is all the same.
+ */
+export async function logout(): Promise<LichessError | null> {
+  if (!token || leaving) return null;
   leaving = true;
+  auth.leaving = true;
   try {
     await request('/api/token', { method: 'DELETE', timeout: 5000 });
-  } catch {
+    return null;
+  } catch (error) {
     // Offline or already revoked: the local copy goes all the same.
+    return error instanceof LichessError && error.kind !== 'auth' ? error : null;
   } finally {
     leaving = false;
+    auth.leaving = false;
     forget();
   }
 }

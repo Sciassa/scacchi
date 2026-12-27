@@ -6,9 +6,9 @@
   import { auth, logout } from '../lichess/auth.svelte';
   import { allowed } from '../play/assistance.svelte';
   import { play } from '../play/session.svelte';
-  import { prefs } from '../store/prefs.svelte';
-  import { openMusic, toggleFullscreen } from './actions';
+  import { toggleFullscreen } from './actions';
   import Icon from './Icon.svelte';
+  import { notify } from './notice.svelte';
   import { hrefFor } from './route';
   import { route } from './router.svelte';
   import { SECTIONS } from './sections';
@@ -26,7 +26,10 @@
     clearTimeout(leavingTimer);
     if (leaving) {
       leaving = false;
-      void logout();
+      void logout().then((unsaid) => {
+        // Out of this browser in any case; whether Lichess knows is another matter, and it is said.
+        if (unsaid) notify('Sei uscito da questo browser. Lichess però non l’ha confermato: là l’accesso resta valido finché non lo togli dalle sue impostazioni, alla voce «Sicurezza».', 9000);
+      });
       return;
     }
     leaving = true;
@@ -94,20 +97,14 @@
       <Icon name="magnifying-glass" />
       Cerca
     </button>
-    {#if prefs.musicUrl}
-      <button type="button" onclick={() => openMusic(prefs.musicUrl)} aria-label="Apri la mia musica">
-        <Icon name="music-notes" />
-        Musica
-      </button>
-    {/if}
     <button type="button" onclick={toggleFullscreen} aria-keyshortcuts="F" aria-pressed={fullscreen}>
       <Icon name={fullscreen ? 'corners-in' : 'corners-out'} />
       Schermo intero
     </button>
     {#if auth.me}
-      <button type="button" class="account" onclick={askLogout} aria-live="polite" title="Esci da Lichess">
-        <Icon name="user-circle" active={leaving} />
-        <span>{leaving ? 'Esci?' : auth.me.username}</span>
+      <button type="button" class="account" disabled={auth.leaving} onclick={askLogout} aria-live="polite" title="Esci da Lichess">
+        <Icon name="user-circle" active={leaving || auth.leaving} />
+        <span>{auth.leaving ? 'Esco…' : leaving ? 'Esci?' : auth.me.username}</span>
       </button>
     {/if}
   </div>

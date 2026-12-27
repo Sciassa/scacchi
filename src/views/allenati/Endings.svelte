@@ -21,6 +21,7 @@
   import { askTable } from '../../train/table';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
+  import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
@@ -48,7 +49,7 @@
   }
   let fen = $state('');
   let table = $state.raw<Table | null>(null);
-  let status = $state<'asking' | 'ready' | 'unknown' | 'offline' | 'rate' | 'over'>('asking');
+  let status = $state<'asking' | 'ready' | 'unknown' | 'offline' | 'rate' | 'failed' | 'over'>('asking');
   let played = $state.raw<Played[]>([]);
   let said = $state('');
   let asked = 0;
@@ -85,7 +86,7 @@
       if (found && ending && pos.turn !== ending.me) answer(found, position);
     } catch (error) {
       if (mineNow !== asked) return;
-      status = error instanceof LichessError && error.kind === 'rate' ? 'rate' : 'offline';
+      status = !(error instanceof LichessError) ? 'failed' : error.kind === 'rate' ? 'rate' : error.kind === 'network' ? 'offline' : 'failed';
     }
   }
 
@@ -223,7 +224,11 @@
       {:else if status === 'offline' || status === 'rate'}
         <h2 class="big">{status === 'rate' ? 'Una pausa di un minuto.' : 'La tablebase non risponde.'}</h2>
         <p class="then">{status === 'rate' ? 'Troppe richieste: Lichess chiede di aspettare.' : 'Controlla la rete e riprova.'}</p>
-        <button type="button" class="b" onclick={() => void ask(fen)}><Icon name="arrow-clockwise" />Riprova</button>
+        <Retry onclick={() => void ask(fen)} />
+      {:else if status === 'failed'}
+        <h2 class="big">La tablebase ha risposto con un errore.</h2>
+        <p class="then">Non dipende dalla tua rete, né dalla posizione. Riprova tra poco.</p>
+        <Retry onclick={() => void ask(fen)} />
       {:else if table && myTurn}
         <h2 class="big">{saysOf(table, turn)}</h2>
       {:else}

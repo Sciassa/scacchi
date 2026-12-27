@@ -197,6 +197,33 @@ await group('A game with the analysis of Lichess', async () => {
   check('move: the change of the advantage and the time spent are there', /Vantaggio del Bianco: da/.test(facts) && (!game.clocks || /Pensata/.test(facts)), facts.replace(/\n/g, ' | '));
   await page.screenshot({ path: `${SHOTS}/rivedi-mossa.png` });
 
+  // The three quiet buttons say what they do: with the pointer on them, and with the keyboard.
+  const helpSeen = () => page.evaluate(() => [...document.querySelectorAll('.help span')].filter((el) => getComputedStyle(el).visibility === 'visible' && Number(getComputedStyle(el).opacity) > 0.9).map((el) => el.textContent.trim()));
+  const HELP = [
+    ['Trova la mossa', "Torna a prima dell'errore e cerca tu la mossa giusta."],
+    ['Mostrami perché', 'Accanto: cosa andava giocato, poi come vieni punito.'],
+    ['Prova qui', 'Muovi liberamente: Stockfish valuta ogni posizione.'],
+  ];
+  check('help: at rest the line is empty', (await helpSeen()).length === 0, JSON.stringify(await helpSeen()));
+  const lineBox = await page.locator('.help').boundingBox();
+  for (const [name, text] of HELP) {
+    await page.getByRole('button', { name }).hover();
+    check(`help: with the pointer on «${name}» its line is read`, await settles(async () => (await helpSeen()).join('|') === text), JSON.stringify(await helpSeen()));
+  }
+  const lineAfter = await page.locator('.help').boundingBox();
+  check('help: nothing moves to make room for it', lineBox.y === lineAfter.y && lineBox.height === lineAfter.height && lineBox.height > 12, JSON.stringify([lineBox, lineAfter]));
+  await page.mouse.move(4, 4);
+  check('help: the pointer away, the line is empty again', await settles(async () => (await helpSeen()).length === 0));
+  await page.getByRole('button', { name: 'Mossa successiva' }).focus();
+  for (const [name, text] of HELP) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => document.activeElement?.textContent.trim());
+    check(`help: with the keyboard on «${name}» its line is read`, focused === name && (await settles(async () => (await helpSeen()).join('|') === text)), `${focused} ${JSON.stringify(await helpSeen())}`);
+  }
+  const described = await page.evaluate(() => [...document.querySelectorAll('[data-help]')].map((b) => document.getElementById(b.getAttribute('aria-describedby'))?.textContent.trim()));
+  check('help: each button is described by its line for a screen reader', described.join('|') === HELP.map((h) => h[1]).join('|'), described.join('|'));
+  await page.evaluate(() => document.activeElement?.blur());
+
   // Find the move.
   const before = Chess.default();
   for (const san of sans.slice(0, error.ply)) before.play(parseSan(before, san));
@@ -327,7 +354,7 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   // a moment with no engine: the work is over when the archive says so.
   check('the passes after the first end in silence', await settles(async () => (await page.evaluate(labelled, id)) === true, 180_000));
   check('when the work is over the engines are closed', await settles(() => engines(page) === 0, 10_000), String(engines(page)));
-  check('the game was asked to Lichess once, under /api/', single(id).length === 1 && fake.refusedPreflights.length === 0, `${single(id).length} ${fake.refusedPreflights.join(' ')}`);
+  check('the game was asked to Lichess once, under /api/', single(id).length === 1 && fake.refusedPreflights.length === 0, `${single(id).length} ${fake.refusedPreflights.join(' ')} ${fake.log.map((entry, i) => [i, entry]).filter(([, entry]) => single(id).includes(entry)).map(([i]) => `#${i}: ${fake.log.slice(Math.max(0, i - 3), i + 1).map((e) => `${e.method} ${e.path} ${e.status} +${e.at - fake.log[i].at}ms`).join(', ')}`).join(' | ')}`);
   await page.keyboard.press('2');
   check('the list knows it is analysed', await settles(async () => (await page.locator(`.row[data-id="${id}"]`).count()) === 1 && !(await page.locator(`.row[data-id="${id}"]`).innerText()).includes('da analizzare'), 8000));
 

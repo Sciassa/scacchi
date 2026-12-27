@@ -1,4 +1,5 @@
 /** Reactive preferences, kept in localStorage and applied to the page. */
+import { drop } from '../board/drop';
 import { applyMotionLevel } from '../board/motion';
 import { applyPieceSet } from '../board/pieces';
 import { setSoundEnabled, setSoundVolume } from '../board/sound';
@@ -21,8 +22,7 @@ export const prefs: Prefs = $state(read());
 export const system = $state({ reducedMotion: false });
 
 export function resetPrefs(): void {
-  // The music link is not part of the look: "back to defaults" keeps it.
-  Object.assign(prefs, DEFAULT_PREFS, { musicUrl: prefs.musicUrl });
+  Object.assign(prefs, DEFAULT_PREFS);
 }
 
 /** Call once at startup: applies preferences now and whenever they change. */
@@ -60,6 +60,9 @@ export function initPrefs(): void {
     });
     $effect(() => applyPieceSet(prefs.pieces));
     $effect(() => applyMotionLevel(prefs.motion, system.reducedMotion));
+    $effect(() => {
+      drop.style = prefs.drop;
+    });
     $effect(() => setSoundEnabled(prefs.sounds));
     $effect(() => setSoundVolume(prefs.volume));
     $effect(() => {

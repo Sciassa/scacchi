@@ -14,6 +14,7 @@ import type { Color, NormalMove, Piece, Square } from 'chessops/types';
 import { makeUci, roleToChar } from 'chessops/util';
 
 import { briefRate, slideTime } from './brief';
+import { drop, GLIDE_EASING, landing, landingTime, PIVOTS, type Release } from './drop';
 import * as fx from './effects';
 import { cellIndex, cellOf, isDarkCell, ringDistances, type Cell } from './geometry';
 import { hasLabel, KINDS, kindColor, type MoveKind } from './kinds';
@@ -33,6 +34,8 @@ export interface BoardOptions {
 export interface PlayOptions {
   /** The piece was dragged to its square: skip the slide. */
   dropped?: boolean;
+  /** Where it was let go: from there it lands on its square, the way chosen in Aspetto. */
+  release?: Release;
   /**
    * The short version, for games in progress: the same move, sped up to end
    * within 400 ms. Checkmate keeps its full length.
@@ -229,8 +232,8 @@ export class Board {
     this.#stage.underLayer.replaceChildren();
     // Pieces lifted above the veil go back to their layer.
     this.#piecesLayer.append(...this.#stage.topLayer.children);
-    for (const el of this.#piecesLayer.querySelectorAll('.cb-moving, .cb-high, .cb-pivot')) {
-      el.classList.remove('cb-moving', 'cb-high', 'cb-pivot');
+    for (const el of this.#piecesLayer.querySelectorAll('.cb-moving, .cb-high, .cb-pivot, .cb-land-press, .cb-land-rock, .cb-land-bounce')) {
+      el.classList.remove('cb-moving', 'cb-high', 'cb-pivot', ...PIVOTS);
     }
     this.#tag?.remove();
     this.#tag = null;
@@ -260,6 +263,28 @@ export class Board {
   /** Cancels whatever is still moving one element, before taking it over. */
   cancelAnimations(el: Element): void {
     fx.cancelOn(this.#stage, el);
+  }
+
+  /** True while an effect of this board is moving the element. */
+  isAnimating(el: Element): boolean {
+    return fx.isAnimating(this.#stage, el);
+  }
+
+  /**
+   * A piece that was dragged is let go: from where it was left it glides to
+   * the centre of its square and lands the way chosen in Aspetto. `shift` is
+   * how far, in squares on screen, its square now is from the one it was
+   * picked up from. Two animations added together, both cancelled by stop().
+   */
+  land(el: HTMLElement, release: Release, shift: { col: number; row: number } = { col: 0, row: 0 }): void {
+    if (motion.calm) return;
+    const plan = landing(drop.style, release.tilt, motion.force);
+    const x = release.x - shift.col * release.cell;
+    const y = release.y - shift.row * release.cell;
+    el.classList.add('cb-moving', plan.pivot);
+    const done = (): void => el.classList.remove('cb-moving', plan.pivot);
+    fx.run(this.#stage, el, [{ transform: `translate(${x}px,${y}px)` }, { transform: 'translate(0px,0px)' }], { duration: plan.glide, easing: GLIDE_EASING });
+    fx.run(this.#stage, el, plan.frames, { duration: plan.duration, easing: plan.easing, composite: 'add' }).finished.then(done, done);
   }
 
   /** Says something to screen readers through the board's live region. */
@@ -326,12 +351,17 @@ export class Board {
 
     const dx = to.col - from.col;
     const dy = to.row - from.row;
+    // A release that is no longer fresh: the move comes later, and the piece is back on its square.
+    const release = options.release?.fresh ? options.release : undefined;
+    const dropped = options.dropped === true && (options.release === undefined || release !== undefined);
+    // A move with an effect of its own keeps it: the two do not add up.
+    const lands = dropped && release !== undefined && kind === 'good';
     const rate =
       options.brief && kind !== 'mate'
-        ? briefRate({ distance: Math.hypot(dx, dy), capture: !!victim, promotion: !!move.promotion, castle: !!plan.rook, dropped: !!options.dropped })
+        ? briefRate({ distance: Math.hypot(dx, dy), capture: !!victim, promotion: !!move.promotion, castle: !!plan.rook, dropped, landing: lands ? landingTime(drop.style) : 0 })
         : 1;
     this.#stage.rate = rate;
-    const origin = options.dropped ? 'none' : `translate(${-dx * 100}%,${-dy * 100}%)`;
+    const origin = dropped ? 'none' : `translate(${-dx * 100}%,${-dy * 100}%)`;
     const el = mover.el;
     const land = (): void => playSound(victim ? 'cap' : 'tap');
 
@@ -372,7 +402,7 @@ export class Board {
       hidden = fx.run(this.#stage, el, [{ opacity: 0 }, { opacity: 0 }], { duration: 2000 });
     }
 
-    if (!options.dropped) {
+    if (!dropped) {
       const slide = slideTime(Math.hypot(dx, dy));
       const slider = pawn ?? el;
       slider.classList.add('cb-moving');
@@ -391,8 +421,9 @@ export class Board {
       await fx.wait((slide * 0.22) / rate);
       if (!alive()) return;
       el.classList.remove('cb-moving');
-    } else if (victim) {
-      fx.flyOut(this.#stage, victim.el, dx, dy);
+    } else {
+      if (victim) fx.flyOut(this.#stage, victim.el, dx, dy);
+      if (lands) this.land(el, release, { col: dx, row: dy });
     }
     land();
     if (pawn) {

@@ -346,7 +346,8 @@ export async function gameById(id: string): Promise<StoredGame | null> {
   try {
     return await fetchGame(id);
   } catch (error) {
-    if (error instanceof LichessError && error.kind === 'refused') return null;
+    // Lichess does not have it. Any other refusal (a fault of its own, a permission) is not «the game is not there».
+    if (error instanceof LichessError && error.kind === 'refused' && (error.status === 404 || error.status === 400)) return null;
     throw error;
   }
 }

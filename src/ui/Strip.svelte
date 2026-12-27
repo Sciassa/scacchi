@@ -133,13 +133,20 @@
     color: var(--ink);
     font-weight: 660;
   }
-  /* In a small zone the names stand centred under their sample, in narrow type. */
-  @container (max-width: 26rem) {
+  /* In a small zone the names stand centred under their sample, in narrow type: five names of nine letters need it under 31rem. */
+  @container (max-width: 31rem) {
     .name {
       padding-left: 0;
       font-size: max(13px, 0.8rem);
       font-stretch: 88%;
       text-align: center;
+    }
+  }
+  /* The narrowest zone of all: no room left beside a name, and the tightest type. */
+  @container (max-width: 17rem) {
+    .name {
+      padding-right: 0;
+      font-stretch: 80%;
     }
   }
 </style>

@@ -7,7 +7,9 @@
  *   Grande mossa  the first choice, when the second choice loses at least
  *                 10 points of winning chances (on a scale of 100), and the
  *                 move is neither the only legal one nor an obvious one: a
- *                 recapture, or the capture of something left to be taken.
+ *                 recapture, the capture of something left to be taken, or
+ *                 a piece that only steps away from a cheaper one attacking
+ *                 it. A position that comes back earns it once (`record.ts`).
  *   Geniale       all of these:
  *                 - the first choice, or within 2 points of it;
  *                 - it offers a piece, not a pawn: after the move the piece
@@ -17,7 +19,10 @@
  *                   counts even when declining it is better;
  *                 - the game was not won anyway: the second choice is under
  *                   97%. Unless the sacrifice leads to a forced mate;
- *                 - after the move the mover has at least 50%.
+ *                 - after the move the mover has at least 50%;
+ *                 - it is not a way into a dead draw: when the position
+ *                   after is level and the second choice was worth the
+ *                   same, within 2 points, nothing was found.
  *
  * What is an offer and what is a recapture is read from the rules alone
  * (chessops); the percentages are Lichess's winning chances (`judge.ts`) of
@@ -26,7 +31,7 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import type { NormalMove, Role, Square } from 'chessops/types';
-import { makeUci, parseUci } from 'chessops/util';
+import { makeUci, opposite, parseUci } from 'chessops/util';
 
 import type { Color } from '../review/game';
 
@@ -48,6 +53,8 @@ export const WON_ANYWAY = 97;
 export const BRILLIANT_KEEPS = 50;
 /** Geniale: the least the offer must cost, in points of material. */
 export const OFFER = 1;
+/** Geniale: how near 50% the position after must be to count as level. */
+export const LEVEL = 2;
 
 const VALUE: Readonly<Record<Role, number>> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 /** The order in which pieces take: the cheapest first, the king last. */
@@ -152,9 +159,27 @@ export function winsMaterial(fen: string, uci: string): boolean {
   return VALUE[taken.role] - exchange(after, move.to) >= 1;
 }
 
-/** A move that needs no finding: it takes back, or takes what was left to be taken. */
+/**
+ * True when `uci` only takes a piece away from a cheaper one that attacks
+ * it: a bishop a pawn has just hit, a rook under a knight. The move takes
+ * nothing; that the piece had to go is plain to see.
+ */
+export function escapes(fen: string, uci: string): boolean {
+  const pos = positionOf(fen);
+  const move = pos && moveOf(pos, uci);
+  if (!pos || !move) return false;
+  const mover = pos.board.get(move.from);
+  if (!mover || mover.role === 'pawn' || mover.role === 'king') return false;
+  if (pos.board.get(move.to) !== undefined) return false;
+  for (const from of pos.kingAttackers(move.from, opposite(pos.turn), pos.board.occupied)) {
+    if (ORDER[pos.board.getRole(from)!] < VALUE[mover.role]) return true;
+  }
+  return false;
+}
+
+/** A move that needs no finding: it takes back, takes what was left to be taken, or steps away from a cheaper attacker. */
 const obvious = (move: Pick<Played, 'fen' | 'played' | 'previous'>): boolean =>
-  (move.previous !== undefined && recaptures(move.previous.fen, move.previous.played, move.played)) || winsMaterial(move.fen, move.played);
+  (move.previous !== undefined && recaptures(move.previous.fen, move.previous.played, move.played)) || winsMaterial(move.fen, move.played) || escapes(move.fen, move.played);
 
 /** How many legal moves there are in a position. */
 export function choices(fen: string): number {
@@ -202,12 +227,17 @@ export function positive(move: Played): Positive | null {
   if (second !== null && (isBest || top - mine <= BRILLIANT_WITHIN) && mine >= BRILLIANT_KEEPS && offered(move.fen, move.played) >= OFFER) {
     const after = povOf(move.after, move.turn);
     const mates = 'mate' in after && after.mate > 0;
-    if (second < WON_ANYWAY || mates) return 'brilliant';
+    // Giving the piece changed nothing: the game is level after it, and was with the second choice too.
+    const deadDraw = Math.abs(mine - 50) <= LEVEL && top - second <= BRILLIANT_WITHIN;
+    if ((second < WON_ANYWAY || mates) && !deadDraw) return 'brilliant';
   }
   if (!isBest) return null;
   if (second !== null && top - second >= GREAT_GAP && !obvious(move)) return 'great';
   return 'best';
 }
+
+/** What tells one position from another, whatever the move number: pieces, turn, castling rights, en passant. */
+export const sameKey = (fen: string): string => fen.split(' ').slice(0, 4).join(' ');
 
 /**
  * True when three lines are worth asking for before this move: it could be

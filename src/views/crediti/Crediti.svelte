@@ -107,7 +107,7 @@
     <p class="soft text">
       Partite, puzzle, aperture, finali e trasmissioni sono di Lichess. L’analisi di una partita è quella di
       Lichess quando c’è; altrimenti la fa Stockfish nel tuo browser, a partita finita, con le formule di Lichess. Il token di accesso resta in questo browser e va solo a Lichess. I file dei
-      pezzi vengono dalla repository di Lichess, che ne elenca le licenze.
+      pezzi vengono dalla repository di Lichess, che ne elenca le licenze; fa eccezione la serie Novecento, disegnata per questo progetto.
     </p>
     <p class="soft text">
       La demo usa risposte vere di Lichess, registrate una volta: partite e puzzle dal suo database aperto (CC0) con i

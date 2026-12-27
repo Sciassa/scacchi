@@ -327,6 +327,23 @@ describe('the labels Lichess does not give', () => {
     expect(labels[6]).toBeUndefined();
   });
 
+  it('gives Grande mossa once for a position that comes back', () => {
+    // Knights out and back: the starting position returns, with the same move played from it.
+    const sans = ['Nf3', 'Nf6', 'Ng1', 'Ng8', 'Nf3', 'Nf6', 'Ng1', 'Ng8', 'Nf3', 'Nf6'];
+    const shuffle = spotsOf(sans);
+    const first = shuffle.map((spot) => ({ eval: { cp: 300 }, best: spot.played ?? 'a2a3', line: [spot.played ?? 'a2a3'], depth: 1, nodes: 1 }));
+    // Where White is to move the second choice is far behind: a Grande mossa by the numbers.
+    const third = shuffle.map((spot, ply) => (ply % 2 === 0 ? { ...first[ply]!, others: [{ eval: { cp: 0 }, line: ['a2a3'] }] } : undefined));
+    const record = { ...emptyRecord('abcdefgh', sans, 0), first, again: [], done: true, wide: [0, 2, 4, 6, 8], third, labelled: true } as unknown as EngineRecord;
+    const labels = labelsOf(record, shuffle, () => false);
+    // 1.Nf3 and 3.Nf3 start from the same position, and so do 2.Ng1 and 4.Ng1.
+    expect(labels[0]!.kind).toBe('great');
+    expect(labels[2]!.kind).toBe('great');
+    expect(labels[4]!.kind).toBe('best');
+    expect(labels[6]!.kind).toBe('best');
+    expect(labels[8]!.kind).toBe('best');
+  });
+
   it('takes up the labels of a record made before they existed', async () => {
     const { hooks, log } = script(book);
     const whole = await analyseGame(spots, emptyRecord('abcdefgh', SCHOLAR, 0), hooks(), { side: 'white' });

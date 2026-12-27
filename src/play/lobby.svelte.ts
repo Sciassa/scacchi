@@ -7,6 +7,7 @@ import { playSound, primeSound } from '../board/sound';
 import { auth } from '../lichess/auth.svelte';
 import { hub, onEvent, onLost, onStatus, whenLive } from '../lichess/events.svelte';
 import { LichessError, longPost, LongPostRefused, pauseLeft, request, type LongPost } from '../lichess/http.svelte';
+import { whyNot } from '../lichess/why';
 import { notify } from '../ui/notice.svelte';
 import { go, route } from '../ui/router.svelte';
 import { gameFinished, gameStarted, setKnown, setSeeking } from './assistance.svelte';
@@ -34,7 +35,11 @@ export const lobby: {
   problem: string;
   /** Challenges received and not yet answered. */
   incoming: Challenge[];
-} = $state({ phase: 'idle', since: 0, friend: '', problem: '', incoming: [] });
+  /** The challenge whose «Accetta» has been pressed, until Lichess answers and the game arrives. */
+  accepting: string;
+  /** Lichess said yes to it: the game is on its way. */
+  accepted: boolean;
+} = $state({ phase: 'idle', since: 0, friend: '', problem: '', incoming: [], accepting: '', accepted: false });
 
 type Raw = Record<string, unknown>;
 const obj = (value: unknown): Raw => (value && typeof value === 'object' ? (value as Raw) : {});
@@ -221,7 +226,12 @@ export function cancelWait(): void {
   waiting?.cancel();
   waiting = null;
   if (lobby.phase === 'challenging' && challengeId) {
-    request(`/api/challenge/${challengeId}/cancel`, { method: 'POST', priority: 'game' }).catch(() => {});
+    const friend = lobby.friend;
+    request(`/api/challenge/${challengeId}/cancel`, { method: 'POST', priority: 'game' }).catch((error: unknown) => {
+      // Not there any more: there is nothing left to withdraw. Anything else is said: the challenge may still be open.
+      if (error instanceof LichessError && (error.status === 404 || error.kind === 'auth' || error.kind === 'cancelled')) return;
+      notify(`${whyNot(error, 'ritirare la sfida')} ${friend ? `${friend} può ancora accettarla` : 'Può ancora essere accettata'}: la trovi su Lichess.`, 8000);
+    });
   }
   challengeId = '';
   rest();
@@ -248,21 +258,38 @@ function readChallenge(raw: Raw): Challenge | null {
 
 const drop = (id: string): void => {
   lobby.incoming = lobby.incoming.filter((c) => c.id !== id);
+  if (lobby.accepting === id) {
+    lobby.accepting = '';
+    lobby.accepted = false;
+  }
 };
 
+/** How long the game of an accepted challenge may take to arrive before we say it did not. */
+const ARRIVAL = 10_000;
+
 export function acceptChallenge(id: string): void {
-  if (liveGameId()) return;
+  if (liveGameId() || lobby.accepting) return;
   primeSound();
   // A game is about to start: the engine ends before the answer leaves.
   setSeeking(true);
   const settle = (): void => {
     if (lobby.phase === 'idle') setSeeking(false);
   };
+  // The row stays, and says what is happening, until the game arrives or Lichess says no.
+  lobby.accepting = id;
+  lobby.accepted = false;
+  lobby.problem = '';
   request(`/api/challenge/${id}/accept`, { method: 'POST', priority: 'game' }).then(
     () => {
-      drop(id);
+      if (lobby.accepting !== id) return;
+      lobby.accepted = true;
       // The game arrives on the stream of events and closes everything by itself.
-      setTimeout(settle, 10_000);
+      setTimeout(() => {
+        settle();
+        if (lobby.accepting !== id) return;
+        drop(id);
+        lobby.problem = 'Sfida accettata, ma la partita non è arrivata qui. Guarda su Lichess se è cominciata.';
+      }, ARRIVAL);
     },
     (error: unknown) => {
       drop(id);
@@ -274,8 +301,13 @@ export function acceptChallenge(id: string): void {
 }
 
 export function declineChallenge(id: string): void {
+  const from = lobby.incoming.find((c) => c.id === id)?.name ?? '';
   drop(id);
-  request(`/api/challenge/${id}/decline`, { method: 'POST', priority: 'game' }).catch(() => {});
+  request(`/api/challenge/${id}/decline`, { method: 'POST', priority: 'game' }).catch((error: unknown) => {
+    // Gone already: nothing to refuse. Anything else is said: on Lichess the challenge is still waiting.
+    if (error instanceof LichessError && (error.status === 404 || error.kind === 'auth' || error.kind === 'cancelled')) return;
+    notify(`${whyNot(error, 'rifiutare la sfida')}${from ? ` ${from} la vede ancora aperta.` : ''}`, 8000);
+  });
 }
 
 /* ---------- what Lichess tells us ---------- */
@@ -291,6 +323,8 @@ function found(id: string): void {
   rest();
   lobby.problem = '';
   lobby.incoming = [];
+  lobby.accepting = '';
+  lobby.accepted = false;
   // The demo, or a game already over, leaves the board.
   if (play.game) leaveGame();
   openGame(id);
@@ -317,6 +351,8 @@ export function startLobby(): void {
         const id = str(game.gameId) || str(game.id);
         if (!id) return;
         gameStarted(id, str(game.speed));
+        // The demo beside an account only keeps watch: the game is played elsewhere.
+        if (guard) return;
         // Correspondence, and games this client cannot play, stay on Lichess;
         // they still count for fair play.
         if (str(game.speed) === 'correspondence' || obj(game.compat).board === false) return;
@@ -331,6 +367,7 @@ export function startLobby(): void {
         return;
       }
       case 'challenge': {
+        if (guard) return;
         // Our own challenges come back on the stream too.
         if (challenge.direction === 'out' || str(obj(challenge.challenger).id) === auth.me?.id) return;
         const read = readChallenge(challenge);
@@ -359,19 +396,23 @@ export function startLobby(): void {
   // While the stream is live Lichess tells us of every game in progress, and
   // sends them all again when it opens. The one on the board is never forgotten.
   onStatus((live) => {
-    if (!loggedIn) return;
+    if (!loggedIn && !guard) return;
     setKnown(live, live);
-    const current = liveGameId();
+    const current = guard ? null : liveGameId();
     if (live && current) gameStarted(current, 'rapid');
   });
 
   // This tab stops being the one that plays: everything here lets go.
   onLost(() => {
+    // The demo has nothing of the account to let go of.
+    if (guard) return;
     epoch++;
     waiting?.cancel();
     waiting = null;
     rest();
     lobby.incoming = [];
+    lobby.accepting = '';
+    lobby.accepted = false;
     if (play.game?.id) {
       closeGame();
       leaveGame();
@@ -380,20 +421,27 @@ export function startLobby(): void {
 }
 
 let loggedIn = false;
+/** The demo, in a browser where an account is saved: its games are watched, and nothing else. */
+let guard = false;
 
 /**
  * Somebody logged in or out. With nobody logged in there is no game to
  * protect; with somebody, what is going on is known only while the stream
- * of events is live.
+ * of events is live. `watching`: this is the demo, but an account is saved
+ * in the browser, and a game of it closes the demo too.
  */
-export function sessionChanged(on: boolean): void {
+export function sessionChanged(on: boolean, watching = false): void {
   loggedIn = on;
+  guard = watching && !on;
   if (on) {
     setKnown(hub.live);
     return;
   }
-  setKnown(true, true);
+  if (guard) setKnown(hub.live);
+  else setKnown(true, true);
   lobby.incoming = [];
+  lobby.accepting = '';
+  lobby.accepted = false;
   lobby.problem = '';
   epoch++;
   waiting?.cancel();

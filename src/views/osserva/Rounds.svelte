@@ -6,9 +6,9 @@
    */
   import { INITIAL_FEN } from 'chessops/fen';
 
-  import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Permission from '../../ui/Permission.svelte';
+  import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
@@ -83,16 +83,25 @@
 >
   <div class="cols">
     <div class="now">
-      {#if top === null && lobby.trouble === 'rate'}
+      {#if top === null && lobby.status === 'loading'}
+        <!-- Being asked right now, the first time or after «Riprova»: said before any trouble of before. -->
+        <h2 id="rounds-title" class="huge">Cosa si gioca adesso?</h2>
+        <p class="how soft" role="status">Chiedo a Lichess le trasmissioni…</p>
+      {:else if top === null && lobby.trouble === 'rate'}
         <h2 id="rounds-title" class="huge">Un momento.</h2>
         <p class="how">Troppe richieste: Lichess chiede una pausa di un minuto. Poi chiedo le trasmissioni, da solo.</p>
-      {:else if top === null && lobby.trouble !== ''}
+      {:else if top === null && lobby.trouble === 'offline'}
         <h2 id="rounds-title" class="huge">Lichess non risponde.</h2>
         <p class="how">Le trasmissioni si leggono da Lichess, e adesso non arriva. Riprovo da solo.</p>
-        <button type="button" class="b" onclick={() => void loadTop(true)}><Icon name="arrow-clockwise" />Riprova</button>
+        <Retry onclick={() => void loadTop(true)} />
+      {:else if top === null && lobby.trouble !== ''}
+        <!-- Lichess did answer, with an error: not a matter of the network here, and nothing tries again by itself. -->
+        <h2 id="rounds-title" class="huge">Lichess non le manda.</h2>
+        <p class="how">Ha risposto con un errore: non dipende dalla tua rete. Riprova tra poco.</p>
+        <Retry onclick={() => void loadTop(true)} />
       {:else if top === null}
         <h2 id="rounds-title" class="huge">Cosa si gioca adesso?</h2>
-        <p class="how soft">Chiedo a Lichess le trasmissioni.</p>
+        <p class="how soft">Chiedo a Lichess le trasmissioni…</p>
       {:else if live.length > 0}
         <h2 id="rounds-title" class="huge">In diretta adesso</h2>
       {:else if empty}

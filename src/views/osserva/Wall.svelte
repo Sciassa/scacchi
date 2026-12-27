@@ -19,6 +19,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Permission from '../../ui/Permission.svelte';
+  import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { remember } from '../../ui/router.svelte';
   import { stage } from '../../ui/stage.svelte';
@@ -229,10 +230,18 @@
       {:else if wall.trouble === 'rate' && wall.status !== 'ready'}
         <h2 class="headline">Un momento.</h2>
         <p class="say">Troppe richieste: Lichess chiede una pausa di un minuto. Poi apro il turno, da solo.</p>
-      {:else if wall.trouble !== '' && wall.status !== 'ready'}
+      {:else if wall.trouble === 'offline' && wall.status !== 'ready'}
         <h2 class="headline">Lichess non risponde.</h2>
         <p class="say">Il turno si legge da Lichess, e adesso non arriva. Riprovo da solo.</p>
-        <button type="button" class="b" onclick={retryRound}><Icon name="arrow-clockwise" />Riprova</button>
+        <Retry onclick={retryRound} />
+      {:else if wall.trouble !== '' && wall.status !== 'ready'}
+        <!-- Lichess did answer, with an error: nothing tries again by itself. -->
+        <h2 class="headline">Lichess non lo manda.</h2>
+        <p class="say">Ha risposto con un errore: non dipende dalla tua rete. Riprova tra poco.</p>
+        <Retry onclick={retryRound} />
+      {:else if wall.status !== 'ready'}
+        <!-- Being asked: the first time, or after «Riprova». -->
+        <p class="say soft" role="status">Chiedo il turno a Lichess…</p>
       {:else if wall.status === 'ready' && !big}
         <p class="tour soft">{wall.info?.tourName}</p>
         <h2 class="headline">{wall.info?.roundName}</h2>

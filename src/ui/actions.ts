@@ -10,14 +10,6 @@ export async function toggleFullscreen(): Promise<void> {
   }
 }
 
-/**
- * Opens the saved playlist in a separate window, to dock beside the app.
- * Nothing is embedded: the music stays outside.
- */
-export function openMusic(url: string): void {
-  if (url) window.open(url, '_blank', 'noopener,noreferrer,popup,width=480,height=900');
-}
-
 /** True when the keystroke belongs to a field the user is typing in. */
 export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

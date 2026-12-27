@@ -18,6 +18,7 @@ import { playSound } from '../board/sound';
 import { auth, refreshAccount } from '../lichess/auth.svelte';
 import { LichessError, pauseLeft, request } from '../lichess/http.svelte';
 import { openStream, type LiveStream } from '../lichess/stream';
+import { whyNot } from '../lichess/why';
 import { isLow } from '../ui/light';
 import { clearNotice, notify } from '../ui/notice.svelte';
 import { pressClock, startClock, timeLeft, type Clock } from './clock';
@@ -25,7 +26,7 @@ import { lostPieces } from './material';
 import { relate, replay, splitMoves, wireUci, type Line } from './moves';
 import { controlOf } from './options';
 import { endingOf } from './outcome';
-import { firePremove, freshGame, play, setDriver, tellBoard, type BoardEvent, type Driver, type Game, type Player, type Side } from './session.svelte';
+import { firePremove, freshGame, play, setDriver, tellBoard, telling, type BoardEvent, type Driver, type Game, type Player, type Side } from './session.svelte';
 
 interface Pending {
   /** As sent to Lichess. */
@@ -126,15 +127,17 @@ function connect(): void {
     down: () => offline(true),
     // Lichess closes the stream when the game is over. Closed before that, it is opened again.
     end: () => id === mine && !play.game?.ending,
-    refused: () => {
+    refused: (status) => {
       if (id !== mine) return;
       const game = play.game;
       if (game?.id === mine && !game.ending) {
         play.game = { ...game, ending: { winner: null, reason: 'closed' }, offline: false };
         over();
       } else if (!game) {
+        // Refused before the game was ever seen: without a word the screen would just go back to the choices.
         id = null;
         finished?.();
+        notify(status === 0 ? 'La partita non si può aprire adesso.' : `${whyNot(new LichessError('refused', status), 'aprire la partita')} La trovi su Lichess.`, 8000);
       }
     },
   });
@@ -361,20 +364,35 @@ const WHY: Readonly<Record<string, string>> = {
   'Not your turn, or game already over': 'non è il tuo turno, o la partita è già finita',
 };
 
-function act(path: string, refusal: string): void {
+/**
+ * Tells Lichess something about the game. While the answer is on its way the screen says what
+ * is being told (`telling`); if it does not arrive, or is a no, a notice says why.
+ *
+ * @param doing what is being done, for the screen: «Propongo la patta…».
+ * @param verb the same as an infinitive, for the sentence of a failure: «proporre la patta».
+ */
+function act(path: string, refusal: string, doing: string, verb: string): void {
   const game = id;
-  if (!game) return;
-  request(`/api/board/game/${game}/${path}`, { method: 'POST', priority: 'game' }).catch((error: unknown) => {
-    if (!(error instanceof LichessError) || error.kind === 'auth' || id !== game) return;
-    notify(
-      error.kind === 'rate'
-        ? 'Troppe richieste: Lichess chiede un minuto di pausa. Riprova tra poco.'
-        : error.kind === 'network'
-          ? 'Non riesco a raggiungere Lichess: riprova tra un momento.'
-          : refusal,
-      6000,
-    );
-  });
+  if (!game || telling.text) return;
+  // In the minute after a 429 what belongs to a game waits in the queue and leaves afterwards.
+  const text = (telling.text = pauseLeft() > 0 ? `${doing} Parte appena finisce la pausa chiesta da Lichess.` : doing);
+  request(`/api/board/game/${game}/${path}`, { method: 'POST', priority: 'game' })
+    .catch((error: unknown) => {
+      if (!(error instanceof LichessError) || error.kind === 'auth' || id !== game) return;
+      notify(
+        error.kind === 'rate'
+          ? 'Troppe richieste: Lichess chiede un minuto di pausa. Riprova tra poco.'
+          : error.kind === 'network'
+            ? 'Non riesco a raggiungere Lichess: riprova tra un momento.'
+            : error.kind === 'refused' && (error.status === 403 || error.status >= 500)
+              ? whyNot(error, verb)
+              : refusal,
+        6000,
+      );
+    })
+    .finally(() => {
+      if (telling.text === text) telling.text = '';
+    });
 }
 
 const driver: Driver = {
@@ -406,14 +424,14 @@ const driver: Driver = {
     post(pending);
     return mate ? 'mate' : 'good';
   },
-  resign: () => act('resign', 'Lichess non ha accettato l’abbandono: la partita è già finita.'),
-  abort: () => act('abort', 'Non si può più annullare: la partita è cominciata.'),
-  offerDraw: () => act('draw/yes', 'Lichess non ha accettato la proposta di patta.'),
-  answerDraw: (accept) => act(`draw/${accept ? 'yes' : 'no'}`, 'La proposta di patta non c’è più.'),
-  proposeTakeback: () => act('takeback/yes', 'Lichess non ha accettato la richiesta di riprendere la mossa.'),
-  answerTakeback: (accept) => act(`takeback/${accept ? 'yes' : 'no'}`, 'La richiesta di riprendere la mossa non c’è più.'),
-  claimVictory: () => act('claim-victory', 'Non si può ancora reclamare la vittoria: l’avversario è tornato.'),
-  claimDraw: () => act('claim-draw', 'Lichess non riconosce la patta in questa posizione.'),
+  resign: () => act('resign', 'Lichess non ha accettato l’abbandono: la partita è già finita.', 'Abbandono: lo dico a Lichess…', 'abbandonare'),
+  abort: () => act('abort', 'Non si può più annullare: la partita è cominciata.', 'Annullo la partita: lo dico a Lichess…', 'annullare la partita'),
+  offerDraw: () => act('draw/yes', 'Lichess non ha accettato la proposta di patta.', 'Propongo la patta…', 'proporre la patta'),
+  answerDraw: (accept) => act(`draw/${accept ? 'yes' : 'no'}`, 'La proposta di patta non c’è più.', accept ? 'Accetto la patta…' : 'Rifiuto la patta…', accept ? 'accettare la patta' : 'rifiutare la patta'),
+  proposeTakeback: () => act('takeback/yes', 'Lichess non ha accettato la richiesta di riprendere la mossa.', 'Chiedo di riprendere la mossa…', 'chiedere di riprendere la mossa'),
+  answerTakeback: (accept) => act(`takeback/${accept ? 'yes' : 'no'}`, 'La richiesta di riprendere la mossa non c’è più.', accept ? 'Accetto di far riprendere la mossa…' : 'Rifiuto di far riprendere la mossa…', 'rispondere alla richiesta'),
+  claimVictory: () => act('claim-victory', 'Non si può ancora reclamare la vittoria: l’avversario è tornato.', 'Reclamo la vittoria…', 'reclamare la vittoria'),
+  claimDraw: () => act('claim-draw', 'Lichess non riconosce la patta in questa posizione.', 'Reclamo la patta…', 'reclamare la patta'),
   leave: closeGame,
 };
 
@@ -431,6 +449,7 @@ export function closeGame(): void {
   stream = null;
   id = null;
   pending = null;
+  telling.text = '';
   clearTimeout(lowTimer);
   clearTimeout(retryTimer);
   guard(false);

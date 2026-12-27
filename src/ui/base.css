@@ -128,6 +128,11 @@ button {
 .quiet:hover {
   color: var(--ink);
 }
+/* A quiet action that cannot be pressed now does not answer the pointer: its text says why. */
+.quiet:disabled {
+  color: var(--soft);
+  cursor: default;
+}
 .quiet .icon {
   width: 1.2rem;
   height: 1.2rem;

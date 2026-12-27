@@ -1291,7 +1291,8 @@ await group('Comfort: sounds, screen awake, full screen, closing the tab', async
 });
 
 await group('The demo, with an account and without', async () => {
-  // Logged in, the demo is still there with ?demo, and asks nothing to Lichess.
+  // Logged in, the demo is still there with ?demo. It asks Lichess one thing only: the stream of
+  // events of the saved account, to know that no game of mine is on while the demo helps me.
   const { context, page, seen } = await start();
   const asked = fake.log.length;
   await page.goto(`${BASE}?demo#/gioca`);
@@ -1303,7 +1304,8 @@ await group('The demo, with an account and without', async () => {
   await page.getByRole('button', { name: 'Confermi? Abbandona' }).click();
   await settles(async () => (await page.locator('.result').count()) === 1);
   check('the notice of the declined draw does not outlive the game', await settles(async () => !(await page.getByText('rifiuta la patta').isVisible().catch(() => false)), 1500));
-  check('?demo: nothing was asked to Lichess', fake.log.length === asked && fake.open('event').length === 0, fake.log.slice(asked).map((e) => e.path).join(' '));
+  const since = fake.log.slice(asked).map((e) => e.path);
+  check('?demo with a saved login: only the stream of events is asked to Lichess', since.every((path) => path === '/api/stream/event') && fake.open('event').length <= 1, since.join(' '));
   check('?demo: the end of the demo offers a new game, not Lichess', (await page.getByRole('button', { name: 'Nuova partita' }).isVisible()) && !(await page.getByText('Apri su Lichess').count()));
   await page.getByRole('button', { name: 'Nuova partita' }).click();
   await page.getByRole('button', { name: 'Cerca avversario' }).click();

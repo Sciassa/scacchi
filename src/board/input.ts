@@ -8,17 +8,21 @@
 import type { Color, NormalMove, Role, Square } from 'chessops/types';
 
 import type { Board } from './Board';
+import { drop, HELD_SCALE, push, sway, type Lean, type Release } from './drop';
 import { cellFromPoint, squareAt, type Cell } from './geometry';
 import type { Target } from './legal';
-import { motion } from './motion';
+import { amp, motion } from './motion';
 import { speakSquare } from './notation';
 import { premoveSquares } from './premove';
 
 export interface InputOptions {
   /** Which side the player may move right now. Null: the board is locked. */
   movable: () => Color | 'both' | null;
-  /** A legal move was chosen. `dropped`: the piece is already on its square. */
-  onMove: (move: NormalMove, meta: { dropped: boolean }) => void;
+  /**
+   * A legal move was chosen. `dropped`: the piece was dragged to its square,
+   * and `release` says where it was let go. Give both to `Board.play`.
+   */
+  onMove: (move: NormalMove, meta: { dropped: boolean; release?: Release }) => void;
   /** The side that may choose a move while the other one thinks. Absent: no premoves. */
   premovable?: () => Color | null;
   /**
@@ -86,12 +90,12 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     board.showTargets(list);
   };
 
-  const commit = (target: Target, dropped: boolean): void => {
+  const commit = (target: Target, release: Release | null): void => {
     const wish = wishing;
     select(null);
     if (wish) options.onPremove?.({ from: target.move.from, to: target.square });
     else if (target.promotion) openPicker(target);
-    else options.onMove(target.move, { dropped });
+    else options.onMove(target.move, release ? { dropped: true, release } : { dropped: false });
   };
 
   /* ---------- promotion ---------- */
@@ -158,7 +162,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     const target = selected !== null && square !== selected ? targets.get(square) : undefined;
     if (target) {
       e.preventDefault();
-      commit(target, false);
+      commit(target, null);
       return;
     }
     // Any other choice takes back the premove there was.
@@ -176,17 +180,27 @@ export function attachInput(board: Board, options: InputOptions): () => void {
 
     const x0 = e.clientX;
     const y0 = e.clientY;
+    const cell = rect.width / 8;
     let x = 0;
     let y = 0;
     let frame = 0;
     let dragging = false;
-    const held = (): string => `translate(${x}px,${y}px) scale(1.1)`;
+    // With «Oscillazione» the piece leans with the speed of the hand.
+    const leans = drop.style === 'oscillazione' && !motion.calm;
+    const lean: Lean = { speed: 0, angle: 0 };
+    let seenX = x0;
+    let painted = 0;
+    const held = (): string => `translate(${x}px,${y}px) scale(${HELD_SCALE})${leans ? ` rotate(${lean.angle.toFixed(2)}deg)` : ''}`;
 
     // Pointer events only record where the pointer is. One frame callback
     // writes the transform, once per frame, at whatever rate the monitor runs.
-    const paint = (): void => {
+    // A leaning piece is drawn again until it is upright; then nothing runs.
+    const paint = (now: number): void => {
       frame = 0;
+      const swaying = leans && sway(lean, painted ? now - painted : 0, amp(1));
+      painted = now;
       el.style.transform = held();
+      if (swaying) frame = requestAnimationFrame(paint);
     };
 
     const onMove = (m: PointerEvent): void => {
@@ -197,7 +211,10 @@ export function attachInput(board: Board, options: InputOptions): () => void {
         dragging = true;
         board.cancelAnimations(el);
         el.classList.add('cb-drag');
+        if (leans) el.classList.add('cb-lean');
       }
+      if (leans) push(lean, (m.clientX - seenX) / cell);
+      seenX = m.clientX;
       if (!frame) frame = requestAnimationFrame(paint);
     };
 
@@ -211,17 +228,11 @@ export function attachInput(board: Board, options: InputOptions): () => void {
       endDrag = null;
     };
 
-    const settle = (back: boolean): void => {
+    /** The piece leaves the hand: where it was, for whoever makes it land. */
+    const letGo = (): Release => {
       el.style.transform = '';
-      el.classList.remove('cb-drag');
-      if (back && !motion.calm) {
-        el.classList.add('cb-moving');
-        const done = (): void => el.classList.remove('cb-moving');
-        board.animate(el, [{ transform: held() }, { transform: 'none' }], {
-          duration: 140,
-          easing: 'cubic-bezier(.2,.8,.2,1)',
-        }).finished.then(done, done);
-      }
+      el.classList.remove('cb-drag', 'cb-lean');
+      return { x, y, tilt: lean.angle, cell, fresh: true };
     };
 
     const onUp = (u: PointerEvent): void => {
@@ -232,15 +243,19 @@ export function attachInput(board: Board, options: InputOptions): () => void {
         return;
       }
       const over = squareUnder(u, rect);
-      const drop = over !== null && over !== square ? targets.get(over) : undefined;
-      // A promotion waits for the picker, a premove for the opponent: the piece goes back meanwhile.
-      settle(!drop || drop.promotion || wishing);
-      if (drop) commit(drop, !drop.promotion && !wishing);
+      const target = over !== null && over !== square ? targets.get(over) : undefined;
+      const left = letGo();
+      // The move leaves now, before anything lands: neither the server nor the clock waits.
+      if (target) commit(target, target.promotion || wishing ? null : left);
+      left.fresh = false;
+      // Not played: no square to go to, a promotion or a premove still to come, a move that
+      // was refused or is being thought about. The piece goes back to its square, and lands there.
+      if (board.pieceElement(square) === el && !board.isAnimating(el)) board.land(el, left);
     };
 
     const onCancel = (): void => {
       release();
-      if (dragging) settle(true);
+      if (dragging) board.land(el, { ...letGo(), fresh: false });
     };
 
     endDrag = onCancel;
@@ -293,7 +308,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
       const square = squareAt(cursor, board.orientation);
       const target = selected !== null && square !== selected ? targets.get(square) : undefined;
       if (target) {
-        commit(target, false);
+        commit(target, null);
       } else if (square !== selected && mayMove(square)) {
         select(square);
         const count = targets.size;

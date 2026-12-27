@@ -73,14 +73,17 @@ Lichess non le ha: sono sempre **di Stockfish**, anche in una partita analizzata
 | Etichetta | Regola |
 |---|---|
 | **La migliore** | è la prima scelta del motore. Si dice accanto alla mossa, con il suo anello discreto: niente parola grande, niente luce, niente pausa |
-| **Grande mossa** | è la prima scelta, la seconda perde almeno 10 punti di probabilità di vittoria (scala 0-100), non è l'unica mossa legale e non è ovvia: né una ripresa sulla stessa casa, né la presa di qualcosa lasciato in presa (`winsMaterial`) |
+| **Grande mossa** | è la prima scelta, la seconda perde almeno 10 punti di probabilità di vittoria (scala 0-100), non è l'unica mossa legale e non è ovvia: né una ripresa sulla stessa casa, né la presa di qualcosa lasciato in presa (`winsMaterial`), né la semplice ritirata di un pezzo attaccato da uno che vale meno (`escapes`) |
 | **Geniale** | tutte le condizioni sotto. Entra in Rivedi con la sua animazione completa |
 
 **Geniale è raro**, e servono tutte:
 - è la prima scelta, o entro 2 punti;
 - **offre un pezzo**, non un pedone (`offered`): dopo la mossa il pezzo mosso può essere preso e, facendo tutti i cambi legali su quella casa (ognuno prende con il pezzo che vale meno, e può fermarsi), chi muove ci rimette almeno 1 punto netto, contando ciò che la mossa ha catturato. Valori 1, 3, 3, 5, 9. Conta l'offerta, anche se conviene rifiutarla. **Non è un'offerta un semplice cambio**: il pezzo preso da uno che vale altrettanto o di più, che poi viene ripreso;
 - la partita non era già vinta comunque: la seconda scelta sta sotto il 97%. Eccezione: il sacrificio porta a matto forzato;
-- dopo la mossa chi muove ha almeno il 50%.
+- dopo la mossa chi muove ha almeno il 50%;
+- **non è la semplificazione in una patta morta**: se dopo la mossa la posizione è pari (50% entro 2 punti) e la seconda scelta vale lo stesso entro 2 punti, niente Geniale (`demo0018`, 66...Txh7+).
+
+**Una volta per posizione.** La stessa mossa nella stessa posizione (pezzi, tratto, arrocchi, en passant: `sameKey`) riceve Geniale o Grande mossa solo la prima volta; quando la posizione torna, la mossa è al più «La migliore» (`labelsOf` in `record.ts`).
 
 Meglio perderne uno vero che regalarne uno falso. Misurato (`npm run test:engine`, `tools/engine/labels.slow.ts`): su 20 partite d'esempio, 1678 mosse, 6 Geniali e 39 Grandi mosse; in Morphy, Parigi 1858, sono Geniali 10.Cxb5, 13.Txd7 e 16.Db8+.
 
