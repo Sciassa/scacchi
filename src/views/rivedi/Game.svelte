@@ -30,6 +30,8 @@
   import { awaitAnalysis, onAnalysis, checkAgain, lichessGameUrl, stopWaiting, waiting } from '../../review/waiting.svelte';
   import { isTyping } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
+  import { pathOf, restOf } from '../../openings/route';
+  import { allowed } from '../../play/assistance.svelte';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
@@ -373,7 +375,12 @@
         <p class="say">
           {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}&nbsp;<span class="soft">({theirs.rating})</span>{/if}, <span class="wide">{timeLabel(game.clock)}</span>, con il {game.me === 'white' ? 'Bianco' : 'Nero'}.
         </p>
-        {#if game.opening}<p class="soft opening">{game.opening.name}</p>{/if}
+        {#if game.opening}
+          <p class="soft opening">
+            {game.opening.name}
+            {#if allowed('openings')}<a class="quiet" href={hrefFor('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)))}><Icon name="tree-structure" />Rivedi l’apertura</a>{/if}
+          </p>
+        {/if}
         {#if analysed}
           {#if mine.accuracy !== undefined}
             <dl class="numbers">
@@ -578,6 +585,10 @@
     margin-top: var(--s3);
   }
   .opening {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s4);
     margin-top: calc(var(--s2) * -1);
   }
   .numbers {

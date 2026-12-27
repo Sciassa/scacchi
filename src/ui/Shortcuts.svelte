@@ -14,6 +14,7 @@
     { keys: ['←', '→'], does: 'In una partita rivista: mossa prima, mossa dopo' },
     { keys: ['Spazio'], does: 'In una partita rivista: falla scorrere' },
     { keys: ['Invio'], does: 'In un esercizio finito: passa al prossimo' },
+    { keys: ['←'], does: 'In un’apertura: una mossa indietro' },
   ];
 
   $effect(() => {

@@ -13,6 +13,8 @@ export type Arrangement =
   | 'centre'
   /** Board against the bar, one wide zone to its right. */
   | 'left'
+  /** As `left`, for a zone that holds a table: in a window too narrow for both, the board gives up some size. */
+  | 'table'
   /** Board smaller and higher, with a full-width strip below it. */
   | 'review';
 
@@ -32,7 +34,7 @@ export const ARRANGEMENT: Readonly<Record<ViewId, Arrangement>> = {
   gioca: 'centre',
   rivedi: 'review',
   allenati: 'centre',
-  aperture: 'left',
+  aperture: 'table',
   osserva: 'left',
   aspetto: 'left',
   crediti: 'left',
@@ -46,6 +48,8 @@ export function arrangementOf(view: ViewId, rest: readonly string[]): Arrangemen
   if (view === 'rivedi') return rest.length > 0 ? 'review' : 'left';
   // Allenati opens on a proposal beside a large board; a run or an ending has the board in the middle.
   if (view === 'allenati') return rest.length > 0 && rest[0] !== 'tempo' ? 'centre' : 'left';
+  // Aperture keeps the board large beside the three columns; training the repertoire has it in the middle.
+  if (view === 'aperture') return rest[0] === 'repertorio' ? 'centre' : 'table';
   return ARRANGEMENT[view];
 }
 
@@ -56,7 +60,7 @@ export const remFor = (width: number, height: number): number =>
 /** Width of the rail in rem, as in tokens.css. */
 const RAIL = 5.6;
 /** The least a zone needs to hold its text, in rem. */
-const ZONE_MIN: Readonly<Record<Arrangement, number>> = { centre: 2 * 15.5, left: 20, review: 2 * 15.5 };
+const ZONE_MIN: Readonly<Record<Arrangement, number>> = { centre: 2 * 15.5, left: 20, table: 34, review: 2 * 15.5 };
 /** Below this share of the height the board is too small to sit beside anything. */
 const SMALLEST = 0.62;
 
@@ -78,7 +82,7 @@ export function frameFor(arrangement: Arrangement, width: number, height: number
     return { x: Math.round(rail + (room - size) * share), y: Math.round(height * 0.022), size, narrow: false, rail, rem };
   }
   const y = Math.round((height - size) / 2);
-  const x = arrangement === 'left' ? Math.round(rail + rem * 0.6) : Math.round(rail + (room - size) / 2);
+  const x = arrangement === 'centre' ? Math.round(rail + (room - size) / 2) : Math.round(rail + rem * 0.6);
   return { x, y, size, narrow: false, rail, rem };
 }
 

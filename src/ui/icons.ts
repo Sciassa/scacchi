@@ -47,8 +47,16 @@ import eye from '@phosphor-icons/core/assets/regular/eye.svg?raw';
 import pauseFill from '@phosphor-icons/core/assets/fill/pause-fill.svg?raw';
 import arrowClockwise from '@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw';
 import check from '@phosphor-icons/core/assets/regular/check.svg?raw';
+import bookmarkSimpleFill from '@phosphor-icons/core/assets/fill/bookmark-simple-fill.svg?raw';
+import bookmarkSimple from '@phosphor-icons/core/assets/regular/bookmark-simple.svg?raw';
+import gitFork from '@phosphor-icons/core/assets/regular/git-fork.svg?raw';
+import plus from '@phosphor-icons/core/assets/regular/plus.svg?raw';
 
 const SOURCES = {
+  'bookmark-simple': bookmarkSimple,
+  'bookmark-simple-fill': bookmarkSimpleFill,
+  'git-fork': gitFork,
+  plus,
   'arrow-left': arrowLeft,
   'caret-left': caretLeft,
   'caret-right': caretRight,

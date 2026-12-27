@@ -80,12 +80,16 @@ La stessa posizione in tre colonne: **io** (`/player`), **i giocatori del mio li
 - Le stesse mosse stanno sulla stessa riga nelle tre colonne.
 - `player` risponde a pezzi mentre indicizza: si mostra subito ciò che arriva e si segnala che sta finendo. Ogni colonna si riempie da sola, senza spostare le altre.
 - Meno di 5 partite: si mostra il numero, non la percentuale.
-- **Il distacco:** la prima mossa che io gioco spesso e i maestri quasi mai. «Ti stacchi qui» ci salta. È un confronto di conteggi, non un giudizio sulla mossa.
-- Nome dell'apertura da Lichess. Ogni mia mossa apre le partite in cui l'ho giocata.
+- **Il distacco:** la prima mossa che io gioco spesso e i maestri quasi mai. «Ti stacchi qui» ci salta. È un confronto di conteggi, non un giudizio sulla mossa. Soglie in `src/openings/explorer.ts`, con test: «spesso» è almeno 3 partite e il 30% delle mie da quella posizione; «quasi mai» è meno del 2% delle partite dei maestri, su almeno 100. La frase cita i quattro conteggi e nient'altro: «Qui giochi Dh5 6 volte su 8. I maestri 49 volte su 332.635.»
+- Nome dell'apertura da Lichess. Ogni mia mossa apre le partite in cui l'ho giocata (`recentGames` di `/player`), e ogni partita si apre in Rivedi a quella mossa.
+- L'ordine delle richieste è fisso (livello, maestri, io) e quello delle righe non dipende da chi risponde prima. Una mossa giocata non è mai «0%»: sotto l'uno per cento si scrive «<1%».
+- Da una partita in Rivedi, «Rivedi l'apertura» porta qui alla posizione in cui finisce l'apertura che Lichess le dà (`opening.ply`), dal mio lato.
 
 ## Repertorio
 
 - Uno **Studio privato su Lichess per colore**, creato solo dopo il sì dell'utente. Fino a 64 capitoli: se non c'è posto lo si dice.
 - Lo Studio è la verità. In locale resta una copia per usarlo senza rete, più gli intervalli di ripetizione.
 - **Prima di scrivere si rilegge lo Studio.** Se è cambiato su Lichess si mostra la differenza e si chiede. Non si cancella mai nulla da soli.
-- Allenamento: l'app gioca le mosse avversarie del repertorio, io rispondo. Si ripetono solo i rami sbagliati, con gli stessi intervalli degli errori.
+- Allenamento: l'app gioca le mosse avversarie del repertorio, io rispondo. Si ripetono solo i rami sbagliati, con gli stessi intervalli degli errori. Una linea giusta al primo incontro è nota e non torna da sola; un'altra mossa del mio stesso repertorio non è un errore; una mossa fuori dal repertorio non è mai «sbagliata»: «Nel tuo repertorio qui c'è un'altra mossa».
+- Scrittura (`src/openings/repertoire.ts`, `planWrite`, con test): una linea nuova è un capitolo nuovo; una linea che ne allunga una già scritta riscrive quel capitolo, ma solo se non ha varianti. Una scrittura rimasta senza risposta aspetta in locale, e prima di riprovare si rilegge lo Studio: ciò che era arrivato non si scrive due volte.
+- Se lo Studio non c'è più su Lichess lo si dice, le linee restano in locale, e lo si ricrea solo dopo un altro sì.

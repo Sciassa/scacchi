@@ -31,6 +31,25 @@ describe('the archive in this browser', () => {
     db.close();
   });
 
+  it('answers as an empty archive once closed, without throwing', async () => {
+    // The owner changes (demo, then the account) while something read before is still on its way.
+    const factory = new IDBFactory();
+    const db = await openDatabase('scacchi-test', factory);
+    const games = db.table('games');
+    await games.put(game('a'));
+    db.close();
+    storage.full = false;
+    expect(await games.get('a')).toBeUndefined();
+    expect(await games.all()).toEqual([]);
+    expect(await games.count()).toBe(0);
+    await games.put(game('late'));
+    await games.delete('a');
+    expect(storage.full).toBe(false);
+    const again = await openDatabase('scacchi-test', factory);
+    expect((await again.table('games').all()).map((g) => g.id)).toEqual(['a']);
+    again.close();
+  });
+
   it('migrates step by step from any older version, keeping the data', async () => {
     const factory = new IDBFactory();
     const first = MIGRATIONS.slice(0, 1);

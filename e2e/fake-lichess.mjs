@@ -155,11 +155,14 @@ export async function startFakeLichess() {
    *   'drop'            the connection dies before the request is handled
    *   'dropAfter'       the request is handled, then the connection dies
    *   'hang'            no answer at all
+   *   { wait }          the normal answer, after so many milliseconds
+   * A match that needs the query too (the explorer: which position) is tested
+   * against "METHOD /path?query" when it contains a question mark.
    */
   fake.once = (match, action, times = 1) => fake.rules.push({ match, action, times });
 
-  const takeRule = (line) => {
-    const rule = fake.rules.find((r) => r.match.test(line));
+  const takeRule = (line, full) => {
+    const rule = fake.rules.find((r) => r.match.test(r.match.source.includes('\\?') ? full : line));
     if (rule && --rule.times <= 0) fake.rules.splice(fake.rules.indexOf(rule), 1);
     return rule?.action;
   };
@@ -665,6 +668,9 @@ export async function startFakeLichess() {
 
   const inFlight = new Map();
   let flying = 0;
+  /** Which requests were in flight together, when more than one was: to say which, when a check fails. */
+  const flyingNow = new Set();
+  fake.whichTogether = [];
 
   /** Writes an answer of the sample Lichess, pieces and pauses included. */
   async function sendSample(req, res, answer, cors) {
@@ -746,7 +752,7 @@ export async function startFakeLichess() {
       return res.end();
     }
 
-    let rule = takeRule(line);
+    let rule = takeRule(line, `${req.method} ${decodeURIComponent(req.url)}`);
     // A browser sends again by itself a request whose connection broke: what
     // was lost stays lost for a moment, so that the client has to notice.
     const lost = fake.losing.find((l) => l.line === line && Date.now() < l.until);
@@ -761,7 +767,8 @@ export async function startFakeLichess() {
     }
     if (rule === 'drop') return void req.socket.destroy();
     if (rule === 'hang') return;
-    if (rule && typeof rule === 'object') return send(res, rule.status, rule.body ?? { error: 'Too many requests. Wait and retry.' });
+    if (rule && typeof rule === 'object' && rule.wait) await sleep(rule.wait);
+    else if (rule && typeof rule === 'object') return send(res, rule.status, rule.body ?? { error: 'Too many requests. Wait and retry.' });
     if (rule === 'dropAfter') {
       // Lichess gets the request and acts on it; the answer never arrives.
       res.writeHead = () => res;
@@ -798,6 +805,9 @@ export async function startFakeLichess() {
     if (!isStream) {
       // The app promises one request at a time over all three hosts: counted here, whoever asks.
       fake.together = Math.max(fake.together, ++flying);
+      flyingNow.add(line);
+      res.on('close', () => flyingNow.delete(line));
+      if (flying > 1) fake.whichTogether.push([...flyingNow].join(' + '));
       let landed = false;
       const land = () => {
         if (!landed) flying--;
@@ -1033,6 +1043,7 @@ export async function startFakeLichess() {
     fake.log.length = 0;
     fake.overlaps = 0;
     fake.together = 0;
+    fake.whichTogether.length = 0;
     fake.pace = 400;
     fake.gamesPerSecond = 0;
     fake.cutGamesAfter = 0;

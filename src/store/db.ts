@@ -103,11 +103,13 @@ export function memoryDatabase(): Database {
  * A table on disk. A write that finds no room is kept in memory instead, and
  * what is read comes from both: the app goes on, and loses that part with the page.
  */
-function diskTable<T>(db: IDBDatabase, name: StoreName): Table<T> {
+function diskTable<T>(db: IDBDatabase, name: StoreName, gone: () => boolean = () => false): Table<T> {
   const spill = new Map<string, T>();
   const overflow = memoryTable<T>(KEY[name], spill);
   const store = (mode: IDBTransactionMode): IDBObjectStore => db.transaction(name, mode).objectStore(name);
   const write = async (values: readonly T[]): Promise<void> => {
+    // The archive became somebody else's while this was on its way: there is nowhere to write it.
+    if (gone()) return;
     try {
       const tx = db.transaction(name, 'readwrite');
       const target = tx.objectStore(name);
@@ -119,24 +121,26 @@ function diskTable<T>(db: IDBDatabase, name: StoreName): Table<T> {
     }
   };
   const all = async (): Promise<T[]> => {
+    if (gone()) return [];
     const rows = (await wait(store('readonly').getAll())) as T[];
     if (spill.size === 0) return rows;
     const id = (value: T): string => String((value as Record<string, unknown>)[KEY[name]]);
     return [...rows.filter((row) => !spill.has(id(row))), ...spill.values()];
   };
   return {
-    get: async (key) => spill.get(key) ?? ((await wait(store('readonly').get(key))) as T | undefined),
+    // A database that was closed (its owner left) answers as an empty one: asking it would throw.
+    get: async (key) => (gone() ? undefined : (spill.get(key) ?? ((await wait(store('readonly').get(key))) as T | undefined))),
     all,
-    count: async () => (spill.size === 0 ? wait(store('readonly').count()) : (await all()).length),
+    count: async () => (gone() ? 0 : spill.size === 0 ? wait(store('readonly').count()) : (await all()).length),
     put: (value) => write([value]),
     putAll: (values) => write(values),
     delete: async (key) => {
       spill.delete(key);
-      await wait(store('readwrite').delete(key));
+      if (!gone()) await wait(store('readwrite').delete(key));
     },
     clear: async () => {
       spill.clear();
-      await wait(store('readwrite').clear());
+      if (!gone()) await wait(store('readwrite').clear());
     },
   };
 }
@@ -154,20 +158,27 @@ export async function openDatabase(name: string, factory: IDBFactory | undefined
     request.onblocked = () => {};
     const db = await wait(request);
     // A newer version of the app opened it in another tab: let it upgrade.
-    db.onversionchange = () => db.close();
+    let closed = false;
+    db.onversionchange = () => {
+      closed = true;
+      db.close();
+    };
     const tables = new Map<StoreName, Table<unknown>>();
     storage.kind = 'disk';
     return {
       kind: 'disk',
       table: <N extends StoreName, T extends Schema[N]>(store: N) => {
-        if (!tables.has(store)) tables.set(store, diskTable<unknown>(db, store));
+        if (!tables.has(store)) tables.set(store, diskTable<unknown>(db, store, () => closed));
         return tables.get(store) as Table<T>;
       },
       wipe: async () => {
         for (const store of Object.keys(KEY) as StoreName[]) await diskTable(db, store).clear();
         tables.clear();
       },
-      close: () => db.close(),
+      close: () => {
+        closed = true;
+        db.close();
+      },
     };
   } catch {
     // Forbidden, broken or from a newer version of the app: the page is all there is.

@@ -95,6 +95,14 @@ Formato ndjson: un oggetto JSON per riga, righe vuote ogni 7 secondi circa per t
 
 Le risposte delle aperture si tengono in IndexedDB (`cache`) per qualche giorno: cambiano poco e si risparmiano richieste.
 
+Verificato sulla specifica ufficiale (`doc/specs`) per le aperture e gli Studi:
+- Nelle risposte dell'esploratore l'arrocco è scritto come «il re sulla propria torre» (`e1h1`), come in chessops: anche `play` va scritto così.
+- `POST /api/study` vuole tutti questi campi: `name`, `visibility`, `computer`, `explorer`, `cloneable`, `shareable`, `chat` (gli ultimi cinque: `nobody`, `owner`, `contributor`, `member` o `everyone`). Risponde `{ id }`.
+- `POST /api/study/{id}/import-pgn`: `pgn`, `name`, `orientation`, `variant`. Risponde `{ chapters: [{ id, name }] }`; 400 oltre i 64 capitoli.
+- `POST /api/study/{id}/{capitolo}/moves`: `pgn`. **Sostituisce** tutto l'albero delle mosse del capitolo, e risponde 204: non usarlo su un capitolo che ha varianti scritte altrove.
+- `GET /api/study/{id}.pgn?clocks=false&comments=false`: un PGN per capitolo, con le varianti tra parentesi. Uno Studio appena creato ha già un capitolo vuoto, «Chapter 1».
+- Non esiste una richiesta per cancellare una singola linea, e noi non cancelliamo comunque nulla.
+
 ## Verificato sul Lichess vero, senza account (26 dicembre 2026)
 
 - **CORS:** `lichess.org` ammette `Authorization` e `Content-Type` (quindi anche il POST in JSON dei puzzle); `explorer.lichess.org` ammette `Authorization`, solo GET; `tablebase.lichess.org` non ammette `Authorization`.
