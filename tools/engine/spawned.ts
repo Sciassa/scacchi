@@ -7,13 +7,20 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
+import type { Edition } from '../../src/engine/record';
 import type { Evaluator } from '../../src/engine/run';
 import { collector, searchCommands, type Found } from '../../src/engine/uci';
 
-const FILE = fileURLToPath(new URL('../../node_modules/stockfish/bin/stockfish-19-lite-single.js', import.meta.url));
+const FILES: Readonly<Record<Edition, string>> = {
+  lite: fileURLToPath(new URL('../../node_modules/stockfish/bin/stockfish-19-lite-single.js', import.meta.url)),
+  full: fileURLToPath(new URL('../../node_modules/stockfish/bin/stockfish-19-single.js', import.meta.url)),
+};
 
-export async function spawnedEngine(): Promise<Evaluator> {
-  const child = spawn(process.execPath, [FILE], { stdio: ['pipe', 'pipe', 'ignore'] });
+/** The editions the slow checks run: both, or the one `EDITION` names. */
+export const EDITIONS: readonly Edition[] = process.env.EDITION === 'lite' || process.env.EDITION === 'full' ? [process.env.EDITION] : ['lite', 'full'];
+
+export async function spawnedEngine(edition: Edition = 'lite'): Promise<Evaluator> {
+  const child = spawn(process.execPath, [FILES[edition]], { stdio: ['pipe', 'pipe', 'ignore'] });
   const send = (text: string): void => void child.stdin.write(`${text}\n`);
   let search: { take(text: string): Found | null | undefined; done(found: Found | null): void } | null = null;
   let ready: (() => void) | null = null;

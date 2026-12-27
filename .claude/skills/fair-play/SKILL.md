@@ -21,7 +21,7 @@ Nell'app c'è un motore, Stockfish, che analizza le partite finite (skill `anali
 
 - Decide solo `assistance`, con la voce `engine`: `src/engine/pool.ts` la chiede **prima di creare un worker e prima di ogni posizione**. Nessun altro punto dell'app crea un worker del motore (lo controlla `tools/engine-check.mjs`).
 - Quando una partita comincia (anche sul sito di Lichess o in un'altra scheda), quando lo stato diventa sconosciuto e quando parte una ricerca, `assistance` chiama `stopEngine`: i worker attivi vengono chiusi subito (`closeEngines`), non a fine posizione.
-- **Il file del motore non viene nemmeno scaricato** se in quel momento non è permesso: si scarica solo alla creazione di un worker.
+- **Il file del motore non viene nemmeno scaricato** se in quel momento non è permesso: la leggera si scarica solo alla creazione di un worker. **Lo stesso vale per l'edizione completa** (99 MB, `src/engine/full.svelte.ts`): il suo scaricamento parte solo con `allowed('engine')`, e `closeEngines` lo taglia insieme ai worker appena comincia una partita, lo stato diventa sconosciuto o parte una ricerca. Tagliato, non resta niente a metà e riparte da capo a partita finita.
 - «Un'altra 10+0», «Cerca avversario» e l'accettazione di una sfida chiamano `setSeeking(true)` **prima** che la richiesta parta: il motore si ferma prima della ricerca, e riprende da solo quando non c'è più né ricerca né partita.
 - L'analisi automatica parte solo quando lo stream degli eventi di Lichess conferma che la partita è finita e non ce n'è un'altra.
 - Il motore analizza solo partite finite: non riceve mai una posizione di una partita in corso.

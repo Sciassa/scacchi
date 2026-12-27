@@ -149,7 +149,7 @@ L'app deve sembrare fatta da un team che la usa ogni giorno. Prima di consegnare
 - **Vite, TypeScript in modalità strict, Svelte 5.** Verifica che le versioni siano compatibili tra loro prima di fissarle.
 - **chessops** per regole, FEN, PGN e SAN.
 - **Scacchiera nostra**, riscritta partendo dalle idee di `motore.js`: ci serve il controllo totale sulle animazioni.
-- **Un solo motore:** Stockfish 19, versione piccola a un thread (pacchetto `stockfish`, GPL v3), servito dal nostro sito e scaricato solo quando serve, in più worker, a nodi e mai a tempo. `npm run verify` controlla che nella build ci siano solo i suoi due file e che resti fuori dal codice dell'app (`tools/engine-check.mjs`).
+- **Un solo motore:** Stockfish 19 a un thread (pacchetto `stockfish`, GPL v3), in due edizioni: la completa (99 MB) sul PC, la leggera (1,9 MB) sul telefono e finché la completa non è arrivata. Servito dal nostro sito e scaricato solo quando serve, mai durante una partita o una ricerca; in più worker, a nodi e mai a tempo. `npm run verify` controlla che nella build ci siano solo i suoi quattro file, che nessuno stia nella repo e che resti fuori dal codice dell'app (`tools/engine-check.mjs`).
 - **IndexedDB** per partite, analisi, esercizi e risposte delle aperture, con versione dello schema e migrazioni. Se manca lo spazio l'app funziona lo stesso. Preferenze in `localStorage`.
 - La lettura di PGN, ndjson e statistiche pesanti sta in un **worker**.
 - **PWA** installabile, che si apre senza la barra del browser: in 21:9 l'altezza è preziosa.

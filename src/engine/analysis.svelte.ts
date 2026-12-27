@@ -21,7 +21,8 @@ import { onDatabaseChange, recall, remember, table } from '../store/db';
 
 import { book, clearDesk, dirty, jobs, type Job, type Stage } from './desk';
 import { closeEngines, engines, openEngine } from './pool';
-import { emptyRecord, ENGINE_VERSION, firstOver, needsEngine, progressOf, spotsOf, usable, withEngine, type EngineRecord, type Spot } from './record';
+import { editionNow, fetchFull, full } from './full.svelte';
+import { editionOf, emptyRecord, ENGINE_VERSION, firstOver, needsEngine, progressOf, recordFor, spotsOf, usable, withEngine, type Edition, type EngineRecord, type Spot } from './record';
 import { analyseGame, positionKey, type Hooks } from './run';
 import type { Found } from './uci';
 
@@ -46,7 +47,7 @@ let running: Job | null = null;
 let epoch = 0;
 
 const records = () => table<'engine', EngineRecord>('engine');
-const bookKey = (fen: string, nodes: number, lines: number): string => `engine:${ENGINE_VERSION}:${nodes}:${lines}:${positionKey(fen)}`;
+const bookKey = (version: string, fen: string, nodes: number, lines: number): string => `engine:${version}:${nodes}:${lines}:${positionKey(fen)}`;
 
 /** At most ten times a second: the line grows smoothly and the page stays free. */
 const PUBLISH_EVERY = 100;
@@ -183,12 +184,15 @@ export async function pump(): Promise<void> {
   running = job;
   const mine = epoch;
   job.yield = false;
+  // One engine for a game, from start to end: the one that began it, or the one in use now.
+  job.record = recordFor(job.record, job.sans, editionNow(), Date.now());
+  const edition = editionOf(job.record.version) ?? 'lite';
   job.stage = firstOver(job.record, job.spots) ? 'second' : 'first';
   publish(job, true);
   const store = await records();
   let record = job.record;
   try {
-    record = await analyseGame(job.spots, job.record, hooksOf(job, mine, store), { judge: job.judge, side: job.side });
+    record = await analyseGame(job.spots, job.record, hooksOf(job, edition, mine, store), { judge: job.judge, side: job.side });
   } catch {
     // An engine that breaks is an analysis that stops: it is said below.
   }
@@ -201,8 +205,10 @@ export async function pump(): Promise<void> {
     job.stage = 'done';
     void settleOpen(job.id, false);
   } else {
-    // Stopped by fair play or by a more urgent game: it waits. Otherwise the engine itself gave up.
-    job.stage = job.yield || !allowed('engine') ? 'waiting' : 'failed';
+    // Stopped by fair play or by a more urgent game: it waits. So does a game the complete engine
+    // could not finish: the light one takes it, from the start. Otherwise the engine itself gave up.
+    const fallen = edition === 'full' && full.fell !== '';
+    job.stage = job.yield || fallen || !allowed('engine') ? 'waiting' : 'failed';
   }
   publish(job, true);
   running = null;
@@ -220,10 +226,11 @@ async function keepFound(job: Job, mine: number): Promise<void> {
   if (merged !== base) await storeGame(merged).catch(() => {});
 }
 
-function hooksOf(job: Job, mine: number, store: Awaited<ReturnType<typeof records>>): Hooks {
+function hooksOf(job: Job, edition: Edition, mine: number, store: Awaited<ReturnType<typeof records>>): Hooks {
+  const version = job.record.version;
   return {
-    engines: job.background ? 1 : engines(),
-    open: openEngine,
+    engines: job.background ? 1 : engines(edition),
+    open: () => openEngine(edition),
     may: () => mine === epoch && !job.yield && allowed('engine'),
     progress: (current) => {
       if (mine !== epoch) return;
@@ -238,14 +245,14 @@ function hooksOf(job: Job, mine: number, store: Awaited<ReturnType<typeof record
       if (mine === epoch) await store.put(current).catch(() => {});
     },
     known: async (fen, nodes, lines) => {
-      const key = bookKey(fen, nodes, lines);
+      const key = bookKey(version, fen, nodes, lines);
       if (book.has(key)) return book.get(key);
       const row = await (await table<'cache', { key: string; at: number; found: Found }>('cache')).get(key).catch(() => undefined);
       if (row) book.set(key, row.found);
       return row?.found;
     },
     learn: (fen, nodes, lines, found) => {
-      const key = bookKey(fen, nodes, lines);
+      const key = bookKey(version, fen, nodes, lines);
       if (book.has(key)) return;
       book.set(key, found);
       void table<'cache', { key: string; at: number; found: Found }>('cache').then((cache) => cache.put({ key, at: Date.now(), found })).catch(() => {});
@@ -317,6 +324,16 @@ export function startEngine(): () => void {
   return $effect.root(() => {
     $effect(() => {
       if (allowed('engine')) untrack(() => void pump());
+    });
+    // The complete edition comes by itself, when an engine may exist: at the start, and again after a game cut its download.
+    $effect(() => {
+      if (allowed('engine')) untrack(() => void fetchFull());
+    });
+    // It has arrived, or it has failed: whatever waits goes on with the engine there is now.
+    $effect(() => {
+      void full.kept;
+      void full.fell;
+      untrack(() => void pump());
     });
     $effect(() => {
       const game = play.game;

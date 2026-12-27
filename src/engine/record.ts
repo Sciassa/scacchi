@@ -19,8 +19,18 @@ import type { Found } from './uci';
 
 /** Shown where a judgment is the engine's. */
 export const ENGINE_NAME = 'Stockfish';
-/** The engine and how it is asked: a record made with another is made again. */
-export const ENGINE_VERSION = 'stockfish-19-lite-single/1';
+/**
+ * Stockfish comes in two editions: the light one (about 1.8 MB, on a phone
+ * and until the other is here) and the complete one (about 99 MB, on a
+ * computer). A game is analysed by one of them from start to end.
+ */
+export type Edition = 'lite' | 'full';
+/** The engine and how it is asked, by edition: a record made with anything else is made again. */
+export const ENGINE_VERSIONS: Readonly<Record<Edition, string>> = { lite: 'stockfish-19-lite-single/1', full: 'stockfish-19-single/1' };
+/** The light edition: what every analysis made before the complete one existed carries. */
+export const ENGINE_VERSION = ENGINE_VERSIONS.lite;
+/** Which edition made a record; null for a version this app does not know. */
+export const editionOf = (version: string): Edition | null => (version === ENGINE_VERSIONS.full ? 'full' : version === ENGINE_VERSIONS.lite ? 'lite' : null);
 export const FIRST_NODES = 200_000;
 export const SECOND_NODES = 600_000;
 /** `Info.LineMaxPlies` of lila: how much of a line is kept. */
@@ -111,14 +121,30 @@ export interface EngineRecord {
   readonly labelled?: boolean;
 }
 
-export function emptyRecord(id: string, sans: readonly string[], at: number): EngineRecord {
+export function emptyRecord(id: string, sans: readonly string[], at: number, edition: Edition = 'lite'): EngineRecord {
   const empty = Array.from({ length: sans.length + 1 }, () => null);
-  return { id, at, version: ENGINE_VERSION, moves: sans.join(' '), first: empty, second: [...empty], again: null, done: false };
+  return { id, at, version: ENGINE_VERSIONS[edition], moves: sans.join(' '), first: empty, second: [...empty], again: null, done: false };
 }
 
-/** A record read from the archive, if it is still good for this game. */
+/** A record read from the archive, if it is still good for this game: made by either edition, for these moves. */
 export function usable(record: EngineRecord | undefined, sans: readonly string[]): record is EngineRecord {
-  return record !== undefined && record.version === ENGINE_VERSION && record.moves === sans.join(' ') && record.first.length === sans.length + 1;
+  return record !== undefined && editionOf(record.version) !== null && record.moves === sans.join(' ') && record.first.length === sans.length + 1;
+}
+
+/** True when an engine has already found something for this record: from here on it is that engine's. */
+export const begun = (record: EngineRecord): boolean => record.first.some((found) => found !== null);
+
+/**
+ * The record a game is analysed with now. One engine from start to end: a
+ * record with work in it goes on with the edition that began it, and if that
+ * was the complete one and it is not there any more, the game starts again
+ * with the light one. An empty record takes the edition in use.
+ */
+export function recordFor(record: EngineRecord, sans: readonly string[], now: Edition, at: number): EngineRecord {
+  const made = editionOf(record.version) ?? 'lite';
+  if (made === now) return record;
+  if (!begun(record)) return emptyRecord(record.id, sans, record.at, now);
+  return made === 'full' ? emptyRecord(record.id, sans, at, 'lite') : record;
 }
 
 /** The positions the engine has to look at: all but a game that is over. */

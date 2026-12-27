@@ -52,23 +52,47 @@ const TYPES = {
   '.wasm': 'application/wasm',
 };
 
-/** Serves dist/ under /scacchi/ and nothing else, like GitHub Pages does. */
+/**
+ * Serves dist/ under /scacchi/ and nothing else, like GitHub Pages does.
+ *
+ * `app.hits` lists what was asked for, in order. `app.slow = /…/` makes the
+ * files whose path matches arrive a megabyte every 60 ms (the complete
+ * engine, 99 MB, then takes six seconds: time to see its download and to
+ * cut it); `app.cut` counts those the browser gave up before the end.
+ * `app.refuse = /…/` answers 503 to them.
+ */
 export function startApp(port) {
   const base = `http://localhost:${port}/scacchi/`;
+  const app = { base, hits: [], slow: null, refuse: null, cut: 0, close: () => new Promise((r) => server.close(r)) };
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, base).pathname);
     const inside = path.startsWith('/scacchi/') ? path.slice('/scacchi/'.length) || 'index.html' : null;
     const file = inside === null ? null : normalize(join(DIST, inside));
+    app.hits.push(path);
     try {
       if (!file || !file.startsWith(DIST + sep)) throw new Error('outside');
+      if (app.refuse?.test(path)) return void res.writeHead(503).end('Unavailable');
       const body = readFileSync(file);
-      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
-      res.end(body);
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': body.length });
+      if (!app.slow?.test(path)) return void res.end(body);
+      let sent = 0;
+      const more = () => {
+        if (res.destroyed) return;
+        const piece = body.subarray(sent, sent + 1_000_000);
+        sent += piece.length;
+        if (sent >= body.length) return void res.end(piece);
+        res.write(piece);
+        setTimeout(more, 60);
+      };
+      res.on('close', () => {
+        if (sent < body.length) app.cut++;
+      });
+      more();
     } catch {
       res.writeHead(404).end('Not found');
     }
   });
-  return new Promise((resolve) => server.listen(port, () => resolve({ base, close: () => new Promise((r) => server.close(r)) })));
+  return new Promise((resolve) => server.listen(port, () => resolve(app)));
 }
 
 /**
@@ -90,18 +114,26 @@ export async function launch(fake) {
  * on, twenty seconds without a gesture start an analysis that no test asked
  * for, and every count of engines and every measure of time would depend on
  * it. The test of that switch turns it on, like a person would.
+ *
+ * For the same reason they start with the light edition of Stockfish: the
+ * complete one is 99 MB, downloaded by itself as soon as an engine may
+ * exist, and from then on it would analyse in place of the other. The tests
+ * of the complete edition choose it (`EDITION=full node e2e/motore.mjs`).
  */
+/** The edition of Stockfish the tests run with: the light one, unless `EDITION=full`. */
+export const EDITION = process.env.EDITION === 'full' ? 'full' : 'lite';
+
 export function quietly(browser) {
   const make = browser.newContext.bind(browser);
   browser.newContext = async (options) => {
     const context = await make(options);
-    await context.addInitScript(() => {
+    await context.addInitScript((edition) => {
       try {
-        if (localStorage.getItem('scacchi:motore') === null) localStorage.setItem('scacchi:motore', '{"old":false}');
+        if (localStorage.getItem('scacchi:motore') === null) localStorage.setItem('scacchi:motore', JSON.stringify({ old: false, edition }));
       } catch {
         // No storage on this page.
       }
-    });
+    }, EDITION);
     return context;
   };
   return browser;
