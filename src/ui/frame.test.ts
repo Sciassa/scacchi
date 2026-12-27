@@ -98,6 +98,21 @@ describe('arrangementOf', () => {
     expect(arrangementOf('allenati', ['tempo'])).toBe('left');
     expect(arrangementOf('allenati', ['sessione'])).toBe('centre');
     expect(arrangementOf('allenati', ['finali', 'lucena'])).toBe('centre');
+    // Aperture: the three columns beside a large board, the training of the repertoire with the board in the middle.
+    expect(arrangementOf('aperture', [])).toBe('table');
+    expect(arrangementOf('aperture', ['nero', 'e2e4-c7c5'])).toBe('table');
+    expect(arrangementOf('aperture', ['repertorio', 'bianco'])).toBe('centre');
+  });
+
+  it('a zone with a table keeps the board as large on a wide screen, and takes room from it in a narrow window', () => {
+    for (const [w, h] of [[2560, 1080], [3440, 1440], [1720, 1080], [1366, 768]] as const) {
+      expect(frameFor('table', w, h)).toEqual(frameFor('left', w, h));
+    }
+    const half = frameFor('table', 1280, 1080);
+    expect(half.narrow).toBe(false);
+    expect(half.size).toBeLessThan(frameFor('left', 1280, 1080).size);
+    // What is left beside the board holds the three columns.
+    expect(1280 - half.x - half.size).toBeGreaterThanOrEqual(33 * half.rem);
   });
 });
 

@@ -95,8 +95,11 @@ function keep(batch: readonly StoredGame[]): { fresh: number; stored: Promise<vo
   return { fresh, stored };
 }
 
+/** The reading of what this browser already has: the last one asked for. Null until the first. */
+let reading: Promise<void> | null = null;
+
 /** Reads what this browser already has. Called at start and whenever the owner changes. */
-export async function openArchive(): Promise<void> {
+export function openArchive(): Promise<void> {
   const mine = ++epoch;
   // A download for the previous owner goes on by itself and stores nothing more.
   running = null;
@@ -105,12 +108,15 @@ export async function openArchive(): Promise<void> {
   archive.ready = false;
   archive.list = [];
   archive.problem = '';
-  let list = await recall<GameSummary[]>(LIST);
-  if (!Array.isArray(list)) list = (await (await games()).all()).map(summaryOf);
-  if (mine !== epoch) return;
-  archive.list = [...list].sort((a, b) => b.at - a.at);
-  archive.ready = true;
-  tellStored();
+  reading = (async () => {
+    let list = await recall<GameSummary[]>(LIST);
+    if (!Array.isArray(list)) list = (await (await games()).all()).map(summaryOf);
+    if (mine !== epoch) return;
+    archive.list = [...list].sort((a, b) => b.at - a.at);
+    archive.ready = true;
+    tellStored();
+  })();
+  return reading;
 }
 
 /**
@@ -221,22 +227,23 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
  */
 export function syncGames(): Promise<void> {
   if (running) return running;
+  // Never read yet: that comes first. Asked here, before this run exists, because opening the
+  // archive lets go of whatever is running.
+  if (!reading) void openArchive();
   clearTimeout(retry);
   archive.importing = true;
   archive.problem = '';
   // The run that owns `running`: an archive that changes hands starts another.
   const token = {};
   current = token;
+  const mine = epoch;
   const run = (async () => {
-    let mine = epoch;
     let again: '' | 'offline' | 'rate' | 'refused' = '';
     try {
-      if (!archive.ready) {
-        await openArchive();
-        current = token;
-        archive.importing = true;
-      }
-      mine = epoch;
+      // What this browser already has is read first: a download counts from there. A call that
+      // arrives meanwhile joins this run; two would ask Lichess for the same games twice.
+      if (!archive.ready) await reading;
+      if (mine !== epoch) return;
       await pull('slow', mine);
       if (archive.fast && mine === epoch) await pull('fast', mine);
       failures = 0;
@@ -257,7 +264,7 @@ export function syncGames(): Promise<void> {
       }
     }
   })();
-  if (current === token) running = run;
+  running = run;
   return run;
 }
 

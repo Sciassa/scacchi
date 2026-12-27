@@ -17,6 +17,7 @@
   import Shortcuts from './ui/Shortcuts.svelte';
   import Stage from './ui/Stage.svelte';
   import Allenati from './views/allenati/Allenati.svelte';
+  import Aperture from './views/aperture/Aperture.svelte';
   import Aspetto from './views/aspetto/Aspetto.svelte';
   import Crediti from './views/crediti/Crediti.svelte';
   import Gioca from './views/gioca/Gioca.svelte';
@@ -132,6 +133,8 @@
     <Rivedi />
   {:else if view === 'allenati'}
     <Allenati />
+  {:else if view === 'aperture'}
+    <Aperture />
   {:else if view === 'aspetto'}
     <Aspetto />
   {:else if view === 'crediti'}
