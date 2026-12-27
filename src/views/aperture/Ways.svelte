@@ -157,7 +157,10 @@
 
   /* ---------- where I leave the masters ---------- */
   $effect(() => {
-    void findDetachment(color);
+    const side = color;
+    // Started by the colour alone. Were it to follow its own outcome, a search that fails
+    // (no network, a pause) would start again at once, and ask the same thing without end.
+    untrack(() => void findDetachment(side));
   });
   /** The move of this very position that I play often and the masters almost never. */
   const here = $derived(myTurn && ways.mine.state === 'ready' && ways.masters.state === 'ready' ? detachment(ways.mine.answer, ways.masters.answer) : null);

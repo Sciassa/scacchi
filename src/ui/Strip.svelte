@@ -87,7 +87,7 @@
     display: grid;
     flex: 1 1 auto;
     grid-template-rows: 1fr 1fr;
-    min-height: 7.4rem;
+    min-height: 6.6rem;
   }
   button:first-child .tiles {
     border-radius: 1rem 0 0 1rem;

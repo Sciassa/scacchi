@@ -65,7 +65,7 @@ export function onGameOver(fn: () => void): void {
 export const liveGameId = (): string | null => (play.game?.id && !play.game.ending ? play.game.id : null);
 
 function player(raw: Raw, mine: boolean): Player {
-  if (typeof raw.aiLevel === 'number') return { name: `Computer, livello ${raw.aiLevel}`, rating: null };
+  if (typeof raw.aiLevel === 'number') return { name: `Computer, livello ${raw.aiLevel}`, rating: null, ai: raw.aiLevel };
   const name = str(raw.name) || (mine ? (auth.me?.username ?? 'tu') : 'Anonimo');
   return { name, rating: typeof raw.rating === 'number' ? raw.rating : null, provisional: raw.provisional === true };
 }
@@ -195,6 +195,8 @@ function onFull(full: Raw): void {
       rated: full.rated === true,
       clock: { remaining: { white: initial, black: initial }, initial, increment: num(clock.increment), running: null, at: performance.now() },
       opponentId: str(obj(me === 'white' ? black : white).id) || null,
+      began: typeof full.createdAt === 'number' ? full.createdAt : Date.now(),
+      speed: str(full.speed) || null,
     });
     guard(true);
   }
@@ -263,6 +265,7 @@ function onState(state: Raw, full: boolean, fresh = false): void {
     ...game,
     ...(keepOurs ? {} : shape(server, clockFrom(state, server.pos.turn, server.canon.length, ending !== null, game.clock, now))),
     ending,
+    status: str(state.status) || game.status,
     draw: ending ? null : offer(mine ? state.wdraw : state.bdraw, mine ? state.bdraw : state.wdraw),
     takeback: ending ? null : offer(mine ? state.wtakeback : state.btakeback, mine ? state.btakeback : state.wtakeback),
     firstMoveBy: !ending && typeof expiration.millisToMove === 'number' ? now + num(expiration.millisToMove) - num(expiration.idleMillis) : null,

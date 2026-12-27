@@ -1,26 +1,51 @@
 ---
 name: analisi
-description: Come leggere l'analisi che Lichess ha già fatto di una partita (valutazioni, giudizi, mossa consigliata, linea, precisione, fasi, tempi) e come mostrarla in Rivedi con frasi sempre vere. Da usare per Rivedi e per ricavare esercizi dagli errori. Nell'app non c'è nessun motore.
+description: Da dove viene l'analisi di una partita (quella di Lichess se c'è, altrimenti Stockfish nel browser con le regole di Lichess), come leggerla e come mostrarla in Rivedi con frasi sempre vere. Da usare per Rivedi, per il motore e per ricavare esercizi dagli errori.
 ---
 
 # Analisi
 
 ## La regola
 
-**Gli scacchi li pensa Lichess.** Nell'app non c'è Stockfish né altro motore, nessuna valutazione calcolata da noi, nessuna classificazione nostra delle mosse, nessun riconoscimento di forchette o inchiodature, nessun testo scritto da un'AI.
+**L'analisi si fa dentro l'app.** Se Lichess ha già analizzato la partita si mostra la sua analisi, e i suoi giudizi prevalgono sempre. Altrimenti la analizza **Stockfish nel browser**, da solo, appena la partita finisce o la si apre. Nessuna finestra, nessun clic altrove, nessuna azione principale che porta fuori dall'app.
 
-Noi facciamo tre cose: chiediamo a Lichess, mostriamo benissimo, ricordiamo cosa allenare. `chessops` serve solo per le regole: mosse legali, posizione, notazione, scacco e matto.
+Il motore è ammesso **solo a partita finita** (skill `fair-play`). Tutto il resto viene ancora da Lichess: partite, puzzle, aperture, finali, tornei, repertorio. `chessops` serve per le regole.
 
-Quando Lichess non ha un dato, l'app lo dice e propone cosa fare. Non lo stima. `npm run verify` controlla che nella build non entri nessun motore (`tools/no-engine.mjs`).
+Nessuna intelligenza scacchistica **inventata** da noi: i giudizi usano le formule di Lichess, copiate dal suo codice e citate nei commenti; le etichette positive hanno regole scritte e contate (sotto); niente riconoscimento di forchette o inchiodature, niente testi scritti da un'AI, niente cause o intenzioni.
 
-## Da dove arriva l'analisi
+## Il motore
 
-`GET /api/games/user/{me}` e `GET /game/export/{id}` con `evals=true&clocks=true&accuracy=true&opening=true&division=true`, in JSON.
+- Pacchetto npm `stockfish` 19.0.2, file `stockfish-19-lite-single.js` e `.wasm` (circa 1,9 MB), copiati così come sono in `dist/engine/` da `vite.config.ts` (`engineFiles`) e **scaricati solo quando servono**. Mai le versioni complete. Un solo thread: non servono intestazioni speciali e la Content-Security-Policy resta com'è (il worker ha la sua).
+- `tools/engine-check.mjs`, dentro `npm run verify`, controlla che ci sia un solo motore, a quella versione, solo quei due file nella build, fuori dal codice dell'app, creato in un solo punto e mai interrogato a tempo.
+- **Più worker in parallelo** (`src/engine/pool.ts`): core meno due, da 1 a 6, al massimo 2 sul telefono; 32 MB di hash ciascuno. Un worker si crea solo lì, e solo dopo `allowed('engine')`.
+- **A nodi, mai a tempo** (`src/engine/run.ts`): prima passata 200.000 nodi a posizione, a tratti di 6 posizioni consecutive presi in ordine, così la linea del vantaggio cresce da sinistra a destra; seconda passata 600.000 nodi sulle mosse vicine a una soglia (tra 0,07 e 0,33 di probabilità persa) e sui tre errori più pesanti di ciascuno. Ogni tratto parte da un motore senza memoria (`ucinewgame`): il risultato non dipende da quanti worker ci sono.
+- **Terza passata, per le etichette positive:** 600.000 nodi con **3 linee** (`LABEL_LINES`), solo dove un'etichetta si può guadagnare (`wideOf`): le mosse che offrono un pezzo e sono la prima scelta o vicine, di chiunque, e le prime scelte di chi rivede che non sono obbligate né ovvie. Circa il 15% delle posizioni. Parte quando i giudizi sono definitivi e lavora in silenzio.
+- **Una partita analizzata da Lichess** non riceve la seconda passata (`judge: false`): solo la prima e le tre linee, quando la si apre in Rivedi. I suoi giudizi e la sua precisione non si toccano; il motore aggiunge solo `labels`.
+- Mai analisi infinita: a lavoro finito i worker si chiudono.
+- **Si interrompe e riprende** (`src/engine/analysis.svelte.ts`): ogni posizione trovata si salva subito nell'archivio (`engine`, con la versione del motore); dopo una ricarica, una partita o una ricerca riprende da sola da dove era. Una partita si analizza una volta sola. Le posizioni fino alla 16ª semimossa si ricordano tra una partita e l'altra (`cache`).
+- Un service worker minuscolo (`public/engine-cache.js`) tiene da parte solo i due file del motore, dopo il primo uso: così l'analisi parte anche senza rete. Con un account, però, senza rete lo stato delle partite è sconosciuto e il motore resta chiuso (fair play): senza rete funziona nella demo.
+- Il motore analizza solo partite finite. La partita appena giocata l'app la conosce già (`review/local.ts`): Rivedi non aspetta il download.
+- **Una posizione sola, chiesta da una schermata** (`src/engine/probe.ts`): una mossa provata in «Trova la mossa» o in Allenati, la risposta a un errore, «Prova qui». Un motore suo, uno solo, aperto alla prima domanda e chiuso 8 secondi dopo l'ultima; stessa regola di fair play, perché è uno dei worker di `pool.ts`.
+- **Partite vecchie** (`src/engine/old.svelte.ts`): quando l'app è ferma da 20 secondi analizza, una alla volta e con **un solo worker**, le ultime 20 partite che nessuno ha analizzato. Una partita aperta in Rivedi le passa davanti. Interruttore «Analizza le partite vecchie» in Aspetto (`scacchi:motore`), acceso all'inizio e spento sul telefono. Nelle prove parte spento (`quietly` in `e2e/harness.mjs`).
 
-- Il campo `analysis` c'è **solo se la partita è già stata analizzata su Lichess**. Il client non può chiederla: Lichess lo permette solo dal suo sito.
-- Se manca: l'azione principale è «Analizza su Lichess», che apre la partita in una finestra affiancata, con una riga che dice cosa premere là («Richiedi un'analisi del computer»). Al ritorno nell'app, e ogni 10 secondi per al massimo 3 minuti, si richiede la partita; appena `analysis` c'è, la revisione parte da sola. Lichess ne esegue una alla volta e ha un limite giornaliero: se non arriva lo si dice con calma, con «Controlla di nuovo».
-- Senza analisi la partita si scorre lo stesso: mosse, tempi, apertura.
-- Un'analisi ricevuta si salva in IndexedDB: non si chiede due volte.
+## I giudizi: le regole di Lichess
+
+Stanno in `src/engine/judge.ts`, con la fonte in ogni commento, e un test le rilegge contro i dati veri: con le valutazioni di Lichess in ingresso danno i giudizi e la precisione di Lichess.
+
+- **Probabilità di vittoria:** `2 / (1 + exp(-0.00368208 * cp)) - 1`, con `cp` limitato a ±1000 (scalachess, `eval.scala`). Un matto vale ±1000.
+- **Errori** (lila, `modules/tree/src/main/Advice.scala`): la probabilità di chi muove scende di almeno 0,3 Errore grave, 0,2 Errore, 0,1 Imprecisione. Solo se la mossa giocata non è la prima scelta. Più le regole sui matti dello stesso file: matto concesso, matto perso.
+- **Precisione**, anche per fase: `modules/analyse/src/main/AccuracyPercent.scala`. Le fasi sono quelle di Lichess (`division`): se mancano non si mostrano.
+- `npm run test:engine` (minuti, motore vero) misura l'accordo su 12 partite già analizzate da Lichess: almeno l'85% dei suoi Errori ed Errori gravi lo è anche per noi, al massimo il 3% delle altre mosse. Misurato: 88,4% e 1,9%. Nella stessa prova Morphy, Parigi 1858: 9...b5 è un Errore.
+
+Un'analisi del motore porta `by: 'stockfish'` sulla partita e sugli esercizi che ne nascono, e finché la prima passata non è completa `partial: true`: riassunto e momenti compaiono solo a prima passata finita. Un giudizio che sto guardando non cambia sotto gli occhi quando la seconda passata lo rifinisce (`held` in `views/rivedi/Game.svelte`).
+
+## Da Lichess
+
+`GET /api/games/user/{me}` e `POST /api/games/export/_ids` con `evals=true&clocks=true&accuracy=true&opening=true&division=true`, in JSON. **Solo percorsi `/api/`**: fuori da lì la richiesta preliminare del browser riceve 404 (skill `lichess-api`).
+
+- Il campo `analysis` c'è solo se la partita è già stata analizzata su Lichess. Se c'è, si usa quello e il motore non parte.
+- Se arriva dopo (l'utente l'ha chiesta sul sito), prende il posto della nostra.
+- Senza analisi la partita si scorre subito: mosse, tempi, apertura. Intanto il motore lavora.
 
 ## Leggere i dati senza sbagliare
 
@@ -39,40 +64,68 @@ Tutto questo sta in `src/review/reading.ts`, con test sui dati veri di `src/demo
 
 ## Giudizi ed effetti in Rivedi
 
-In Rivedi si usano **solo** i giudizi di Lichess: Imprecisione, Errore, Errore grave. In più Scacco matto quando la mossa dà matto, che è un fatto delle regole. Tutte le altre mosse non hanno etichetta: si giocano con l'effetto neutro.
+Imprecisione, Errore, Errore grave: di Lichess se la partita l'ha analizzata lui, altrimenti di Stockfish con le stesse regole. In più Scacco matto quando la mossa dà matto, che è un fatto delle regole.
 
-**Geniale, Grande mossa e La migliore non si assegnano in Rivedi**, perché Lichess non le assegna. Vivono in Allenati, dove hanno un significato certo (skill `allenatore`). La migliore compare in Rivedi solo in «Trova la mossa», quando gioco proprio la `best` di Lichess.
+## Le etichette positive
+
+Lichess non le ha: sono sempre **di Stockfish**, anche in una partita analizzata da Lichess, e le frasi lo dicono. Le regole stanno in `src/engine/labels.ts`, con test. Una mossa giudicata (da Lichess o dalle sue regole) non ne riceve mai una; l'ultima mossa che dà matto ha la sua.
+
+| Etichetta | Regola |
+|---|---|
+| **La migliore** | è la prima scelta del motore. Si dice accanto alla mossa, con il suo anello discreto: niente parola grande, niente luce, niente pausa |
+| **Grande mossa** | è la prima scelta, la seconda perde almeno 10 punti di probabilità di vittoria (scala 0-100), non è l'unica mossa legale e non è ovvia: né una ripresa sulla stessa casa, né la presa di qualcosa lasciato in presa (`winsMaterial`) |
+| **Geniale** | tutte le condizioni sotto. Entra in Rivedi con la sua animazione completa |
+
+**Geniale è raro**, e servono tutte:
+- è la prima scelta, o entro 2 punti;
+- **offre un pezzo**, non un pedone (`offered`): dopo la mossa il pezzo mosso può essere preso e, facendo tutti i cambi legali su quella casa (ognuno prende con il pezzo che vale meno, e può fermarsi), chi muove ci rimette almeno 1 punto netto, contando ciò che la mossa ha catturato. Valori 1, 3, 3, 5, 9. Conta l'offerta, anche se conviene rifiutarla. **Non è un'offerta un semplice cambio**: il pezzo preso da uno che vale altrettanto o di più, che poi viene ripreso;
+- la partita non era già vinta comunque: la seconda scelta sta sotto il 97%. Eccezione: il sacrificio porta a matto forzato;
+- dopo la mossa chi muove ha almeno il 50%.
+
+Meglio perderne uno vero che regalarne uno falso. Misurato (`npm run test:engine`, `tools/engine/labels.slow.ts`): su 20 partite d'esempio, 1678 mosse, 6 Geniali e 39 Grandi mosse; in Morphy, Parigi 1858, sono Geniali 10.Cxb5, 13.Txd7 e 16.Db8+.
+
+Le etichette stanno sulla partita (`labels`: semimossa → `Praise`, con la seconda scelta e la distanza), e la partita ha bisogno del motore finché non le ha (`needsEngine`). Frasi (`praiseSentence`): «Offre l'Alfiere in g6. È la prima scelta di Stockfish.», «È la prima scelta di Stockfish. La seconda, Cf3, vale 14 punti di probabilità di vittoria in meno.» Sulla linea della partita compaiono Geniale e Grande mossa (le mie con il simbolo, quelle dell'avversario con un punto); nel riassunto, le mie, sotto «Secondo Stockfish». Un'etichetta che arriva mentre guardo la sua mossa aspetta la prossima visita, come i giudizi.
 
 ## Il percorso guidato
 
 All'apertura di una partita analizzata non si parte dalla mossa 1 ma da un riassunto: esito, precisione mia e sua, precisione per fase, e **i momenti più importanti, al massimo tre**. «Prossimo momento» li percorre.
 
-Un momento è una mia mossa che Lichess ha giudicato. Tra i miei errori si scelgono quelli con il salto di valutazione più grande, in quest'ordine: prima per gravità del giudizio di Lichess (Errore grave, Errore, Imprecisione), poi per ampiezza del salto. Il salto è la differenza tra `analysis[i-1]` e `analysis[i]` dal mio punto di vista; un matto vale più di qualsiasi numero di pedoni. È un ordinamento, non un giudizio nuovo: le etichette restano quelle di Lichess.
+Un momento è una mia mossa giudicata. Tra i miei errori si scelgono quelli con il salto di valutazione più grande, in quest'ordine: prima per gravità del giudizio (Errore grave, Errore, Imprecisione), poi per ampiezza del salto. Il salto è la differenza tra `analysis[i-1]` e `analysis[i]` dal mio punto di vista; un matto vale più di qualsiasi numero di pedoni. È un ordinamento, non un giudizio nuovo.
 
 ## Frasi
 
-Ogni frase deve essere vera e dimostrabile con un dato di Lichess o con le regole del gioco. Le scrive `src/review/sentence.ts`, e un test controlla che ogni numero e ogni mossa citati coincidano con i dati di venti partite di esempio.
+Ogni frase deve essere vera e dimostrabile con un dato dell'analisi o con le regole del gioco. Le scrive `src/review/sentence.ts`, e un test controlla che ogni numero e ogni mossa citati coincidano con i dati di venti partite di esempio.
 
-Schema, in quest'ordine: il giudizio di Lichess, la valutazione prima e dopo, la mossa di Lichess.
+Schema, in quest'ordine: il giudizio, la valutazione prima e dopo, la mossa migliore **con il nome di chi l'ha trovata**.
 
 > Errore grave. Eri in vantaggio di circa un pedone, ora sei sotto di quattro. Lichess giocava Ae7.
 
+Dove il giudizio è del nostro motore: «Stockfish giocava Ae7». Mai l'uno al posto dell'altro (`sourceOf`, `sentenceFor(…, source)`).
+
 - La valutazione si dice in pedoni interi, dal mio punto di vista: «in parità» sotto mezzo pedone, «in vantaggio di circa un pedone», «sotto di quattro», «con un vantaggio decisivo» da dieci in su. Un matto si dice com'è: «avevi matto in 3», «ora subisci matto in 2».
 - Se manca la valutazione precedente (prima mossa) si dice solo quella dopo.
-- La mossa di Lichess in notazione italiana (C A T D R).
+- La mossa migliore in notazione italiana (C A T D R).
 
-**«Mostrami perché»** fa scorrere la `variation` di Lichess sulla seconda scacchiera e, se serve, le mosse della partita che hanno punito l'errore. Si può descrivere solo ciò che accade davvero in quelle mosse, ricavato dalle regole: «l'avversario prende il cavallo», «scacco», «matto in 3», «promuove». **Niente cause, piani o intenzioni**: mai «per attaccare», «perché minaccia», «indebolisce».
+**«Mostrami perché»** fa scorrere sulla seconda scacchiera due linee: **«Cosa giocare»** (la `variation` di Lichess, o la linea di Stockfish, dalla posizione prima dell'errore) e **«Come ti punisce»** (la risposta migliore dell'avversario dalla posizione dopo l'errore: sempre di Stockfish, presa dall'analisi in corso o chiesta per quella sola posizione). Per un errore dell'avversario la seconda si chiama «Come punirla». Se la partita è di Lichess una riga dice che la seconda linea è di Stockfish. Si può descrivere solo ciò che accade davvero in quelle mosse, ricavato dalle regole: «l'avversario prende il cavallo», «scacco», «matto in 3», «promuove». **Niente cause, piani o intenzioni**: mai «per attaccare», «perché minaccia», «indebolisce».
 
 ## Trova la mossa
 
 Si torna alla posizione prima dell'errore, con linea e valutazione nascoste.
 
-- Gioco la `best` di Lichess: **La migliore**, con il suo effetto.
-- Gioco altro: mai «sbagliato». «Lichess preferisce un'altra mossa», e posso riprovare o vederla. Non sappiamo quanto valga la mia mossa: non lo diciamo.
-- Rigioco proprio la mossa della partita: lo si dice («È la mossa che hai giocato in partita»).
+- Gioco la mossa migliore dell'analisi: **La migliore**, con il suo effetto.
+- Gioco altro: mai «sbagliato». **Il motore la guarda** (`opinionOf`: la posizione prima e quella dopo, a 600.000 nodi). Entro 2 punti dalla sua scelta: **«Va bene anche questa»**, e vale come giusta. Altrimenti **«C'è di meglio»**, con la risposta di Stockfish sulla seconda scacchiera, e posso riprovare o vederla. Se il motore non può esistere resta «Lichess preferisce un'altra mossa» (o «Stockfish preferisce…»).
+- Rigioco proprio la mossa della partita: lo si dice («È la mossa che hai giocato in partita»), senza chiedere al motore: è l'errore stesso.
+
+Lo stesso vale per «I miei errori» in Allenati (`views/allenati/Run.svelte`): lì «Va bene anche questa» conta come giusta anche per il calendario. In un puzzle no: la soluzione è di Lichess.
+
+## Prova qui
+
+Da ogni posizione di Rivedi «Prova qui» libera i pezzi, per tutti e due: a ogni mossa Stockfish valuta la posizione (200.000 nodi), il numero grande e la barra si aggiornano, e la seconda scacchiera mostra «Stockfish giocherebbe». Un gesto solo riporta alla partita, sulla stessa mossa: il pulsante, Esc, o una mossa della linea. Non c'è con il motore chiuso.
 
 ## La schermata
 
 Sinistra: il giudizio in grande, la mossa, la frase, il cambio di vantaggio. Centro: la scacchiera con una barra del vantaggio sottile sul bordo. Destra: la seconda scacchiera che gioca la `variation`, con le mosse cliccabili sotto. Sotto, a tutta larghezza: la partita su una riga, con vantaggio, momenti e tempo pensato per ogni mossa come barre sottili. La luce prende il colore del giudizio (`ui/moveLight.ts`).
 
-La barra del vantaggio e la linea del tempo disegnano i numeri di Lichess così come sono: per stare in uno spazio finito i centesimi di pedone si schiacciano con una curva fissa e monotona, che non è una valutazione nostra.
+Mentre il motore lavora la linea del vantaggio si disegna da sinistra a destra, al massimo dieci volte al secondo (`PUBLISH_EVERY`), e una riga dice «Stockfish analizza la partita, qui» con il conto delle posizioni (non letto ad alta voce a ogni passo).
+
+La barra del vantaggio e la linea del tempo disegnano i numeri dell'analisi così come sono: per stare in uno spazio finito i centesimi di pedone si schiacciano con una curva fissa e monotona, che non è una valutazione nostra.

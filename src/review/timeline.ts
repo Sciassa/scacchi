@@ -1,6 +1,6 @@
 /**
  * The whole game on one line: where the advantage stood after every move,
- * the moves Lichess judged, and how long each move took. Geometry only:
+ * the moves that were judged, and how long each move took. Geometry only:
  * every height comes straight from a number of Lichess (its evaluations
  * through the curve of its own chart, its clocks).
  */
@@ -12,7 +12,7 @@ export interface Mark {
   /** Both from 0 to 1, in the box of the chart. */
   readonly x: number;
   readonly y: number;
-  readonly kind: Severity | 'mate';
+  readonly kind: Severity | 'mate' | 'brilliant' | 'great';
   readonly mine: boolean;
 }
 
@@ -86,6 +86,15 @@ export function timelineOf(game: StoredGame, maxTicks = 16): Timeline {
     const value = valueAt(game, last);
     marks.push({ ply: last, x: xOf(last, plies), y: value ? yOf(value) : 0.5, kind: 'mate', mine: colorAt(last) === game.me });
   }
+
+  // What the engine found beyond the judgments. La migliore is too common for the line: it is said on its move.
+  for (const [at, praise] of Object.entries(game.labels ?? {})) {
+    const ply = Number(at);
+    if (praise.kind === 'best' || ply >= plies) continue;
+    const value = valueAt(game, ply);
+    marks.push({ ply, x: xOf(ply, plies), y: value ? yOf(value) : 0.5, kind: praise.kind, mine: colorAt(ply) === game.me });
+  }
+  marks.sort((a, b) => a.ply - b.ply);
 
   const spent = Array.from({ length: plies }, (_, ply) => timeSpent(game, ply));
   const longest = Math.max(0, ...spent.map((value) => value ?? 0));

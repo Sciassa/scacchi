@@ -16,8 +16,9 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "node e2e/run.mjs && node e2e/lichess.mjs && node e2e/partita.mjs && node e2e/rivedi.mjs && node e2e/allenati.mjs && node e2e/aperture.mjs && node e2e/osserva.mjs && node e2e/cerchio.mjs",
-    "verify": "npm run check && npm run lint && npm test && npm run build && node tools/no-engine.mjs"
+    "test:engine": "vitest run -c vitest.engine.config.ts",
+    "e2e": "node e2e/run.mjs && node e2e/lichess.mjs && node e2e/partita.mjs && node e2e/rivedi.mjs && node e2e/allenati.mjs && node e2e/aperture.mjs && node e2e/osserva.mjs && node e2e/cerchio.mjs && node e2e/motore.mjs",
+    "verify": "npm run check && npm run lint && npm test && npm run build && node tools/engine-check.mjs"
   },
   "dependencies": {
     "chessops": "0.15.2"
@@ -33,6 +34,7 @@
     "fake-indexeddb": "^6.2.9",
     "globals": "17.15.1",
     "playwright": "1.63.0",
+    "stockfish": "19.0.2",
     "svelte": "5.63.0",
     "svelte-check": "4.8.2",
     "typescript": "6.0.3",

@@ -113,6 +113,16 @@ function expectedExercises() {
 }
 
 /** A legal move that is neither the move asked for nor the one played, gives no mate and needs no choice of piece. */
+/**
+ * A move that is refused for certain, whatever the engine thinks: the one I
+ * played in the game, which is the error itself. Any other move is looked at
+ * by the engine, and may turn out to be as good as the best.
+ */
+function refused(exercise) {
+  const uci = makeUci(parseSan(at(exercise.fen), exercise.played));
+  return uci.length === 4 ? uci : otherMove(exercise.fen, [exercise.best]);
+}
+
 function otherMove(fen, not) {
   const pos = at(fen);
   for (const [from, dests] of pos.allDests()) {
@@ -226,12 +236,21 @@ await group('My errors become exercises', async () => {
     await playUci(page, playedUci);
     check('the move of the game again: it says so', await says(page, 'È la mossa che hai giocato in partita. Lichess ne preferisce un’altra.'), `${row.played} ${playedUci} | ${await info(page)}`);
   }
+  // Another move: the engine looks at it, here. It has better, or it finds it as good: never "wrong".
   await playUci(page, otherMove(row.fen, [row.best, playedUci]));
-  check('another move: never "wrong", Lichess prefers another', (await says(page, 'Lichess preferisce un’altra mossa.')) && !/sbagliat/i.test(await info(page)));
-  check('the board goes back to the position', await settles(() => agrees(page, at(row.fen))));
-  await playUci(page, row.best);
-  check('the move of Lichess ends it', await settles(async () => (await phase(page)) === 'solved'));
-  check('it is the move of Lichess: La migliore, even after other tries', (await page.locator('.info h2.label').innerText()).includes('La migliore'));
+  check('another move: Stockfish looks at it, and says so', await settles(async () => ['looking', 'wrong', 'solved'].includes(await phase(page))), await phase(page));
+  await settles(async () => ['wrong', 'solved'].includes(await phase(page)), 30_000);
+  const opinion = await phase(page);
+  check('another move: never "wrong", it is better or as good according to Stockfish', (opinion === 'wrong' ? await says(page, 'C’è di meglio: per Stockfish questa mossa perde più di 2 punti di probabilità di vittoria.') : await says(page, 'Va bene anche questa.')) && !/sbagliat/i.test(await info(page)), `${opinion} | ${await info(page)}`);
+  if (opinion === 'wrong') {
+    check('the board goes back to the position', await settles(() => agrees(page, at(row.fen))));
+    check('beside it, how Stockfish answers that move', (await page.locator('.info .answer').isVisible()) && /Stockfish risponde \S+\./.test(await info(page)), await info(page));
+    await playUci(page, row.best);
+    check('the move of Lichess ends it', await settles(async () => (await phase(page)) === 'solved'));
+    check('it is the move of Lichess: La migliore, even after other tries', (await page.locator('.info h2.label').innerText()).includes('La migliore'));
+  } else {
+    check('as good as the best: it ends it, and says by how much', (await says(page, 'Per Stockfish vale quanto la sua scelta, entro 2 punti di probabilità di vittoria.')));
+  }
   check('but not at the first try: it waits for me', (await forward(page).innerText()).trim() === 'Avanti');
   check('it says what Lichess played and what I had played', (await info(page)).replace(/\s+/g, ' ').includes('In partita avevi giocato') && (await says(page, 'Torna domani.')));
   check('it leads to the game it comes from', (await page.locator('.info a', { hasText: 'Apri la partita' }).getAttribute('href')) === `#/rivedi/${row.gameId}/${row.ply + 1}`);
@@ -278,8 +297,8 @@ await group('Exercises come back on the right day', async () => {
   await settles(async () => (await itemOf(page)) !== `e:${a.id}`, 7000);
   await thinking(page);
   const b = await current(page);
-  await playUci(page, otherMove(b.fen, [b.best]));
-  await settles(async () => (await phase(page)) === 'wrong');
+  await playUci(page, refused(b));
+  await settles(async () => (await phase(page)) === 'wrong', 30_000);
   await playUci(page, b.best);
   await settles(async () => (await phase(page)) === 'solved');
   await forward(page).click();
@@ -659,7 +678,7 @@ await group('Where the time goes', async () => {
   }
   const lost = games.filter((game) => game.winner && game.winner !== sideOfMe(game));
   const flagged = lost.filter((game) => game.status === 'outoftime');
-  check(`on the analysed games only (${games.length})`, (await page.locator('.time .over').innerText()).includes(`Su ${games.length} partite analizzate da Lichess`), await page.locator('.time .over').innerText());
+  check(`on the analysed games only (${games.length})`, (await page.locator('.time .over').innerText()).includes(`Su ${games.length} partite analizzate.`), await page.locator('.time .over').innerText());
   const perPhase = (await page.locator('.time table .num').allInnerTexts()).map(Number);
   check(`the errors per phase are my Mistakes and Blunders (${errors})`, perPhase.reduce((sum, n) => sum + n, 0) === errors, perPhase.join('+'));
   const pace = (await page.locator('.time .split').first().locator('b').allInnerTexts()).map(Number);
@@ -689,7 +708,7 @@ await group('Fewer than 20 analysed games', async () => {
   const { page, seen } = await start();
   await to(page, '#/allenati/tempo');
   check('it says how many are missing, and counts nothing', (await says(page, 'Servono 20 partite analizzate.')) && (await says(page, 'Per ora ce ne sono 7: ne mancano 13.')) && (await page.locator('.time table, .time .split').count()) === 0);
-  check('and where to get them', (await page.locator('.time a', { hasText: 'Analizza le partite in Rivedi' }).getAttribute('href')) === '#/rivedi');
+  check('and where to get them', (await page.locator('.time a', { hasText: 'Apri le partite in Rivedi' }).getAttribute('href')) === '#/rivedi');
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 

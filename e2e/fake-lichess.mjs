@@ -1080,6 +1080,7 @@ export async function startFakeLichess() {
   fake.calls = (match) => fake.log.filter((e) => match.test(`${e.method} ${e.path}`));
   /** Forgets games, challenges and logs between two tests. The tokens stay. */
   fake.reset = () => {
+    fake.refusedPreflights.length = 0;
     for (const game of fake.games.values()) {
       clearTimeout(game.flagTimer);
       clearTimeout(game.aiTimer);

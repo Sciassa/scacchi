@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { request, resetQueue, useTransport } from '../lichess/http.svelte';
 
-import { allowed, allowedWith, connectGate, gameFinished, gameStarted, liveGameOn, setKnown, type Aid } from './assistance.svelte';
+import { allowed, allowedWith, connectGate, gameFinished, gameStarted, liveGameOn, onEngineStop, setKnown, setSeeking, type Aid } from './assistance.svelte';
 
-const AIDS: readonly Aid[] = ['review', 'openings', 'tablebase', 'eval', 'puzzles', 'watch', 'effects'];
+const AIDS: readonly Aid[] = ['review', 'openings', 'tablebase', 'eval', 'puzzles', 'watch', 'effects', 'engine'];
 const table = (watch: Parameters<typeof allowedWith>[1]): Record<Aid, boolean> =>
   Object.fromEntries(AIDS.map((aid) => [aid, allowedWith(aid, watch)])) as Record<Aid, boolean>;
 const all = (value: boolean): Record<Aid, boolean> => Object.fromEntries(AIDS.map((aid) => [aid, value])) as Record<Aid, boolean>;
@@ -23,7 +23,12 @@ describe('fair play: what may help, and when', () => {
       tablebase: false,
       eval: false,
       effects: false,
+      engine: false,
     });
+  });
+
+  it('looking for a game: everything but the engine', () => {
+    expect(table({ known: true, live: [], correspondence: [], seeking: true })).toEqual({ ...all(true), engine: false });
   });
 
   it('a live game beside a correspondence one: the live rule wins', () => {
@@ -40,7 +45,44 @@ describe('fair play: what may help, and when', () => {
 });
 
 describe('fair play: the state follows the games', () => {
-  beforeEach(() => setKnown(true, true));
+  beforeEach(() => {
+    setKnown(true, true);
+    setSeeking(false);
+    onEngineStop(() => {});
+  });
+
+  it('ends the engine the moment a game starts, the state is unknown or a search begins, and not when they end', () => {
+    let stops = 0;
+    onEngineStop(() => stops++);
+    expect(allowed('engine')).toBe(true);
+
+    setSeeking(true);
+    expect(stops).toBe(1);
+    expect(allowed('engine')).toBe(false);
+    expect(allowed('review')).toBe(true);
+    setSeeking(false);
+    expect(stops).toBe(1);
+    expect(allowed('engine')).toBe(true);
+
+    gameStarted('abcdefgh', 'rapid');
+    expect(stops).toBe(2);
+    expect(allowed('engine')).toBe(false);
+    gameFinished('abcdefgh');
+    expect(stops).toBe(2);
+    expect(allowed('engine')).toBe(true);
+
+    gameStarted('corr1234', 'correspondence');
+    expect(stops).toBe(3);
+    expect(allowed('engine')).toBe(false);
+    gameFinished('corr1234');
+
+    setKnown(false);
+    expect(stops).toBe(4);
+    expect(allowed('engine')).toBe(false);
+    setKnown(true);
+    expect(stops).toBe(4);
+    expect(allowed('engine')).toBe(true);
+  });
 
   it('closes when a game starts and opens again when it finishes', () => {
     expect(allowed('tablebase')).toBe(true);

@@ -38,6 +38,20 @@ export interface Entry {
   readonly line?: readonly string[] | undefined;
 }
 
+/**
+ * A label Lichess does not give, found by the engine for a move nobody judged
+ * (`engine/labels.ts`): with what is needed to say why in words that can be checked.
+ */
+export interface Praise {
+  readonly kind: 'best' | 'great' | 'brilliant';
+  /** False when the move is not the engine's first choice, only near it (Geniale alone allows it). */
+  readonly first: boolean;
+  /** The engine's second choice in SAN, when three lines were asked for. */
+  readonly second?: string | undefined;
+  /** How many points of winning chances, out of 100, the second choice gives up against the first. */
+  readonly gap?: number | undefined;
+}
+
 export interface StoredGame {
   readonly id: string;
   /** When it began: the order of the archive. */
@@ -59,8 +73,17 @@ export interface StoredGame {
   readonly clocks?: readonly number[] | undefined;
   /** Seconds. */
   readonly clock?: { readonly initial: number; readonly increment: number } | undefined;
-  /** One entry per move; one less when the last move mates. Absent until Lichess has analysed the game. */
+  /** One entry per move; one less when the last move mates. Absent until the game has been analysed. */
   readonly analysis?: readonly Entry[] | undefined;
+  /** Who made the analysis: nothing for Lichess, `stockfish` for the engine in this browser. */
+  readonly by?: 'stockfish' | undefined;
+  /** The engine has not been through the whole game yet: no numbers for the game as a whole. Never stored. */
+  readonly partial?: true | undefined;
+  /**
+   * The positive labels the engine has found, by move (from 0): present, even if empty, once it has
+   * looked. Lichess has none of these.
+   */
+  readonly labels?: Readonly<Record<number, Praise>> | undefined;
   /** The ply where Lichess makes the middlegame and the endgame begin. */
   readonly division?: { readonly middle?: number | undefined; readonly end?: number | undefined } | undefined;
 }
@@ -194,6 +217,8 @@ export interface GameSummary {
   readonly plies: number;
   readonly analysed: boolean;
   readonly accuracy?: number | undefined;
+  /** Whose analysis it is: nothing for Lichess. */
+  readonly by?: 'stockfish' | undefined;
 }
 
 export function summaryOf(game: StoredGame): GameSummary {
@@ -217,5 +242,6 @@ export function summaryOf(game: StoredGame): GameSummary {
     plies: game.sans.length,
     analysed: game.analysis !== undefined,
     accuracy: mine.accuracy,
+    by: game.analysis ? game.by : undefined,
   });
 }

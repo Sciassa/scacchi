@@ -28,6 +28,8 @@ export interface Player {
   /** Null for the computer and for who has no rating. */
   readonly rating: number | null;
   readonly provisional?: boolean;
+  /** The level of the computer of Lichess, when that is who plays. */
+  readonly ai?: number;
 }
 
 /** Who has an offer on the table. */
@@ -85,6 +87,11 @@ export interface Game {
   readonly premove: Premove | null;
   /** Username of the opponent on Lichess, for a rematch. */
   readonly opponentId: string | null;
+  /** What Lichess says of the game itself, kept to review it afterwards. Null for the demo. */
+  readonly began: number | null;
+  readonly speed: string | null;
+  /** The status of Lichess, as it wrote it: `started`, `mate`, `resign`… */
+  readonly status: string | null;
 }
 
 /** What the board must do to follow the game. */
@@ -179,6 +186,9 @@ export function freshGame(game: Pick<Game, 'id' | 'me' | 'players' | 'control' |
     ratingDiff: null,
     premove: null,
     opponentId: null,
+    began: null,
+    speed: null,
+    status: null,
     ...game,
   };
 }

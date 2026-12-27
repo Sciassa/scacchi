@@ -30,6 +30,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: One engine, the small one, in its own files
+        run: node tools/engine-check.mjs
       - name: Keep the build for the other jobs
         uses: actions/upload-artifact@v4
         with:
@@ -41,6 +43,20 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+  # The real engine against games Lichess has analysed: minutes, so only on pull requests.
+  engine:
+    name: Engine against Lichess
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:engine
 
   # The built app in a real browser. Informative: it does not gate the deploy.
   browser:

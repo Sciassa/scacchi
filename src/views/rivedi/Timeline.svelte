@@ -18,9 +18,11 @@
     onpick: (ply: number) => void;
     /** While a move is being looked for: the advantage would give it away. */
     veiled?: boolean;
+    /** The analysis is on its way: the line grows from the left as it arrives. */
+    waiting?: boolean;
   }
 
-  let { line, ply, label, onpick, veiled = false }: Props = $props();
+  let { line, ply, label, onpick, veiled = false, waiting = false }: Props = $props();
   let track: HTMLDivElement;
   let hover: number | null = $state(null);
   let held = false;
@@ -82,13 +84,13 @@
         <span class="caption top">Vantaggio del Bianco</span>
         <span class="caption bottom">Vantaggio del Nero</span>
       {:else}
-        <span class="caption none">Senza l’analisi di Lichess qui c’è solo il tempo di ogni mossa.</span>
+        <span class="caption none">{waiting ? 'L’analisi è partita: la linea del vantaggio si disegna qui.' : 'Senza un’analisi qui c’è solo il tempo di ogni mossa.'}</span>
       {/if}
       {#each line.phases as phase (phase.label)}
         <span class={['phase', { end: phase.x > 0.85 }]} style:left="{phase.x * 100}%"><span>{phase.label}</span></span>
       {/each}
       {#each line.marks as mark (`${mark.ply}${mark.kind}`)}
-        <span class={['mark', { theirs: !mark.mine, on: mark.ply === ply }]} style:left="{mark.x * 100}%" style:top="{mark.y * 100}%">
+        <span class={['mark', { theirs: !mark.mine, on: mark.ply === ply }]} data-kind={mark.kind} style:left="{mark.x * 100}%" style:top="{mark.y * 100}%">
           <!-- Mine carry the symbol; the opponent's are only a dot of the same colour. -->
           {#if mark.mine}<KindGlyph kind={mark.kind} />{:else}<i style:background="var(--k-{mark.kind})"></i>{/if}
         </span>

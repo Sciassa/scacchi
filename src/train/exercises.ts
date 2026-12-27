@@ -1,9 +1,11 @@
 /**
- * From my errors to exercises. A move of mine becomes one if Lichess judged
- * it a Mistake or a Blunder, gave a best move, and the game was not decided
- * yet: its evaluation before the move, from my side, between −5 and +5
- * pawns, and no forced mate. The solution is the best move of Lichess and
- * nothing else; nothing is evaluated here.
+ * From my errors to exercises. A move of mine becomes one if the analysis
+ * of the game judged it a Mistake or a Blunder, gave a best move, and the
+ * game was not decided yet: its evaluation before the move, from my side,
+ * between −5 and +5 pawns, and no forced mate. The analysis is the one of
+ * Lichess, or the one Stockfish made in this browser with the rules of
+ * Lichess: the exercise remembers which (`by`), and says so. Nothing is
+ * evaluated here.
  */
 import { evalBefore, judgments, seenBy, type Severity } from '../review/reading';
 import type { Color, StoredGame } from '../review/game';
@@ -34,7 +36,12 @@ export interface Exercise extends Progress {
   readonly at: number;
   /** The local day of the last attempt, if any. */
   readonly last?: number | undefined;
+  /** Whose move `best` is: nothing for Lichess, `stockfish` for the engine in this browser. */
+  readonly by?: 'stockfish' | undefined;
 }
+
+/** "Lichess" or "Stockfish": who gave the best move of an exercise, or the analysis of a game. */
+export const sourceOf = (from: { readonly by?: 'stockfish' | undefined }): 'Lichess' | 'Stockfish' => (from.by === 'stockfish' ? 'Stockfish' : 'Lichess');
 
 /** A position without its move counters: what makes two exercises the same. */
 export const positionKey = (fen: string): string => fen.split(' ').slice(0, 4).join(' ');
@@ -73,6 +80,7 @@ export function exercisesOf(game: StoredGame, today: number): Exercise[] {
       ply: judgment.ply,
       opponent: game[game.me === 'white' ? 'black' : 'white'].name,
       at: game.at,
+      ...(game.by ? { by: game.by } : {}),
       ...fresh(today),
     });
   }

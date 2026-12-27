@@ -44,6 +44,7 @@ import caretLeft from '@phosphor-icons/core/assets/regular/caret-left.svg?raw';
 import caretRight from '@phosphor-icons/core/assets/regular/caret-right.svg?raw';
 import crosshair from '@phosphor-icons/core/assets/regular/crosshair.svg?raw';
 import eye from '@phosphor-icons/core/assets/regular/eye.svg?raw';
+import handPointing from '@phosphor-icons/core/assets/regular/hand-pointing.svg?raw';
 import pauseFill from '@phosphor-icons/core/assets/fill/pause-fill.svg?raw';
 import arrowClockwise from '@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw';
 import check from '@phosphor-icons/core/assets/regular/check.svg?raw';
@@ -68,6 +69,7 @@ const SOURCES = {
   'caret-right': caretRight,
   crosshair,
   eye,
+  'hand-pointing': handPointing,
   'pause-fill': pauseFill,
   'arrow-clockwise': arrowClockwise,
   check,

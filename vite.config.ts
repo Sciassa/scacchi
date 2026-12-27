@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -34,10 +37,37 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * Stockfish, for the review of a finished game. Only the small single-thread
+ * build (about 1.8 MB), copied as it is next to the app: the page asks for it
+ * the first time an analysis starts, never before. The script looks for its
+ * `.wasm` beside itself, so the two keep their names.
+ */
+const ENGINE_FILES = ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm'] as const;
+const ENGINE_FROM = fileURLToPath(new URL('./node_modules/stockfish/bin/', import.meta.url));
+
+function engineFiles(): Plugin {
+  return {
+    name: 'scacchi:engine',
+    // In development the same two files, at the same address.
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const name = ENGINE_FILES.find((file) => req.url?.split(/[?#]/)[0]?.endsWith(`/engine/${file}`));
+        if (!name) return next();
+        res.setHeader('Content-Type', name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript');
+        res.end(readFileSync(ENGINE_FROM + name));
+      });
+    },
+    generateBundle() {
+      for (const name of ENGINE_FILES) this.emitFile({ type: 'asset', fileName: `engine/${name}`, source: readFileSync(ENGINE_FROM + name) });
+    },
+  };
+}
+
 export default defineConfig({
   // Relative base: works under https://<user>.github.io/scacchi/ and in any preview.
   base: './',
-  plugins: [svelte(), contentSecurityPolicy()],
+  plugins: [svelte(), contentSecurityPolicy(), engineFiles()],
   build: {
     target: 'es2022',
     // Piece SVGs are small: inline them so a board never paints without pieces.

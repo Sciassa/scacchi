@@ -20,6 +20,7 @@
   import { playSound } from '../../board/sound';
   import { DEMO_GAME } from '../../demo/game';
   import { replay } from '../../board/replay';
+  import { LAST, old, setOld } from '../../engine/old.svelte';
   import { BOARD_THEMES, cleanMusicUrl } from '../../store/prefs';
   import { DEMO_OWNER, deleteMine, exportMine, importMine } from '../../store/mine.svelte';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
@@ -295,6 +296,7 @@
   <div class="row">
     <Segmented label="Intensità delle animazioni" options={MOTION} value={prefs.motion} onchange={setMotion} />
     <Switch checked={prefs.coords} onchange={(on) => (prefs.coords = on)}>Coordinate</Switch>
+    <span title="Quando l’app è ferma Stockfish analizza qui, una alla volta, le ultime {LAST} partite che nessuno ha analizzato. Mai durante una partita."><Switch checked={old.on} onchange={setOld}>Analizza le partite vecchie</Switch></span>
     <div class="sound">
       <Switch checked={prefs.sounds} onchange={setSounds}>Suoni</Switch>
       <input

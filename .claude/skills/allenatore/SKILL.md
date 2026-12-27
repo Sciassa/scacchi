@@ -5,7 +5,7 @@ description: Logica di Allenati e Aperture con i soli dati di Lichess: esercizi 
 
 # Allenatore
 
-Vale la regola della skill `analisi`: **gli scacchi li pensa Lichess**. Qui non si valuta niente: si sceglie cosa riproporre e quando.
+Vale la regola della skill `analisi`: l'analisi di una partita è quella di Lichess se c'è, altrimenti quella di Stockfish nel browser con le regole di Lichess. Qui si sceglie cosa riproporre e quando; puzzle, aperture, finali e repertorio vengono sempre da Lichess.
 
 ## La sessione di oggi
 
@@ -24,12 +24,14 @@ Quando oggi tornano degli esercizi, la barra lo dice con un punto sotto Allenati
 **Import.** Rapid e Classical da `/api/games/user/{me}`: prima le ultime 50, visibili man mano; poi le altre in sottofondo fino a 300; poi solo le nuove con `since`. Le più veloci solo con un interruttore, spento all'inizio. L'import riprende da dove si era fermato e non crea doppioni.
 
 **Da errore a esercizio** (`src/train/exercises.ts`, con test). Una mia mossa diventa un esercizio se:
-- Lichess l'ha giudicata `Mistake` o `Blunder`;
-- Lichess ha dato una `best`;
+- l'analisi della partita l'ha giudicata `Mistake` o `Blunder` (quella di Lichess, o quella di Stockfish: l'esercizio ricorda quale, `by`);
+- l'analisi ha dato una mossa migliore;
 - la partita non era già decisa: la valutazione **prima** dell'errore, dal mio punto di vista, sta tra −5 e +5 pedoni e non è un matto;
 - la stessa posizione non è già un esercizio.
 
-La soluzione è la `best` di Lichess, e solo quella. Se gioco altro: «Lichess preferisce un'altra mossa», senza dire quanto valga la mia. Ogni esercizio porta alla partita da cui nasce.
+La soluzione è la mossa migliore dell'analisi. Se gioco altro **il motore guarda la mia mossa** (`opinionOf` in `src/engine/probe.ts`, skill `analisi`): entro 2 punti di probabilità di vittoria dalla sua scelta è «Va bene anche questa», vale come giusta e fa avanzare il calendario; altrimenti «C'è di meglio», con la risposta di Stockfish su una scacchiera piccola, e la posizione torna com'era. La mossa che avevo giocato in partita non si chiede al motore: è l'errore. Se il motore non può esistere resta «Lichess preferisce un'altra mossa» o «Stockfish preferisce un'altra mossa» (`sourceOf`). Ogni esercizio porta alla partita da cui nasce.
+
+Gli esercizi nascono da soli: le partite senza analisi di Lichess le analizza il motore, a partita finita, e da lì entrano in Allenati. Quando l'app è ferma il motore analizza anche le ultime 20 partite rimaste senza analisi, una alla volta (interruttore in Aspetto): così Allenati si riempie da sola. Nessun testo manda più a «analizzare su Lichess».
 
 **Ripetizione** (`src/train/schedule.ts`, con test). Intervalli: 1, 3, 7, 16, 35 giorni. Giusto al primo colpo: avanti di uno. Sbagliato: si riparte da 1. Con aiuto («Mostrami la mossa»): resta fermo. Dopo 35 giorni è imparato, e resta consultabile. I giorni sono giorni di calendario dell'utente: un esercizio scade a mezzanotte locale, anche quando cambia l'ora.
 
@@ -48,10 +50,10 @@ La soluzione è la `best` di Lichess, e solo quella. Se gioco altro: «Lichess p
 |---|---|
 | **Geniale** | risolvo al primo colpo un puzzle che Lichess segna con il tema `sacrifice`, sulla mossa finale |
 | **Grande mossa** | risolvo al primo colpo un puzzle almeno 200 punti sopra il mio punteggio puzzle (`glicko.rating` del lotto) |
-| **La migliore** | trovo la mossa di Lichess in un mio errore, anche dopo altri tentativi (per il calendario resta un errore) |
+| **La migliore** | trovo la mossa migliore dell'analisi in un mio errore, anche dopo altri tentativi (per il calendario resta un errore) |
 | **Scacco matto** | la soluzione finisce con il matto |
 
-Ogni etichetta ha una condizione che si legge nei dati di Lichess. Nessuna nasce da un nostro giudizio.
+Ogni etichetta ha una condizione che si legge nei dati: di Lichess per i puzzle, dell'analisi della partita per i miei errori. In Rivedi le stesse parole hanno un'altra regola, scritta nella skill `analisi`: lì le dà Stockfish alle mosse della partita.
 
 ## Finali perfetti
 
@@ -73,7 +75,7 @@ Tre domande, ognuna con un grafico semplice e una frase:
 
 «In fretta» vuol dire meno tempo della mia mossa mediana in quella partita: è scritto sotto il grafico.
 
-Solo partite analizzate, e solo **da 20 in su**: sotto quella soglia si mostra quante ne mancano. I tempi vengono da `clocks`, le fasi da `division`, gli errori dai giudizi di Lichess, le sconfitte per il tempo dallo `status` `outoftime`. Ogni numero apre le partite da cui nasce. I conti stanno in un worker.
+Solo partite analizzate, e solo **da 20 in su**: sotto quella soglia si mostra quante ne mancano. I tempi vengono da `clocks`, le fasi da `division`, gli errori dai giudizi dell'analisi (di Lichess o di Stockfish), le sconfitte per il tempo dallo `status` `outoftime`. Ogni numero apre le partite da cui nasce. I conti stanno in un worker.
 
 ## Aperture a tre vie
 

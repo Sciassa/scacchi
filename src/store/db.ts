@@ -20,10 +20,12 @@ export interface Schema {
   meta: { readonly key: string };
   /** What still has to be told to Lichess (puzzle results). Key: its own id. */
   outbox: { readonly id: string; readonly at: number };
+  /** What the engine found in a game, finished or not. Key: the game id. */
+  engine: { readonly id: string; readonly at: number };
 }
 export type StoreName = keyof Schema;
 
-const KEY: Readonly<Record<StoreName, string>> = { games: 'id', exercises: 'id', cache: 'key', meta: 'key', outbox: 'id' };
+const KEY: Readonly<Record<StoreName, string>> = { games: 'id', exercises: 'id', cache: 'key', meta: 'key', outbox: 'id', engine: 'id' };
 
 /**
  * One step per version, never edited after it has shipped: version N is
@@ -37,6 +39,10 @@ export const MIGRATIONS: readonly ((db: IDBDatabase, tx: IDBTransaction) => void
     db.createObjectStore('cache', { keyPath: 'key' }).createIndex('at', 'at');
     db.createObjectStore('meta', { keyPath: 'key' });
     db.createObjectStore('outbox', { keyPath: 'id' }).createIndex('at', 'at');
+  },
+  // 2: the analysis of the engine, game by game.
+  (db) => {
+    db.createObjectStore('engine', { keyPath: 'id' }).createIndex('at', 'at');
   },
 ];
 export const VERSION = MIGRATIONS.length;

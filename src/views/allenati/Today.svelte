@@ -177,7 +177,7 @@
       {#if coming === 0}
         <p class="soft empty">
           {#if training.list.length === 0}
-            Ancora nessun errore da allenare. Nascono dalle partite che Lichess ha analizzato: si chiede da Rivedi.
+            Ancora nessun errore da allenare. Nascono dalle partite analizzate: l’analisi parte da sola quando ne apri una in Rivedi.
           {:else}
             Nei prossimi sette giorni non torna niente. Gli errori nuovi entrano nel calendario la prima volta che li provi.
           {/if}

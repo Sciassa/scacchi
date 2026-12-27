@@ -13,7 +13,7 @@ import { isNormal } from 'chessops/types';
 import { makeSquare } from 'chessops/util';
 
 import { toItalian } from '../board/notation';
-import type { Color } from './game';
+import type { Color, Praise } from './game';
 import { seenBy, type Eval, type Judgment, type Severity } from './reading';
 
 /** Where somebody stands according to an evaluation of Lichess, in words' terms. */
@@ -105,7 +105,7 @@ export interface Sentence {
   readonly label: string;
   /** The change of the standing; empty when Lichess gave no evaluation to compare. */
   readonly change: string;
-  /** "Lichess giocava Ae7." */
+  /** "Lichess giocava Ae7.", or "Stockfish giocava Ae7." when the analysis is the engine's. */
   readonly instead: string;
   /** The three together, as one paragraph. */
   readonly text: string;
@@ -113,14 +113,14 @@ export interface Sentence {
   readonly facts: { readonly before: Standing | null; readonly after: Standing | null; readonly best: string };
 }
 
-/** The sentence for a judged move, told to the player of `me`. */
-export function sentenceFor(judgment: Judgment, me: Color): Sentence {
+/** The sentence for a judged move, told to the player of `me`. `source` is whose judgment it is: Lichess, or the engine in this browser. */
+export function sentenceFor(judgment: Judgment, me: Color, source: 'Lichess' | 'Stockfish' = 'Lichess'): Sentence {
   const before = standing(seenBy(judgment.before, me));
   const after = standing(seenBy(judgment.after, me));
   const label = judgment.color === me ? SEVERITY_LABEL[judgment.severity] : `${SEVERITY_LABEL[judgment.severity]} dell’avversario`;
   const changed = change(before, after);
   const best = toItalian(judgment.bestSan);
-  const instead = `Lichess giocava ${best}.`;
+  const instead = `${source} giocava ${best}.`;
   return { label, change: changed, instead, text: [`${label}.`, changed, instead].filter(Boolean).join(' '), facts: { before, after, best } };
 }
 
@@ -152,4 +152,27 @@ export function describeMove(pos: Chess, move: Move): string {
   const action = enPassant ? `prende en passant in ${square}` : target ? `prende ${PIECE[target.role]} in ${square}` : `va in ${square}`;
   const promotion = move.promotion ? ` e diventa ${TO[move.promotion]}` : '';
   return `${capital(PIECE[piece.role])} ${action}${promotion}.${ending}`;
+}
+
+const OFFERED: Readonly<Record<string, string>> = { N: 'il Cavallo', B: 'l’Alfiere', R: 'la Torre', Q: 'la Donna' };
+
+/**
+ * The sentence for a label Lichess does not give. These are always the
+ * engine's, also in a game Lichess analysed, and the sentence says so. What
+ * it tells can be checked: which piece went where it can be taken (the rules
+ * of the game), which move the engine put first, and how far its second
+ * choice was. `san` is the move, in English SAN.
+ */
+export function praiseSentence(praise: Praise, san: string): string {
+  const first = 'È la prima scelta di Stockfish.';
+  if (praise.kind === 'brilliant') {
+    const piece = OFFERED[san[0] ?? ''];
+    const square = /([a-h][1-8])(?:=[NBRQ])?[+#]?$/.exec(san)?.[1];
+    const offer = piece && square ? `Offre ${piece} in ${square}. ` : '';
+    return offer + (praise.first ? first : 'Per Stockfish è a meno di 2 punti dalla sua prima scelta.');
+  }
+  if (praise.kind === 'great' && praise.second !== undefined && praise.gap !== undefined) {
+    return `${first} La seconda, ${toItalian(praise.second)}, vale ${praise.gap} punti di probabilità di vittoria in meno.`;
+  }
+  return first;
 }

@@ -5,16 +5,19 @@
    * already there but without a word about them; on the left the ones done.
    * When one is done the whole row moves on by one place.
    *
-   * Nothing is judged here by us. The right move of an error of mine is the
-   * move Lichess gave; the right move of a puzzle is its solution; a move
-   * that mates is right by the rules. Any other move is "another move".
+   * The right move of an error of mine is the move that was given as best,
+   * by Lichess or by the engine; the right move of a puzzle is its solution;
+   * a move that mates is right by the rules. Another move in an error of
+   * mine is looked at by the engine, here: within 2 points of its own choice
+   * it is as good, and counts as right; otherwise its answer is shown. In a
+   * puzzle any other move is only "another move": the puzzle is Lichess's.
    */
   import { Chess } from 'chessops/chess';
   import { makeFen, parseFen } from 'chessops/fen';
   import { parseSan } from 'chessops/san';
   import type { NormalMove } from 'chessops/types';
   import { isNormal } from 'chessops/types';
-  import { parseUci } from 'chessops/util';
+  import { makeUci, parseUci } from 'chessops/util';
   import { tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fade } from 'svelte/transition';
@@ -23,8 +26,11 @@
   import { KINDS, type MoveKind } from '../../board/kinds';
   import { motion } from '../../board/motion';
   import { toItalian } from '../../board/notation';
+  import { opinionOf } from '../../engine/probe';
+  import { allowed } from '../../play/assistance.svelte';
   import { archive } from '../../review/archive.svelte';
   import { judgeAttempt } from '../../review/find';
+  import { sourceOf } from '../../train/exercises';
   import { checkMove, labelFor } from '../../train/puzzles';
   import { begin, complete, itemsFor, run, settle, tally, type Done, type Mode } from '../../train/run.svelte';
   import { after, inDays, type Outcome } from '../../train/schedule';
@@ -86,12 +92,17 @@
   const recent = $derived([...run.done].reverse().slice(0, 3));
 
   /* ---------- the position on the board ---------- */
-  type Phase = 'lead' | 'think' | 'wrong' | 'solved' | 'shown';
+  /** `looking`: the engine is looking at a move of mine that is not the one given. */
+  type Phase = 'lead' | 'think' | 'wrong' | 'looking' | 'solved' | 'shown';
   let phase = $state<Phase>('think');
   let mistakes = $state(0);
   let helped = $state(false);
   let earned = $state<MoveKind | null>(null);
   let said = $state('');
+  /** Solved with another move, which the engine puts beside its own. */
+  let fine = $state(false);
+  /** How the engine answers a move of mine that has better: the position after its reply. */
+  let answer = $state.raw<{ fen: string; before: string; move: NormalMove; san: string } | null>(null);
   let pos = Chess.default();
   let step = 0;
   let last: NormalMove | undefined;
@@ -112,6 +123,8 @@
     helped = false;
     earned = null;
     said = '';
+    fine = false;
+    answer = null;
     step = 0;
     last = undefined;
     stopLight();
@@ -199,7 +212,10 @@
     if (now.kind === 'error') {
       const result = judgeAttempt(pos, move, now.exercise.bestSan, now.exercise.played);
       if (result === 'best' || result === 'mate') return finish(move, result === 'mate' ? 'mate' : 'best', meta);
-      return refuse(move, result === 'played' ? 'È la mossa che hai giocato in partita. Lichess ne preferisce un’altra.' : 'Lichess preferisce un’altra mossa.');
+      const source = sourceOf(now.exercise);
+      if (result === 'played') return refuse(move, `È la mossa che hai giocato in partita. ${source} ne preferisce un’altra.`);
+      if (!allowed('engine')) return refuse(move, `${source} preferisce un’altra mossa.`);
+      return consider(now, move, meta);
     }
     const result = checkMove(pos, move, now.puzzle.solution[step]!);
     if (result === 'other') return refuse(move, 'Non è la mossa di questo puzzle.');
@@ -214,6 +230,37 @@
     reply(now);
   }
 
+  /** Another move in an error of mine: it stays on the board while the engine looks at it. */
+  function consider(now: Extract<Item, { kind: 'error' }>, move: NormalMove, meta: { dropped: boolean }): void {
+    const board = stage.board;
+    if (!board) return;
+    const source = sourceOf(now.exercise);
+    const before = makeFen(pos.toSetup());
+    phase = 'looking';
+    said = 'Stockfish guarda la tua mossa.';
+    answer = null;
+    void board.play(move, 'good', meta);
+    void opinionOf(before, makeUci(move)).then((opinion) => {
+      if (item !== now || phase !== 'looking') return;
+      // No engine after all: what could be said before it existed.
+      if (!opinion) return refuse(move, `${source} preferisce un’altra mossa.`);
+      if (opinion.fine) {
+        fine = true;
+        said = '';
+        phase = 'solved';
+        if (outcome() === 'right') auto = setTimeout(() => void advance(), 3200);
+        return;
+      }
+      refuse(move, 'C’è di meglio: per Stockfish questa mossa perde più di 2 punti di probabilità di vittoria.');
+      const reply = opinion.reply[0];
+      const after = at(opinion.fen);
+      const answered = reply ? parseSan(after, reply) : undefined;
+      if (!reply || !answered || !isNormal(answered)) return;
+      after.play(answered);
+      answer = { fen: makeFen(after.toSetup()), before: opinion.fen, move: answered, san: reply };
+    });
+  }
+
   /** "Mostrami la mossa": the board plays it. The exercise stays where it was in the calendar. */
   function reveal(): void {
     const board = stage.board;
@@ -221,6 +268,7 @@
     if (!board || !now || !open) return;
     helped = true;
     said = '';
+    answer = null;
     board.setPosition(makeFen(pos.toSetup()), last, 'good');
     const move = now.kind === 'error' ? parseSan(pos, now.exercise.bestSan) : parseUci(now.puzzle.solution[step] ?? '');
     if (!move || !isNormal(move)) return;
@@ -337,7 +385,7 @@
         {#if mode === 'puzzle'}
           {supply.state === 'permission' ? 'Per i puzzle di Lichess serve un permesso in più: si dà da Allenati.' : supply.state === 'rate' ? 'Troppe richieste: Lichess chiede una pausa di un minuto.' : 'Lichess non ha mandato puzzle: riprova tra poco.'}
         {:else if mode === 'errori'}
-          {from ? 'Di questa partita non c’è nessun errore da allenare.' : 'Nessun errore in scadenza e nessuno nuovo. Arrivano dalle partite che Lichess ha analizzato.'}
+          {from ? 'Di questa partita non c’è nessun errore da allenare.' : 'Nessun errore in scadenza e nessuno nuovo. Arrivano dalle partite analizzate.'}
         {:else}
           Nessun errore in scadenza, e i puzzle di Lichess adesso non arrivano.
         {/if}
@@ -357,16 +405,17 @@
       {#if over && earned}
         <h2 class="big label"><KindGlyph kind={earned} /><span class="wide">{KINDS[earned].label}</span></h2>
       {:else if phase === 'solved'}
-        <h2 class="big">Risolto.</h2>
+        <h2 class="big">{fine ? 'Va bene anche questa.' : 'Risolto.'}</h2>
       {:else if phase === 'shown'}
         <h2 class="big">Ecco la mossa.</h2>
       {:else}
-        <h2 class="big">{item.kind === 'error' ? 'Trova la mossa di Lichess.' : 'Trova la mossa.'}</h2>
+        <h2 class="big">{item.kind === 'error' ? `Trova la mossa di ${sourceOf(item.exercise)}.` : 'Trova la mossa.'}</h2>
       {/if}
 
       {#if over}
         {#if item.kind === 'error'}
-          <p class="then">Lichess giocava <b class="narrow">{toItalian(item.exercise.bestSan)}</b>. In partita avevi giocato <span class="narrow">{toItalian(item.exercise.played)}</span>.</p>
+          {#if fine}<p class="then">Per Stockfish vale quanto la sua scelta, entro 2 punti di probabilità di vittoria.</p>{/if}
+          <p class="then">{sourceOf(item.exercise)} giocava <b class="narrow">{toItalian(item.exercise.bestSan)}</b>. In partita avevi giocato <span class="narrow">{toItalian(item.exercise.played)}</span>.</p>
           <p class="soft">{back}</p>
           <a class="quiet" href={hrefFor('rivedi', item.exercise.gameId, item.exercise.ply + 1)}><Icon name="eye" />Apri la partita</a>
         {:else}
@@ -380,6 +429,12 @@
       {:else}
         <p class="then">{turn}</p>
         <p class="said" role="status">{said}</p>
+        {#if answer && phase === 'wrong'}
+          <div class="answer">
+            <div class="thumb"><SideBoard fen={answer.fen} move={answer.move} before={answer.before} orientation={sideOf(item)} label="Come risponde Stockfish alla tua mossa" /></div>
+            <p class="soft">Stockfish risponde <b class="narrow">{toItalian(answer.san)}</b>.</p>
+          </div>
+        {/if}
         <button type="button" class="quiet" onclick={reveal} disabled={!open}><Icon name="lightbulb" />Mostrami la mossa</button>
       {/if}
     {/if}
@@ -537,6 +592,16 @@
     font-size: 1.1rem;
     font-weight: 560;
     line-height: 1.3;
+  }
+  /* How the engine answers a move that has better: a small board and one line, beside what was said. */
+  .answer {
+    display: flex;
+    align-items: center;
+    gap: var(--s4);
+  }
+  .answer .thumb {
+    flex: none;
+    width: 9rem;
   }
   .b.main {
     margin-top: var(--s4);

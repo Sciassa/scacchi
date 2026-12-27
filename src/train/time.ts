@@ -108,7 +108,7 @@ export function timeSentences(report: TimeReport): { phases: string; pace: strin
     !longest || total === 0
       ? 'Lichess non ha i tempi di queste partite.'
       : !worst
-        ? `Spendi più tempo ${PHASE_IN[longest.phase]}: il ${share(longest.spent, total)}% del totale. Lichess non segna nessun tuo errore.`
+        ? `Spendi più tempo ${PHASE_IN[longest.phase]}: il ${share(longest.spent, total)}% del totale. L’analisi non segna nessun tuo errore.`
         : longest.phase === worst.phase
           ? `Spendi più tempo ${PHASE_IN[longest.phase]} (${share(longest.spent, total)}%), ed è anche dove sbagli di più: ${worst.errors.length} errori su ${errors}.`
           : `Spendi più tempo ${PHASE_IN[longest.phase]} (${share(longest.spent, total)}%), ma sbagli di più ${PHASE_IN[worst.phase]}: ${worst.errors.length} errori su ${errors}.`;
@@ -116,7 +116,7 @@ export function timeSentences(report: TimeReport): { phases: string; pace: strin
   const counted = report.quick.length + report.slow.length;
   const pace =
     counted === 0
-      ? 'Lichess non segna errori con un tempo misurabile.'
+      ? 'L’analisi non segna errori con un tempo misurabile.'
       : report.quick.length > report.slow.length
         ? `${report.quick.length} errori su ${counted} arrivano su mosse giocate più in fretta del tuo solito in quella partita.`
         : report.quick.length < report.slow.length

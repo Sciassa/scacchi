@@ -513,8 +513,30 @@ await group('429 and no network in Aperture', async () => {
   await to(page, '#/aperture/bianco/d2d4');
   await keyIs(page, 'white d2d4');
   check('no network: the column says so, the others are there', await settles(async () => (await state(page, 'masters')) === 'offline' && (await head(page, 'masters')).includes('Senza rete: riprovo da solo'), 12000), await head(page, 'masters'));
+  // The fake keeps cutting that request for 150 ms of real time: the five seconds of the page must not pass
+  // inside them, or the second try fails too and the third comes after fifteen.
+  await sleep(500);
   await pass(page, 7000);
-  check('…and it does: a few seconds later the column is full', await filled(page, 12000), `${await state(page, 'masters')} // ${tail()}`);
+  check('…and it does: a few seconds later the column is full', await filled(page, 12000), `${await state(page, 'masters')} // ${tail(12)}`);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('No network in Aperture: what fails is not asked again at once', async () => {
+  const { page, seen } = await openPage(browser);
+  await login(page, fake, BASE);
+  const cutOnes = () => fake.log.filter((entry) => entry.host === 'explorer' && entry.path === '/masters' && entry.status === 0).length;
+  const base = cutOnes();
+  // The masters do not answer at all, for the column and for the search of where I leave them.
+  fake.once(/GET \/masters/, 'drop', 400);
+  await page.keyboard.press('4');
+  check('the masters do not answer: the column says so', await settles(async () => (await state(page, 'masters')) === 'offline' && (await head(page, 'masters')).includes('Senza rete: riprovo da solo'), 12000), await head(page, 'masters').catch(() => ''));
+  await sleep(2000);
+  const cut = cutOnes() - base;
+  // One for the column and one for the search, each sent once more by the browser itself at most.
+  check(`…and nobody asks again at once: ${cut} requests cut in two seconds`, cut >= 1 && cut <= 4, tail(12));
+  fake.rules.length = 0;
+  check('the network is back: a few seconds later the column is full', await filled(page, 15000), `${await state(page, 'masters')} // ${tail(12)}`);
+  check('…and the search goes on with the columns', await settles(() => fake.log.some((entry) => entry.host === 'explorer' && entry.path === '/masters' && entry.status === 200 && /play=[a-h]/.test(entry.query)), 15000), tail(12));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 

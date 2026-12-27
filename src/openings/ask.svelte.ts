@@ -248,6 +248,8 @@ export function again(): void {
   looking?.abort();
   looking = null;
   look(color, path, true);
+  // The search that the same pause or the same missing network stopped starts again with the columns, at their pace.
+  if (search.state === 'idle') void findDetachment(color);
 }
 
 /** Leaves the explorer: nothing stays in the queue. */
@@ -340,7 +342,8 @@ export async function findDetachment(color: Color): Promise<void> {
     }
     search.state = 'none';
   } catch {
-    // Not now (a pause, no network, a game): the button simply is not there, and the next visit tries again.
+    // Not now (a pause, no network, a game): the button simply is not there. It is tried again when the
+    // columns are (`again`) or at the next visit, never at once: that would be a burst of requests.
     if (!mine.signal.aborted) {
       search.state = 'idle';
       search.key = '';

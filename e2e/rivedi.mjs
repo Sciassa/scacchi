@@ -146,6 +146,7 @@ await group('A game with the analysis of Lichess', async () => {
   await settles(async () => (await plyOf(page)) === -1);
   const wrong = [];
   let judged = 0;
+  let praised = 0;
   const pos = Chess.default();
   for (let ply = 0; ply < sans.length; ply++) {
     await page.keyboard.press('ArrowRight');
@@ -161,7 +162,15 @@ await group('A game with the analysis of Lichess', async () => {
     const move = parseSan(pos, sans[ply]);
     pos.play(move);
     const expected = entry?.judgment ? LABEL[entry.judgment.name] : pos.isCheckmate() ? 'Scacco matto' : undefined;
-    if ((shown[0]?.trim() ?? undefined) !== expected) wrong.push(`${ply}: ${shown[0]} / ${expected}`);
+    const label = shown[0]?.trim() ?? undefined;
+    // Where Lichess judged nothing Stockfish may, meanwhile, have found a move to praise: it is its own
+    // label, said in its name, and it never stands where Lichess has a judgment.
+    const praise = expected === undefined && (label === 'Geniale' || label === 'Grande mossa');
+    if (praise) {
+      praised++;
+      const text = await words(page);
+      if (!/Stockfish/.test(text) || /Lichess giocava/.test(text)) wrong.push(`${ply}: ${label} without the name of Stockfish «${text.replace(/\n/g, ' ')}»`);
+    } else if (label !== expected) wrong.push(`${ply}: ${shown[0]} / ${expected}`);
     if (entry?.judgment) {
       judged++;
       const text = await words(page);
@@ -171,7 +180,7 @@ await group('A game with the analysis of Lichess', async () => {
   }
   check(`judgments: identical to the data of Lichess, move by move (${sans.length} moves, ${judged} judged)`, wrong.length === 0 && judged > 6, wrong.slice(0, 4).join(' ; '));
   check('animations: they ran, and touched only transform and opacity', props.size > 0 && [...props].every((prop) => prop === 'transform' || prop === 'opacity'), [...props].join(', '));
-  check('judgments: Geniale, Grande mossa and La migliore are never given here', !/Geniale|Grande mossa|La migliore/.test(await page.locator('main').innerText()));
+  check(`judgments: the praise of Stockfish is rare, and never on a move Lichess judged (${praised} seen while walking)`, praised <= 6);
 
   // The line of Lichess plays on the second board; its moves can be clicked.
   const error = myErrors[0];
@@ -211,7 +220,15 @@ await group('A game with the analysis of Lichess', async () => {
     return !san.includes('=') && !after.isCheckmate() && san.replace(/[+#]/, '') !== sans[error.ply].replace(/[+#]/, '') && san.replace(/[+#]/, '') !== error.entry.variation.split(' ')[0].replace(/[+#]/, '');
   });
   await clickMove(page, ...hand(before, other));
-  check('find: another move: «Lichess preferisce un’altra mossa»', await says(page, 'Lichess preferisce un’altra mossa') && !/sbagliat/i.test(await words(page)));
+  // Another move is looked at by the engine, here: it has better, or it finds it as good. Never "wrong".
+  check('find: another move: Stockfish looks at it', await settles(async () => /Stockfish guarda la tua mossa\.|C’è di meglio|Va bene anche questa/.test(await words(page))), await words(page));
+  check('find: another move: it says which of the two, in the name of Stockfish', (await settles(async () => /C’è di meglio|Va bene anche questa/.test(await words(page)), 40_000)) && /Per Stockfish/.test(await words(page)) && !/sbagliat/i.test(await words(page)), await words(page));
+  if (/Va bene anche questa/.test(await words(page))) {
+    // As good as the best: the search is over. It starts again, for the move of Lichess.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Trova la mossa' }).click();
+    await settles(async () => /Trova la mossa/.test(await words(page)));
+  }
   await clickMove(page, ...hand(before, best));
   check('find: the move of Lichess is «La migliore»', await settles(async () => (await page.locator('.zone.left.review .judged h2').innerText()).trim() === 'La migliore'), await words(page));
   await page.screenshot({ path: `${SHOTS}/rivedi-trovata.png` });
@@ -223,7 +240,7 @@ await group('A game with the analysis of Lichess', async () => {
   const box = await track.boundingBox();
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.4);
   check('strip: a click goes to that move', await settles(async () => Math.abs((await plyOf(page)) - sans.length / 2) <= 2), String(await plyOf(page)));
-  check('strip: marks for the judged moves, bars for the time of each move', (await page.locator('.strip .mark').count()) === game.analysis.filter((entry) => entry.judgment).length && (await page.locator('.strip .times rect').count()) > sans.length * 0.8);
+  check('strip: marks for the judged moves, bars for the time of each move', (await page.locator('.strip .mark:is([data-kind="inacc"], [data-kind="mistake"], [data-kind="blunder"])').count()) === game.analysis.filter((entry) => entry.judgment).length && (await page.locator('.strip .times rect').count()) > sans.length * 0.8);
   await page.keyboard.press('End');
   check('keyboard: End, Home and the arrows', (await settles(async () => (await plyOf(page)) === sans.length - 1)) && (await page.keyboard.press('ArrowLeft'), await settles(async () => (await plyOf(page)) === sans.length - 2)));
   check('address: it follows the move, so a reload comes back to it', (await hash(page)) === `#/rivedi/${id}/${sans.length - 1}`, await hash(page));
@@ -243,60 +260,94 @@ async function pass(page, ms) {
   }
 }
 
-await group('A game without analysis, and one that arrives later', async () => {
-  fake.keepAlive = 100;
-  const { page, seen, context } = await start({ clock: true });
+/** The workers of the engine alive in a page: the app has one other worker, for reading games. */
+const engines = (page) => page.workers().filter((worker) => /stockfish/.test(worker.url())).length;
+/** In the page: whether the engine has found everything about a game, labels included. */
+const labelled = (id) =>
+  new Promise((resolve) => {
+    const open = indexedDB.open('scacchi-tester');
+    open.onerror = () => resolve(false);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('engine')) return db.close(), resolve(false);
+      const get = db.transaction('engine').objectStore('engine').get(id);
+      get.onsuccess = () => (db.close(), resolve(get.result?.labelled === true));
+      get.onerror = () => (db.close(), resolve(false));
+    };
+  });
+/** Where the line of the advantage ends, from 0 to 1000; 0 when there is none yet. */
+const lineEnd = (page) =>
+  page.evaluate(() => {
+    const d = document.querySelector('.strip .chart .edge')?.getAttribute('d') ?? '';
+    const last = /[ML]([\d.]+) [\d.]+$/.exec(d);
+    return last ? Number(last[1]) : 0;
+  });
+
+await group('A game without analysis: the engine analyses it here; the analysis of Lichess prevails when it comes', async () => {
+  const { page, seen, context } = await start();
   await settles(async () => (await rows(page).count()) > 5, 8000);
-  const [id, never] = fake.sample.state.unanalysed;
+  const [id] = fake.sample.state.unanalysed;
   const game = raw(id);
+  const plies = game.moves.split(' ').length;
+  const made = [];
+  page.on('worker', (worker) => /stockfish/.test(worker.url()) && made.push(worker.url()));
   await openGame(page, id);
-  check('no analysis: the main action is «Analizza su Lichess»', await settles(async () => (await main(page).innerText()).trim() === 'Analizza su Lichess'), await main(page).innerText());
-  check('no analysis: no judgment, no accuracy, no advantage', !/precisione/i.test(await words(page)) && (await page.locator('.strip .mark').count()) === 0 && (await page.locator('.strip .chart .edge').count()) === 0);
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  check('no analysis: the game can still be walked, with moves, times and opening', (await settles(async () => (await plyOf(page)) === 1)) && (await words(page)).includes(italian(game.moves.split(' ')[1])) && (await page.locator('.strip .times rect').count()) > 10, await words(page));
-  await page.keyboard.press('Home');
-  await page.keyboard.press('ArrowLeft');
-  await settles(async () => (await plyOf(page)) === -1);
-  check('no analysis: the opening is named', (await words(page)).includes(game.opening.name));
 
-  const asked = single(id).length;
-  const popup = context.waitForEvent('page');
-  await main(page).click();
-  const site = await popup;
-  check('analyse: the game opens on Lichess, in a window beside', new RegExp(`^https://lichess\\.org/${id}/(white|black)$`).test(site.url()), site.url());
-  await site.close();
-  check('analyse: a line says what to press there', await says(page, 'Richiedi un’analisi del computer'));
-  await page.screenshot({ path: `${SHOTS}/rivedi-attesa.png` });
-  await pass(page, 10_500);
-  check('analyse: after ten seconds the game is asked again', await settles(() => single(id).length === asked + 1), `${single(id).length - asked}`);
-  await pass(page, 10_000);
-  check('analyse: and again ten seconds later', await settles(() => single(id).length === asked + 2), `${single(id).length - asked}`);
-  fake.sample.analyse(id);
-  await pass(page, 10_000);
-  check('analyse: when the analysis is there it starts by itself', await settles(async () => /precisione/i.test(await words(page)) && /momento|Scorri/.test(await main(page).innerText()), 6000), await words(page));
-  const after = single(id).length;
-  await pass(page, 60_000);
-  check('analyse: then nothing more is asked', single(id).length === after, `${single(id).length - after}`);
+  // It starts by itself: nothing to press, nowhere to go.
+  check('no analysis: Stockfish starts by itself, and says so', await says(page, 'Stockfish analizza la partita, qui.'), await words(page));
+  check('no analysis: nothing sends me to Lichess', (await page.getByText('Analizza su Lichess').count()) === 0 && context.pages().length === 1 && (await main(page).innerText()).trim() === 'Scorri la partita', await main(page).innerText());
+  check('no analysis: the engine runs in workers of its own', await settles(() => engines(page) >= 1, 15_000), String(engines(page)));
+
+  // The line of the advantage is drawn from left to right while the engine goes on.
+  const ends = [];
+  await settles(async () => {
+    const end = await lineEnd(page);
+    if (end > 0 && ends.at(-1) !== end) ends.push(end);
+    return /precisione/i.test(await words(page));
+  }, 120_000);
+  check('the line grows from the left, never back', ends.length >= 4 && ends.every((end, at) => at === 0 || end > ends[at - 1]) && ends[0] < 500, ends.slice(0, 12).join(' '));
+  await page.screenshot({ path: `${SHOTS}/rivedi-motore.png` });
+
+  // The first pass is over: the summary and the moments, in the words of who judged.
+  const summary = await words(page);
+  check('first pass over: accuracy, and moments by Stockfish', /La tua precisione/.test(summary) && /Stockfish/.test(summary) && !/Lichess/.test(summary.replace(game.opening.name, '')), summary.replace(/\n/g, ' | '));
+  check('first pass over: the main action leads to the first moment, or through the game', /momento|Scorri la partita/.test(await main(page).innerText()), await main(page).innerText());
+  check('the line covers the whole game', (await lineEnd(page)) > 1000 * (1 - 1.6 / plies), String(await lineEnd(page)));
+  const marks = await page.locator('.strip .mark').count();
+  check('the judged moves are on the line', marks > 0, String(marks));
+
+  // A judged move says whose judgment it is.
+  if (/momento/.test(await main(page).innerText())) {
+    await main(page).click();
+    check('a moment: «Stockfish giocava …», never «Lichess giocava»', (await settles(async () => /Stockfish giocava [A-Za-z0-9+#=-]+\./.test(await words(page)))) && !/Lichess giocava/.test(await words(page)), await words(page));
+    check('a moment: the second board plays the line of Stockfish', await settles(async () => (await page.locator('.zone.right.review').innerText()).includes('Cosa giocare')), await page.locator('.zone.right.review').innerText());
+  }
+
+  // The second pass and the labels end in silence, and then no engine is left. Between two passes there is
+  // a moment with no engine: the work is over when the archive says so.
+  check('the passes after the first end in silence', await settles(async () => (await page.evaluate(labelled, id)) === true, 180_000));
+  check('when the work is over the engines are closed', await settles(() => engines(page) === 0, 10_000), String(engines(page)));
+  check('the game was asked to Lichess once, under /api/', single(id).length === 1 && fake.refusedPreflights.length === 0, `${single(id).length} ${fake.refusedPreflights.join(' ')}`);
   await page.keyboard.press('2');
-  check('analyse: the list knows it too', await settles(async () => (await page.locator(`.row[data-id="${id}"]`).count()) === 1 && !(await page.locator(`.row[data-id="${id}"]`).innerText()).includes('da analizzare'), 6000));
+  check('the list knows it is analysed', await settles(async () => (await page.locator(`.row[data-id="${id}"]`).count()) === 1 && !(await page.locator(`.row[data-id="${id}"]`).innerText()).includes('da analizzare'), 8000));
 
-  // One that never comes: three minutes, then calm words and a button.
-  await openGame(page, never);
-  await settles(async () => (await main(page).innerText()).trim() === 'Analizza su Lichess');
-  const from = single(never).length;
-  const second = context.waitForEvent('page');
-  await main(page).click();
-  await (await second).close();
-  await pass(page, 185_000);
-  check('never: after three minutes it stops asking, and says so calmly', await settles(async () => (await main(page).innerText()).trim() === 'Controlla di nuovo') && (await says(page, 'Non è ancora arrivata')), await words(page));
-  const total = single(never).length - from;
-  check('never: one request every ten seconds, no more', total >= 17 && total <= 19, String(total));
-  await pass(page, 60_000);
-  check('never: no endless waiting', single(never).length - from === total);
-  await main(page).click();
-  check('never: «Controlla di nuovo» asks once', await settles(() => single(never).length - from === total + 1) && (await sleep(300), single(never).length - from === total + 1));
-  await page.screenshot({ path: `${SHOTS}/rivedi-non-arrivata.png` });
+  // Analysed once: after a reload it is read from the archive, and no engine starts.
+  const before = made.length;
+  await page.reload();
+  await openGame(page, id);
+  check('once is enough: after a reload the analysis is there at once', await settles(async () => /La tua precisione/.test(await words(page)), 8000), await words(page));
+  await sleep(800);
+  check('once is enough: no engine was started again', made.length === before && engines(page) === 0, `${made.length - before}`);
+
+  // Lichess analyses the game later (asked on its site): its judgments take the place of ours.
+  fake.sample.analyse(id);
+  await page.keyboard.press('2');
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  await openGame(page, id);
+  check('Lichess prevails: its analysis takes the place of the engine\u2019s', await settles(async () => /secondo Lichess|Lichess non segnala/.test(await words(page)), 8000), await words(page));
+  const theirs = game.players[sideOfMe(game)].analysis.accuracy;
+  check('Lichess prevails: the accuracy is the one of Lichess', (await words(page)).includes(`${theirs}%`), `${theirs} | ${(await words(page)).replace(/\n/g, ' | ')}`);
+
   check('one request at a time', fake.overlaps === 0 && fake.together <= 1);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
   await context.close();
@@ -422,17 +473,14 @@ await group('429 and no network in Rivedi', async () => {
 
 await group('Rivedi in the demo, without an account', async () => {
   const { page, seen, context } = await openPage(browser);
-  await page.clock.install();
   await page.goto(`${BASE}?demo#/rivedi`);
   check('demo: the sample games are there, and it says they are a sample', await settles(async () => (await rows(page).count()) > 5 && (await status(page)).startsWith('Demo:'), 8000), await status(page));
   const waitingOne = await page.locator('.row', { hasText: 'da analizzare' }).first().getAttribute('data-id');
   await page.locator(`.row[data-id="${waitingOne}"]`).evaluate((el) => el.click());
   await settles(() => review(page, waitingOne).isVisible(), 8000);
-  await settles(async () => (await main(page).innerText()).trim() === 'Analizza su Lichess');
-  await main(page).click();
-  check('demo: no window opens: the analysis is said to arrive by itself', await says(page, 'Nella demo l’analisi arriva da sola') && context.pages().length === 1);
-  await page.clock.runFor(7_000);
-  check('demo: it arrives and starts', await settles(async () => /precisione/i.test(await words(page)), 6000), await words(page));
+  check('demo: the engine analyses it here, by itself, in the same window', (await says(page, 'Stockfish analizza la partita, qui.')) && context.pages().length === 1, await words(page));
+  check('demo: it ends, with the accuracy and the moments', await settles(async () => /La tua precisione/.test(await words(page)), 120_000), await words(page));
+  check('demo: when it is over no engine is left', await settles(() => engines(page) === 0, 120_000), String(engines(page)));
   check('demo: nothing left the browser', seen.requests.every((url) => url.startsWith(BASE) || url.startsWith('data:') || url.startsWith('blob:')), seen.requests.filter((url) => !url.startsWith(BASE)).slice(0, 3).join(' '));
   check('demo: the fake Lichess was never asked', fake.log.length === 0, String(fake.log.length));
   check('demo: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
