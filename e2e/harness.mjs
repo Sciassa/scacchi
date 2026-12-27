@@ -192,6 +192,8 @@ export const measureLayout = (page) =>
     // Text beside the board must stay whole: inside the window and inside its zone.
     const zone = el.closest('.zone');
     if (!zone || el.closest('.moves')) continue;
+    // A long name shortened with an ellipsis on purpose, whole in its `title`, is not cut by mistake.
+    if (el.title && getComputedStyle(el).textOverflow === 'ellipsis') continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = range.getBoundingClientRect();
@@ -240,10 +242,56 @@ export const measureLayout = (page) =>
 });
 
 /** Reports the measures of a screen as checks. */
-export function reportLayout(name, w, h, seen) {
+export function reportLayout(name, w, h, seen, { board = 0.9 } = {}) {
   check(`${name} ${w}×${h}: no horizontal overflow`, !seen.overflow);
   check(`${name} ${w}×${h}: no text below 13px`, seen.small.length === 0, seen.small.join(', '));
   check(`${name} ${w}×${h}: nothing is cut or covers the board`, seen.cut.length === 0 && seen.over === 0 && seen.whole, `${seen.cut.join(', ')} over:${seen.over}`);
-  if (w / h > 1.5) check(`${name} ${w}×${h}: the board takes at least 90% of the height`, seen.board >= h * 0.9, `${Math.round(seen.board)}px`);
+  // A screen with the line of the game under the board (Rivedi) gives it less: `board` says how much.
+  if (w / h > 1.5) check(`${name} ${w}×${h}: the board takes at least ${Math.round(board * 100)}% of the height`, seen.board >= h * board, `${Math.round(seen.board)}px`);
   if (seen.columns) check(`${name} ${w}×${h}: the line of the column crosses no text`, seen.columns === 2 && seen.crossed.length === 0, seen.crossed.join(', '));
 }
+
+/* ---------- groups of checks ---------- */
+
+/**
+ * `group(name, run)`: a named group of checks that starts from a clean fake
+ * Lichess, reports where it stopped and leaves no tab behind. With a filter
+ * on the command line only the groups whose name contains it are run.
+ */
+export function grouping(browser, fake, only = process.argv[2]) {
+  return async function group(name, run) {
+    if (only && !name.toLowerCase().includes(only.toLowerCase())) return;
+    console.log(`\n# ${name}`);
+    fake.reset();
+    try {
+      await run();
+    } catch (error) {
+      check(`${name}: ran to the end`, false, String(error?.stack ?? error).split('\n').slice(0, 5).join(' | '));
+      const page = browser.contexts().flatMap((c) => c.pages())[0];
+      if (page) await page.screenshot({ path: `${SHOTS}/failed-${name.slice(0, 24).replace(/\W+/g, '-')}.png` }).catch(() => {});
+    }
+    for (const context of browser.contexts()) await context.close().catch(() => {});
+  };
+}
+
+/** Logs in through the fake Lichess, from Gioca, and waits for the account and the stream of events. */
+export async function login(page, fake, base) {
+  await page.goto(`${base}#/gioca`);
+  await page.locator('.go .b.main').click();
+  await settles(() => page.locator('nav .account').isVisible(), 8000);
+  await settles(() => fake.open('event').length === 1, 5000);
+}
+
+/** The CSS properties that the animations running right now change: only `transform` and `opacity` are allowed. */
+export const animatedProps = (page) =>
+  page.evaluate(() => {
+    const out = new Set();
+    for (const a of document.getAnimations()) {
+      for (const frame of a.effect?.getKeyframes?.() ?? []) {
+        for (const key of Object.keys(frame)) {
+          if (!['offset', 'computedOffset', 'easing', 'composite'].includes(key)) out.add(key);
+        }
+      }
+    }
+    return [...out];
+  });

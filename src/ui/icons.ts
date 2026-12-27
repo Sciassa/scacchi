@@ -39,8 +39,24 @@ import userPlus from '@phosphor-icons/core/assets/regular/user-plus.svg?raw';
 import wifiSlash from '@phosphor-icons/core/assets/regular/wifi-slash.svg?raw';
 import xCircle from '@phosphor-icons/core/assets/regular/x-circle.svg?raw';
 import x from '@phosphor-icons/core/assets/regular/x.svg?raw';
+import arrowLeft from '@phosphor-icons/core/assets/regular/arrow-left.svg?raw';
+import caretLeft from '@phosphor-icons/core/assets/regular/caret-left.svg?raw';
+import caretRight from '@phosphor-icons/core/assets/regular/caret-right.svg?raw';
+import crosshair from '@phosphor-icons/core/assets/regular/crosshair.svg?raw';
+import eye from '@phosphor-icons/core/assets/regular/eye.svg?raw';
+import pauseFill from '@phosphor-icons/core/assets/fill/pause-fill.svg?raw';
+import arrowClockwise from '@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw';
+import check from '@phosphor-icons/core/assets/regular/check.svg?raw';
 
 const SOURCES = {
+  'arrow-left': arrowLeft,
+  'caret-left': caretLeft,
+  'caret-right': caretRight,
+  crosshair,
+  eye,
+  'pause-fill': pauseFill,
+  'arrow-clockwise': arrowClockwise,
+  check,
   'arrow-counter-clockwise': arrowCounterClockwise,
   'arrow-u-up-left': arrowUUpLeft,
   'arrow-up-right': arrowUpRight,

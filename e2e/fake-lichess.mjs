@@ -675,7 +675,8 @@ export async function startFakeLichess() {
     if (answer.lines) {
       res.writeHead(answer.status, { ...headers, 'content-type': 'application/x-ndjson' });
       const isGames = req.url.startsWith('/api/games/user/');
-      const cut = isGames ? fake.cutGamesAfter : 0;
+      // The connection falls only on an answer long enough to be cut there.
+      const cut = isGames && answer.lines.length > fake.cutGamesAfter ? fake.cutGamesAfter : 0;
       if (cut) fake.cutGamesAfter = 0;
       const gap = answer.paced ? fake.pace : isGames && fake.gamesPerSecond ? 1000 / fake.gamesPerSecond : 0;
       let written = 0;

@@ -11,6 +11,8 @@
     { keys: ['Esc'], does: 'Chiudi una finestra o annulla una promozione' },
     { keys: ['←', '↑', '↓', '→'], does: 'Sulla scacchiera: sposta il cursore' },
     { keys: ['Invio'], does: 'Sulla scacchiera: prendi il pezzo, poi posalo' },
+    { keys: ['←', '→'], does: 'In una partita rivista: mossa prima, mossa dopo' },
+    { keys: ['Spazio'], does: 'In una partita rivista: falla scorrere' },
   ];
 
   $effect(() => {

@@ -16,7 +16,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "node e2e/run.mjs && node e2e/lichess.mjs && node e2e/partita.mjs",
+    "e2e": "node e2e/run.mjs && node e2e/lichess.mjs && node e2e/partita.mjs && node e2e/rivedi.mjs",
     "verify": "npm run check && npm run lint && npm test && npm run build && node tools/no-engine.mjs"
   },
   "dependencies": {

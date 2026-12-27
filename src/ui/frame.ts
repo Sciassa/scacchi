@@ -38,6 +38,15 @@ export const ARRANGEMENT: Readonly<Record<ViewId, Arrangement>> = {
   crediti: 'left',
 };
 
+/**
+ * A section may arrange itself in more than one way: Rivedi keeps the board
+ * large while a game is being chosen, and makes room below it once one is open.
+ */
+export function arrangementOf(view: ViewId, rest: readonly string[]): Arrangement {
+  if (view === 'rivedi') return rest.length > 0 ? 'review' : 'left';
+  return ARRANGEMENT[view];
+}
+
 /** The size of 1rem: the same formula as `html { font-size }` in tokens.css. */
 export const remFor = (width: number, height: number): number =>
   Math.min(30, Math.max(15, Math.min(height * 0.01667, width * 0.0094)));
