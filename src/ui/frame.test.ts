@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { frameFor, journey, remFor } from './frame';
+import { arrangementOf, frameFor, journey, remFor } from './frame';
 
 /** The sizes of the layout skill. */
 const WIDE: readonly [number, number][] = [
@@ -86,6 +86,18 @@ describe('frameFor', () => {
     const f = frameFor('review', 2560, 1080);
     expect(f.narrow).toBe(false);
     expect(f.y + f.size).toBeLessThan(1080 * 0.81);
+  });
+});
+
+describe('arrangementOf', () => {
+  it('follows what a section is showing', () => {
+    expect(arrangementOf('rivedi', [])).toBe('left');
+    expect(arrangementOf('rivedi', ['abcdefgh', '12'])).toBe('review');
+    // Allenati: the proposal and the report beside a large board, a run or an ending with the board in the middle.
+    expect(arrangementOf('allenati', [])).toBe('left');
+    expect(arrangementOf('allenati', ['tempo'])).toBe('left');
+    expect(arrangementOf('allenati', ['sessione'])).toBe('centre');
+    expect(arrangementOf('allenati', ['finali', 'lucena'])).toBe('centre');
   });
 });
 

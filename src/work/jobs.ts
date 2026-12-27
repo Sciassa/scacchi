@@ -6,6 +6,7 @@
  */
 import { createNdjsonParser } from '../lichess/ndjson';
 import { readGame, type StoredGame } from '../review/game';
+import { timeReport, type TimeReport } from '../train/time';
 
 export interface GamesArgs {
   readonly body: ReadableStream<Uint8Array>;
@@ -51,6 +52,11 @@ export const JOBS = {
       throw error;
     }
     return { lines, kept };
+  },
+
+  /** Where the time goes, counted over every stored game. */
+  time({ games }: { readonly games: readonly StoredGame[] }, _report: (progress: never) => void): Promise<TimeReport> {
+    return Promise.resolve(timeReport(games));
   },
 } as const;
 

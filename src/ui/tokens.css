@@ -66,6 +66,10 @@
   --k-mate: #ffffff;
 
   /* states */
+  /* What the tablebase says of a move: always with a sign (+ = −) beside the colour. */
+  --tb-win: #7fcf8a;
+  --tb-draw: #dcdcd4;
+  --tb-loss: #cf4046;
   --amber: #e2a52b;
   /* Clock digits when time is short: a lighter amber, readable on the amber light. */
   --amber-text: #ffc14d;

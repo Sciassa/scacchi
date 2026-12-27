@@ -44,6 +44,8 @@ export const ARRANGEMENT: Readonly<Record<ViewId, Arrangement>> = {
  */
 export function arrangementOf(view: ViewId, rest: readonly string[]): Arrangement {
   if (view === 'rivedi') return rest.length > 0 ? 'review' : 'left';
+  // Allenati opens on a proposal beside a large board; a run or an ending has the board in the middle.
+  if (view === 'allenati') return rest.length > 0 && rest[0] !== 'tempo' ? 'centre' : 'left';
   return ARRANGEMENT[view];
 }
 

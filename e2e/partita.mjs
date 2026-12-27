@@ -994,7 +994,12 @@ await group('Ten games in a row without reloading', async () => {
     }
     if (!(await settles(async () => (await page.locator('.result').count()) === 1 && fake.open('game').length === 0, 6000))) throw new Error(`game ${i}: did not end cleanly`);
     await sleep(400);
-    if (i === 2 || i === 10) marks.push(await measure());
+    if (i === 2 || i === 10) {
+      // A seek that Lichess closed waits 2.5 s to see whether the game arrives: after a short game that wait
+      // is still running. It is not left behind, so it is let finish before the timers are counted.
+      await sleep(2600);
+      marks.push(await measure());
+    }
   }
   const [early, late] = marks;
   check('ten games: all played and ended', fake.games.size === 10 && [...fake.games.values()].every((g) => g.status === 'resign'));

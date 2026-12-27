@@ -115,7 +115,15 @@ export const says = (page, text) =>
 /** Centre of a square such as "e4", whichever way the board is turned. */
 export async function point(page, square) {
   const board = page.locator('.stage .cb');
-  const box = await board.boundingBox();
+  // The board travels between two arrangements: a square is where it will be only once the board is still.
+  let box = await board.boundingBox();
+  for (let i = 0; i < 40; i++) {
+    await sleep(40);
+    const next = await board.boundingBox();
+    const still = Math.abs(next.x - box.x) < 0.5 && Math.abs(next.y - box.y) < 0.5 && Math.abs(next.width - box.width) < 0.5;
+    box = next;
+    if (still) break;
+  }
   const flipped = (await board.getAttribute('data-side')) === 'black';
   const file = square.charCodeAt(0) - 97;
   const rank = Number(square[1]) - 1;

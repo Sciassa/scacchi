@@ -78,6 +78,12 @@ describe('design tokens', () => {
     expect(contrast(token('sheet'), token('danger-text'))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('keeps the signs of the tablebase readable on their tiles', () => {
+    expect(contrast(token('tb-win'), '#000000')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('tb-draw'), '#000000')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('tb-loss'), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('keeps the low-time amber readable as text', () => {
     expect(contrast(token('floor'), token('amber'))).toBeGreaterThanOrEqual(4.5);
   });

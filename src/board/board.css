@@ -119,6 +119,35 @@
   background: none;
   border: 0.6cqw solid #111316;
 }
+/*
+ * The result of a move, where the tablebase knows it: a tile with a sign,
+ * so that the colour is never the only thing that tells.
+ */
+.cb-sq[data-v]::after {
+  inset: 27%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 26%;
+  opacity: 1;
+  color: #000;
+  font-size: max(3.6cqw, 13px);
+  font-weight: 780;
+  line-height: 1;
+}
+.cb-sq[data-v='win']::after {
+  content: '+';
+  background: var(--tb-win);
+}
+.cb-sq[data-v='draw']::after {
+  content: '=';
+  background: var(--tb-draw);
+}
+.cb-sq[data-v='loss']::after {
+  content: '−';
+  background: var(--tb-loss);
+  color: #fff;
+}
 .cb-sq span {
   position: absolute;
   font-size: max(1.75cqw, 13px);
