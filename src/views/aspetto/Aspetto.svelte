@@ -507,7 +507,8 @@
     font-size: var(--small);
     line-height: 1.3;
   }
-  .chosen {
+  /* Only where the three sentences are not shown under the names (see below). */
+  p.chosen {
     display: none;
   }
   .drops button[aria-checked='true'] {
