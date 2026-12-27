@@ -26,6 +26,13 @@
  *
  * A game counts wherever it was started: here, in another tab or on the
  * Lichess site. The stream of events tells us about all of them.
+ *
+ * Lichess allows one stream of events for a token, so of several tabs only
+ * one holds it. The others do not know by themselves: they are told by the
+ * one that holds it (`share.svelte.ts`), and until it has spoken they stay
+ * closed. The same holds for the demo opened in a browser where an account
+ * is saved: a game of that account, in another tab or on the site, closes
+ * the demo too.
  */
 import { dropForbidden, setGate, type Purpose } from '../lichess/http.svelte';
 
@@ -43,6 +50,16 @@ export interface Watch {
 
 const NOT_IN_CORRESPONDENCE: readonly Aid[] = ['tablebase', 'eval', 'effects', 'engine'];
 
+/**
+ * What counts: what this tab knows by itself, while it knows; otherwise what
+ * the tab that holds the stream says, if it has spoken. A search of either
+ * tab keeps the engine closed.
+ */
+export function effective(own: Watch, told: Watch | null): Watch {
+  if (own.known || !told) return own;
+  return { ...told, seeking: Boolean(told.seeking) || Boolean(own.seeking) };
+}
+
 export function allowedWith(aid: Aid, watch: Watch): boolean {
   if (!watch.known || watch.live.length > 0) return false;
   if (aid === 'engine' && watch.seeking) return false;
@@ -58,13 +75,17 @@ export const watch: { known: boolean; live: string[]; correspondence: string[]; 
   seeking: false,
 });
 
+/** What the tab that holds the stream of events says, while this one does not hold it. */
+const told: { watch: Watch | null } = $state({ watch: null });
+const current = (): Watch => effective(watch, told.watch);
+
 let stopEngine: () => void = () => {};
 /** Whoever runs the engine says how to end every worker of it, now. */
 export function onEngineStop(stop: () => void): void {
   stopEngine = stop;
 }
 
-export const allowed = (aid: Aid): boolean => allowedWith(aid, watch);
+export const allowed = (aid: Aid): boolean => allowedWith(aid, current());
 
 /** The queue asks here before every request that is not for playing. */
 export function connectGate(): void {
@@ -74,12 +95,30 @@ connectGate();
 
 /** Why the other sections are closed, in words: empty when they are open. */
 export function closedBecause(): '' | 'game' | 'unknown' {
-  if (watch.live.length > 0) return 'game';
-  return watch.known ? '' : 'unknown';
+  const now = current();
+  if (now.live.length > 0) return 'game';
+  return now.known ? '' : 'unknown';
 }
 
 /** True while any real-time game of the account is going on. */
-export const liveGameOn = (): boolean => !watch.known || watch.live.length > 0;
+export const liveGameOn = (): boolean => !current().known || current().live.length > 0;
+
+/**
+ * The tab that holds the stream has spoken, or (null) there is none to
+ * listen to any more. Whatever it says is believed at once: a game there
+ * stops what was on its way here, and the engine.
+ */
+export function follow(next: Watch | null): void {
+  told.watch = next;
+  const now = current();
+  if (!now.known || now.live.length > 0 || now.correspondence.length > 0 || now.seeking) {
+    dropForbidden();
+    stopEngine();
+  }
+}
+
+/** What this tab knows by itself, to tell the others. */
+export const ownWatch = (): Watch => ({ known: watch.known, live: [...watch.live], correspondence: [...watch.correspondence], seeking: watch.seeking });
 
 export function gameStarted(id: string, speed: string): void {
   const list = speed === 'correspondence' ? watch.correspondence : watch.live;

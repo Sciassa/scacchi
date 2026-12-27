@@ -317,6 +317,8 @@ export function startLobby(): void {
         const id = str(game.gameId) || str(game.id);
         if (!id) return;
         gameStarted(id, str(game.speed));
+        // The demo beside an account only keeps watch: the game is played elsewhere.
+        if (guard) return;
         // Correspondence, and games this client cannot play, stay on Lichess;
         // they still count for fair play.
         if (str(game.speed) === 'correspondence' || obj(game.compat).board === false) return;
@@ -331,6 +333,7 @@ export function startLobby(): void {
         return;
       }
       case 'challenge': {
+        if (guard) return;
         // Our own challenges come back on the stream too.
         if (challenge.direction === 'out' || str(obj(challenge.challenger).id) === auth.me?.id) return;
         const read = readChallenge(challenge);
@@ -359,14 +362,16 @@ export function startLobby(): void {
   // While the stream is live Lichess tells us of every game in progress, and
   // sends them all again when it opens. The one on the board is never forgotten.
   onStatus((live) => {
-    if (!loggedIn) return;
+    if (!loggedIn && !guard) return;
     setKnown(live, live);
-    const current = liveGameId();
+    const current = guard ? null : liveGameId();
     if (live && current) gameStarted(current, 'rapid');
   });
 
   // This tab stops being the one that plays: everything here lets go.
   onLost(() => {
+    // The demo has nothing of the account to let go of.
+    if (guard) return;
     epoch++;
     waiting?.cancel();
     waiting = null;
@@ -380,19 +385,24 @@ export function startLobby(): void {
 }
 
 let loggedIn = false;
+/** The demo, in a browser where an account is saved: its games are watched, and nothing else. */
+let guard = false;
 
 /**
  * Somebody logged in or out. With nobody logged in there is no game to
  * protect; with somebody, what is going on is known only while the stream
- * of events is live.
+ * of events is live. `watching`: this is the demo, but an account is saved
+ * in the browser, and a game of it closes the demo too.
  */
-export function sessionChanged(on: boolean): void {
+export function sessionChanged(on: boolean, watching = false): void {
   loggedIn = on;
+  guard = watching && !on;
   if (on) {
     setKnown(hub.live);
     return;
   }
-  setKnown(true, true);
+  if (guard) setKnown(hub.live);
+  else setKnown(true, true);
   lobby.incoming = [];
   lobby.problem = '';
   epoch++;

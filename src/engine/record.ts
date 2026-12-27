@@ -14,7 +14,7 @@ import { makeUci, parseUci } from 'chessops/util';
 import type { Color, Entry, Phase, Praise, Side, StoredGame } from '../review/game';
 
 import { advice, asCp, chancesLost, gameAccuracy, phaseAccuracies, rounded, type Eval } from './judge';
-import { chances, isFirst, positive, worthThreeLines } from './labels';
+import { chances, isFirst, positive, sameKey, worthThreeLines } from './labels';
 import type { Found } from './uci';
 
 /** Shown where a judgment is the engine's. */
@@ -222,10 +222,12 @@ export function wideOf(record: EngineRecord, spots: readonly Spot[], side: Color
 /**
  * The positive labels of a game, by move (from 0), each with what is needed
  * to say why. `judged` says which moves already carry a judgment, of Lichess
- * or of its rules: those get none.
+ * or of its rules: those get none. Grande mossa and Geniale are given once
+ * for a position: when it comes back, the same move is only the best.
  */
 export function labelsOf(record: EngineRecord, spots: readonly Spot[], judged: (ply: number) => boolean): Record<number, Praise> {
   const labels: Record<number, Praise> = {};
+  const praised = new Set<string>();
   for (let ply = 0; ply + 1 < spots.length; ply++) {
     const from = spots[ply]!;
     if (!from.played || judged(ply) || spots[ply + 1]!.end === 'mate') continue;
@@ -233,7 +235,13 @@ export function labelsOf(record: EngineRecord, spots: readonly Spot[], judged: (
     const after = evalAt(record, spots, ply + 1, true);
     if (!before || !after) continue;
     const move = { fen: from.fen, turn: from.turn, played: from.played, before, after, previous: previousOf(spots, ply) };
-    const kind = positive(move);
+    let kind = positive(move);
+    // A position that comes back (a perpetual, a repetition) is found once: the second time the move is only the best.
+    if (kind === 'great' || kind === 'brilliant') {
+      const key = `${sameKey(from.fen)} ${from.played}`;
+      if (praised.has(key)) kind = isFirst(move) ? 'best' : null;
+      praised.add(key);
+    }
     if (!kind) continue;
     const other = before.others?.[0];
     const second = other ? sanLine(from.fen, other.line, 1)[0] : undefined;

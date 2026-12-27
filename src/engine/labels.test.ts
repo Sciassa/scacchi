@@ -4,7 +4,7 @@ import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 import { describe, expect, it } from 'vitest';
 
-import { asGood, choices, offered, positive, recaptures, winsMaterial, worthThreeLines, type Played } from './labels';
+import { asGood, choices, escapes, offered, positive, recaptures, sameKey, winsMaterial, worthThreeLines, type Played } from './labels';
 import type { Found } from './uci';
 
 /** The position after these moves, and the next move of the list as chessops writes it. */
@@ -96,6 +96,23 @@ describe('recaptures and forced moves', () => {
     expect(winsMaterial(INITIAL_FEN, 'e2e4')).toBe(false);
   });
 
+  it('knows a piece that only steps away from a cheaper one attacking it', () => {
+    // 3...Ba5 4.b4: the pawn hits the bishop, and 4...Bb6 takes it away.
+    const hit = 'rnbqk1nr/pppp1ppp/8/b3p3/1P2P3/2P2N2/P2P1PPP/RNBQKB1R b KQkq - 0 4';
+    expect(escapes(hit, 'a5b6')).toBe(true);
+    // Taking the pawn is another matter, and so is a piece nobody attacks.
+    expect(escapes(hit, 'a5b4')).toBe(false);
+    expect(escapes(hit, 'g8f6')).toBe(false);
+    // A rook under a knight goes; a knight attacked by a knight, or a bishop by a rook, is not chased by less.
+    expect(escapes('4k3/8/8/8/8/2n5/8/R3K3 w - - 0 1', 'a1a8')).toBe(false);
+    expect(escapes('4k3/8/8/8/1n6/8/R7/4K3 w - - 0 1', 'a2a8')).toBe(true);
+    expect(escapes('4k3/8/8/8/1n6/8/N7/4K3 w - - 0 1', 'a2c1')).toBe(false);
+    expect(escapes('4k3/8/8/8/8/8/B3r3/5K2 w - - 0 1', 'a2b1')).toBe(false);
+    // The king attacks, but is not a cheaper piece; pawns and kings do not escape.
+    expect(escapes('8/8/8/8/8/1k6/R7/4K3 w - - 0 1', 'a2a8')).toBe(false);
+    expect(escapes(INITIAL_FEN, 'e2e4')).toBe(false);
+  });
+
   it('counts the legal moves', () => {
     expect(choices(INITIAL_FEN)).toBe(20);
     // After 16.Qb8+ Black has one move.
@@ -145,6 +162,33 @@ describe('the positive labels', () => {
     expect(positive({ fen: forced.fen, turn: 'black', played: forced.uci, before: found(forced.uci, 9000, 9000), after: { mate: 1 } })).toBeNull();
   });
 
+  it('not Grande mossa for a piece that only steps away from a cheaper attacker', () => {
+    // 4...Bb6: the only move that keeps the bishop, and anyone sees it.
+    const fen = 'rnbqk1nr/pppp1ppp/8/b3p3/1P2P3/2P2N2/P2P1PPP/RNBQKB1R b KQkq - 0 4';
+    const retreat: Played = { fen, turn: 'black', played: 'a5b6', before: found('a5b6', 0, 250), after: { cp: 0 } };
+    expect(positive(retreat)).toBe('best');
+    // The same numbers for a move that is not a retreat are a Grande mossa.
+    expect(positive({ ...retreat, played: 'g8f6', before: found('g8f6', 0, 250) })).toBe('great');
+    expect(worthThreeLines({ fen, played: 'a5b6', turn: 'black' }, 'a5b6', null, 'black')).toBe(false);
+  });
+
+  it('not Geniale for a rook given to reach a dead draw that was there anyway', () => {
+    // 66...Rxh7+ Kxh7: king against king. The second choice drew as well.
+    const fen = '7r/6KP/8/8/6k1/8/8/8 b - - 4 66';
+    const draw: Played = { fen, turn: 'black', played: 'h8h7', before: found('h8h7', 0, 0), after: { cp: 0 } };
+    expect(offered(fen, 'h8h7')).toBe(4);
+    expect(positive(draw)).toBe('best');
+    // Within two points either way it is the same draw.
+    expect(positive({ ...draw, before: found('h8h7', 0, 15), after: { cp: -10 } })).toBe('best');
+    // When the second choice loses, giving the rook is what saves the game.
+    expect(positive({ ...draw, before: found('h8h7', 0, 400) })).toBe('brilliant');
+  });
+
+  it('a level position after a sacrifice is still Geniale when the mover comes out ahead', () => {
+    // The knight of Morphy with the second choice level: the sacrifice is what wins.
+    expect(positive(move({ before: found(knight.uci, 300, 0), after: { cp: 300 } }))).toBe('brilliant');
+  });
+
   it('for Black the percentages are Black\u2019s', () => {
     const reply = at(OPERA, 19); // 10...cxb5
     // For White +300 before and after: Black has 25%, so nothing brilliant; it is simply the first choice.
@@ -154,6 +198,13 @@ describe('the positive labels', () => {
   it('a move that is not the first choice and offers nothing has no label', () => {
     const quiet = at(OPERA, 16);
     expect(positive({ fen: quiet.fen, turn: 'white', played: quiet.uci, before: found('a2a3', 150, 140), after: { cp: 150 } })).toBeNull();
+  });
+});
+
+describe('a position that comes back', () => {
+  it('is the same whatever the move number', () => {
+    expect(sameKey('8/p3Q2p/6pk/8/3q4/5B2/P2r1PKP/8 w - - 7 40')).toBe(sameKey('8/p3Q2p/6pk/8/3q4/5B2/P2r1PKP/8 w - - 11 42'));
+    expect(sameKey('8/p3Q2p/6pk/8/3q4/5B2/P2r1PKP/8 w - - 7 40')).not.toBe(sameKey('8/p3Q2p/6pk/8/3q4/5B2/P2r1PKP/8 b - - 7 40'));
   });
 });
 

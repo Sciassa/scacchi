@@ -45,10 +45,14 @@ function load(): NonNullable<typeof loading> {
 /**
  * The transport of the demo. With `fallback`, what the sample does not know
  * (the login itself) goes on to the network; without, nothing ever leaves.
+ * With `events`, the stream of events of the account saved in this browser
+ * goes there, and only that: it says when a game is being played, so that
+ * the demo closes too.
  */
-export function demoTransport(fallback?: Transport): Transport {
+export function demoTransport(fallback?: Transport, events?: Transport): Transport {
   let ready: Transport | null = null;
   return async (url, init) => {
+    if (events && /\/api\/stream\/event(\?|$)/.test(url)) return events(url, init);
     // The login is never the sample's business: no need to load it for that.
     if (fallback && /\/api\/(token|account)(\?|$)/.test(url)) return fallback(url, init);
     return (ready ??= (await load()).transport(fallback))(url, init);

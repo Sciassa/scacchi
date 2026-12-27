@@ -16,7 +16,9 @@ export const hub: {
   elsewhere: boolean;
   /** The connection is lost and is being tried again. */
   down: boolean;
-} = $state({ live: false, elsewhere: false, down: false });
+  /** This tab is the one that holds the stream, live or not: the others ask it what is going on. */
+  holds: boolean;
+} = $state({ live: false, elsewhere: false, down: false, holds: false });
 
 type Listener = (event: { type: string } & Record<string, unknown>) => void;
 
@@ -96,6 +98,7 @@ function shut(): void {
 function hold(mine: number): Promise<void> {
   if (mine !== epoch || !wanted) return Promise.resolve();
   hub.elsewhere = false;
+  hub.holds = true;
   open();
   return new Promise<void>((resolve) => {
     release = () => {
@@ -109,6 +112,7 @@ function stolen(mine: number): void {
   if (mine !== epoch) return;
   release = null;
   shut();
+  hub.holds = false;
   hub.elsewhere = true;
   for (const listener of [...lost]) listener();
   // In line again: when the other tab closes, this one takes the stream back.
@@ -152,6 +156,7 @@ export function stopEvents(): void {
   wanted = false;
   epoch++;
   shut();
+  hub.holds = false;
   hub.elsewhere = false;
   release?.();
   waiters = [];
