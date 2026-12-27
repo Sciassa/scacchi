@@ -23,7 +23,7 @@ export const SECTIONS: readonly Section[] = [
   { id: 'rivedi', label: 'Rivedi', icon: 'binoculars', ready: true },
   { id: 'allenati', label: 'Allenati', icon: 'barbell', ready: true },
   { id: 'aperture', label: 'Aperture', icon: 'tree-structure', ready: true },
-  { id: 'osserva', label: 'Osserva', icon: 'broadcast', ready: false },
+  { id: 'osserva', label: 'Osserva', icon: 'broadcast', ready: true },
   { id: 'aspetto', label: 'Aspetto', icon: 'palette', ready: true },
 ];
 

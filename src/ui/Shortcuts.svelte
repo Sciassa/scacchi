@@ -11,7 +11,7 @@
     { keys: ['Esc'], does: 'Chiudi una finestra o annulla una promozione' },
     { keys: ['←', '↑', '↓', '→'], does: 'Sulla scacchiera: sposta il cursore' },
     { keys: ['Invio'], does: 'Sulla scacchiera: prendi il pezzo, poi posalo' },
-    { keys: ['←', '→'], does: 'In una partita rivista: mossa prima, mossa dopo' },
+    { keys: ['←', '→'], does: 'In una partita rivista o osservata: mossa prima, mossa dopo' },
     { keys: ['Spazio'], does: 'In una partita rivista: falla scorrere' },
     { keys: ['Invio'], does: 'In un esercizio finito: passa al prossimo' },
     { keys: ['←'], does: 'In un’apertura: una mossa indietro' },

@@ -91,7 +91,7 @@ Formato ndjson: un oggetto JSON per riga, righe vuote ogni 7 secondi circa per t
 | Finali | `https://tablebase.lichess.org/standard?fen=` | fino a 7 pezzi, senza token. `category` della posizione vista da chi muove; quella di ogni mossa descrive la posizione **dopo** la mossa, vista dall'avversario: va invertita. `moves` è ordinato dalla migliore |
 | Valutazioni pronte | `GET /api/cloud-eval?fen=` | 404 se la posizione non c'è. `pvs` con `cp` o `mate`, dal punto di vista del Bianco, e `moves` in UCI |
 | Studi | `POST /api/study` (`name`, `visibility=private` e gli altri campi obbligatori), `POST /api/study/{id}/import-pgn` (crea capitoli), `POST /api/study/{id}/{capitolo}/moves` (sostituisce le mosse), `GET /api/study/{id}.pgn`, `GET /api/study/by/{utente}` (ndjson) | massimo 64 capitoli per studio, 30 studi nuovi al giorno. Il PGN esportato porta `ChapterURL`, da cui si legge l'id del capitolo, e l'intestazione `Last-Modified` |
-| Tornei | `GET /api/broadcast/top` (`active`, `past`), `GET /api/broadcast/-/-/{turno}` (`games` con `fen`, `lastMove`, `players` con `clock`, `status`), `GET /api/stream/broadcast/round/{turno}.pgn` | senza login per i tornei pubblici. Lo stream manda prima tutte le partite, poi a ogni mossa il PGN intero di quella partita |
+| Tornei | `GET /api/broadcast/top` (`active`, `past`), `GET /api/broadcast/-/-/{turno}` (`games` con `fen`, `lastMove`, `players` con `clock`, `status`), `GET /api/stream/broadcast/round/{turno}.pgn` | `broadcast/top` non chiede permessi. Il turno e lo stream sono segnati `study:read` nella specifica: con un token senza quel permesso non li chiediamo. Lo stream (`application/x-chess-pgn`) manda prima tutte le partite, poi a ogni mossa il PGN intero di quella partita, con `[%clk]` e a volte `[%eval]` nei commenti; l'id della partita si legge da `GameURL`. `players[].clock` nel JSON del turno è in **centesimi di secondo**. `GET /api/broadcast/round/{turno}.pgn` dà tutto il turno in una volta: serve per un turno finito |
 
 Le risposte delle aperture si tengono in IndexedDB (`cache`) per qualche giorno: cambiano poco e si risparmiano richieste.
 
@@ -107,7 +107,7 @@ Verificato sulla specifica ufficiale (`doc/specs`) per le aperture e gli Studi:
 
 - **CORS:** `lichess.org` ammette `Authorization` e `Content-Type` (quindi anche il POST in JSON dei puzzle); `explorer.lichess.org` ammette `Authorization`, solo GET; `tablebase.lichess.org` non ammette `Authorization`.
 - **Esploratore:** `masters` risponde a chiunque; `lichess` e `player` rispondono **401 senza token**, con una pagina HTML di nginx e non con JSON: un 401 dell'esploratore non significa che il token sia morto e non deve far uscire l'utente.
-- **Senza token** rispondono: `puzzle/batch`, `puzzle/daily`, `cloud-eval`, `broadcast/top`, lo stream di un turno pubblico, la tablebase, `game/export/{id}`.
+- **Senza token** rispondono: `puzzle/batch`, `puzzle/daily`, `cloud-eval`, `broadcast/top`, la tablebase, `game/export/{id}`.
 - `/api/games/user/{utente}` da un centro dati e senza token ha risposto 404: con il token dell'utente non è stato possibile provarlo.
 - Un lotto di puzzle chiesto senza token è lo stesso per un po' di tempo, qualunque sia `nb`.
 - `clocks` ha spesso una voce in più delle mosse; `analysis` una in meno quando la partita finisce con il matto; una mossa che porta al matto forzato ha `mate` al posto di `eval` e il commento «Checkmate is now unavoidable».

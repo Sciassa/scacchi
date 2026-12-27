@@ -34,7 +34,20 @@ export interface LiveStream {
   close(): void;
 }
 
-export function openStream(path: string, handlers: StreamHandlers): LiveStream {
+export interface StreamOptions {
+  /** What is asked for: ndjson unless said otherwise. */
+  readonly accept?: string;
+  /** How the body is read: `onMessage` for each thing that arrives, `onBeat` for every sign of life. */
+  readonly read?: (body: ReadableStream<Uint8Array>, onMessage: (value: unknown) => void, onBeat: () => void) => Promise<void>;
+  /** How long a silence means a dead connection. Streams that send no empty lines need more patience. */
+  readonly silence?: number;
+  /** Asked before every connection, the first and each one after: false closes the stream for good (`refused(0)`). */
+  readonly gate?: () => boolean;
+}
+
+export function openStream(path: string, handlers: StreamHandlers, options: StreamOptions = {}): LiveStream {
+  const silence = options.silence ?? SILENCE_LIMIT;
+  const read = options.read ?? readNdjson;
   let closed = false;
   let attempt = 0;
   let abort: AbortController | null = null;
@@ -46,7 +59,7 @@ export function openStream(path: string, handlers: StreamHandlers): LiveStream {
   const beat = (): void => {
     lastBeat = performance.now();
     clearTimeout(watchdog);
-    watchdog = setTimeout(() => abort?.abort(), SILENCE_LIMIT);
+    watchdog = setTimeout(() => abort?.abort(), silence);
   };
 
   const again = (): void => {
@@ -63,12 +76,17 @@ export function openStream(path: string, handlers: StreamHandlers): LiveStream {
     if (closed) return;
     clearTimeout(retry);
     retry = undefined;
+    if (options.gate && !options.gate()) {
+      close();
+      handlers.refused?.(0);
+      return;
+    }
     const mine = (abort = new AbortController());
     live = false;
     beat();
     try {
       const response = await send(addressOf(path), {
-        headers: { Accept: 'application/x-ndjson', ...authorization() },
+        headers: { Accept: options.accept ?? 'application/x-ndjson', ...authorization() },
         signal: mine.signal,
       });
       if (closed || abort !== mine) return;
@@ -92,7 +110,7 @@ export function openStream(path: string, handlers: StreamHandlers): LiveStream {
       attempt = 0;
       beat();
       handlers.open?.();
-      await readNdjson(
+      await read(
         response.body,
         (value) => {
           if (!closed && abort === mine) handlers.message(value);
@@ -118,7 +136,7 @@ export function openStream(path: string, handlers: StreamHandlers): LiveStream {
     if (retry !== undefined) {
       attempt = 0;
       void connect();
-    } else if (live && performance.now() - lastBeat > SILENCE_LIMIT) {
+    } else if (live && performance.now() - lastBeat > silence) {
       // Timers sleep with the computer: the silence was not noticed in time.
       abort?.abort();
     }

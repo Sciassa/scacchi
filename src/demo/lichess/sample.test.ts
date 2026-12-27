@@ -410,9 +410,20 @@ describe('a broadcast', () => {
   }
 
   it('is listed, and its round has every board with position, players and result', () => {
-    const top = ask(sample, 'GET', '/api/broadcast/top').json as { active: { tour: { name: string }; round: { id: string } }[]; past: { currentPageResults: unknown[] } };
+    const top = ask(sample, 'GET', '/api/broadcast/top').json as {
+      active: { tour: { name: string }; round: { id: string; ongoing?: boolean; startsAt?: number; finishedAt?: number } }[];
+      past: { currentPageResults: { round: { finishedAt?: number } }[] };
+    };
     expect(top.active.length).toBeGreaterThan(0);
     expect(Array.isArray(top.past.currentPageResults)).toBe(true);
+    // The list leads to the round that can be opened, and that round is being played.
+    expect(top.active[0]!.round).toMatchObject({ id: sample.broadcast.roundId, ongoing: true });
+    expect(top.active[0]!.round.finishedAt).toBeUndefined();
+    expect(top.active.filter((entry) => entry.round.id === sample.broadcast.roundId)).toHaveLength(1);
+    // Times keep their distance from now: what was about to begin still is, what had ended has.
+    const now = NOW;
+    expect(top.active.some((entry) => !entry.round.ongoing && (entry.round.startsAt ?? 0) > now)).toBe(true);
+    expect(top.past.currentPageResults.every((entry) => (entry.round.finishedAt ?? 0) < now)).toBe(true);
     const round = ask(sample, 'GET', `/api/broadcast/-/-/${sample.broadcast.roundId}`).json as Round;
     expect(round.games.length).toBeGreaterThanOrEqual(8);
     expect(round.round.ongoing).toBe(true);
@@ -445,7 +456,24 @@ describe('a broadcast', () => {
     expect(short.broadcast.live).toBe(false);
     const round = ask(short, 'GET', `/api/broadcast/-/-/${short.broadcast.roundId}`).json as Round;
     expect(round.games.every((game) => game.status !== '*' || true)).toBe(true);
-    expect(round.round.ongoing).toBe(false);
+    expect(round.round).toMatchObject({ finished: true });
+    expect(round.round.ongoing).toBeUndefined();
+  });
+
+  it('passes on the clocks and the evaluations that Lichess wrote in the PGN', () => {
+    const fresh = sampleOf();
+    const pgn = fresh.broadcast.pgn(fresh.broadcast.boards[0]!);
+    expect(pgn).toMatch(/\{ \[%eval -?[\d.#]+\] \[%clk [\d:]+\] \}/);
+    const game = parsePgn(pgn)[0]!;
+    expect([...game.moves.mainline()].length).toBe(fresh.broadcast.boards[0]!.ply);
+  });
+
+  it('gives a round and its moves only to who may read Studies', () => {
+    const want = (path: string): string | null => scopeFor({ method: 'GET', host: 'lichess', path, query: new URLSearchParams(), body: '' });
+    expect(want('/api/broadcast/top')).toBeNull();
+    expect(want('/api/broadcast/-/-/RCK2444P')).toBe('study:read');
+    expect(want('/api/broadcast/round/RCK2444P.pgn')).toBe('study:read');
+    expect(want('/api/stream/broadcast/round/RCK2444P.pgn')).toBe('study:read');
   });
 });
 
