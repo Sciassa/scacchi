@@ -3,3 +3,9 @@ dist/
 *.local
 .DS_Store
 e2e/shots/
+
+# Answers of Lichess kept by tools/record-sample.mjs
+.sample-cache/
+
+# The sample Lichess built for the browser checks
+e2e/.cache/

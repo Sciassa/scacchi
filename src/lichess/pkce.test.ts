@@ -25,7 +25,7 @@ describe('PKCE', () => {
       redirect_uri: 'https://sciassa.github.io/scacchi/',
       code_challenge_method: 'S256',
       code_challenge: 'abc',
-      scope: 'board:play challenge:read challenge:write',
+      scope: 'board:play challenge:read challenge:write puzzle:read puzzle:write study:read study:write',
       state: 'xyz',
     });
   });

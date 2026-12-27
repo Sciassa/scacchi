@@ -79,7 +79,7 @@ export function launch(fake) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/proxy/i.test(name)));
   return chromium.launch({
     env,
-    args: ['--no-proxy-server', `--host-resolver-rules=MAP lichess.org 127.0.0.1:${fake.port}, MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1`],
+    args: ['--no-proxy-server', `--host-resolver-rules=MAP lichess.org 127.0.0.1:${fake.port}, MAP explorer.lichess.org 127.0.0.1:${fake.port}, MAP tablebase.lichess.org 127.0.0.1:${fake.port}, MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1`],
   });
 }
 

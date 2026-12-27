@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { connectSession, LichessError, pauseLeft, reasonOf, request, resetQueue } from './http.svelte';
+import { connectSession, LichessError, longPost, LongPostRefused, pauseLeft, reasonOf, request, requestLines, resetQueue } from './http.svelte';
 
 interface Call {
   readonly url: string;
   readonly init: RequestInit;
   answer: (status: number, body?: unknown) => void;
+  /** Answers 200 with a body that stays open. */
+  open: () => ReadableStreamDefaultController<Uint8Array>;
   fail: () => void;
 }
+
+const line = (value: unknown): Uint8Array => new TextEncoder().encode(`${JSON.stringify(value)}\n`);
 
 let calls: Call[];
 
@@ -27,6 +31,19 @@ beforeEach(() => {
           url,
           init,
           answer: (status, body = { ok: true }) => resolve(json(status, body)),
+          open: () => {
+            let controller!: ReadableStreamDefaultController<Uint8Array>;
+            const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+            init.signal?.addEventListener('abort', () => {
+              try {
+                controller.error(new DOMException('aborted', 'AbortError'));
+              } catch {
+                // already closed
+              }
+            });
+            resolve(new Response(body, { status: 200 }));
+            return controller;
+          },
           fail: () => reject(new TypeError('Failed to fetch')),
         };
         init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
@@ -155,5 +172,188 @@ describe('the queue of requests to Lichess', () => {
     expect(reasonOf({ error: { time: ['Invalid time'], rated: ['No'] } })).toBe('Invalid time No');
     expect(reasonOf('plain text')).toBe('plain text');
     expect(reasonOf(null)).toBe('');
+  });
+});
+
+const path = (call: Call): string => call.url.replace('https://lichess.org', '');
+
+describe('more than one host, and requests that can be withdrawn', () => {
+  it('sends the token to Lichess and to the explorer, never to the tablebase', async () => {
+    void request('/api/account');
+    void request('/player', { host: 'explorer', query: { player: 'me', color: 'white', fen: undefined, speeds: 'rapid,classical' } });
+    void request('/standard', { host: 'tablebase', query: { fen: '8/8/8/8/8/2k5/2p5/2K5 w - - 0 1' } });
+    for (let i = 0; i < 3; i++) {
+      calls[i]!.answer(200, {});
+      await flush();
+    }
+    expect(calls.map((c) => c.url)).toEqual([
+      'https://lichess.org/api/account',
+      'https://explorer.lichess.org/player?player=me&color=white&speeds=rapid%2Cclassical',
+      'https://tablebase.lichess.org/standard?fen=8%2F8%2F8%2F8%2F8%2F2k5%2F2p5%2F2K5+w+-+-+0+1',
+    ]);
+    const tokens = calls.map((c) => new Headers(c.init.headers).get('authorization'));
+    expect(tokens).toEqual(['Bearer lio_test', 'Bearer lio_test', null]);
+  });
+
+  it('a 401 from the explorer does not log the person out', async () => {
+    const unauthorized = vi.fn();
+    connectSession({ token: () => 'lio_test', unauthorized });
+    const refused = request('/player', { host: 'explorer' });
+    calls[0]!.answer(401, {});
+    await expect(refused).rejects.toMatchObject({ kind: 'auth' });
+    expect(unauthorized).not.toHaveBeenCalled();
+  });
+
+  it('withdraws a request that is waiting, and one that is in flight', async () => {
+    const stop = new AbortController();
+    const first = request('/api/account', { signal: stop.signal });
+    const second = request('/api/account/playing', { signal: stop.signal });
+    const third = request('/api/games/user/me');
+    const failed = Promise.all([expect(first).rejects.toMatchObject({ kind: 'cancelled' }), expect(second).rejects.toMatchObject({ kind: 'cancelled' })]);
+    stop.abort();
+    await failed;
+    await flush();
+    expect(calls.map(path)).toEqual(['/api/account', '/api/games/user/me']);
+    calls[1]!.answer(200, []);
+    await third;
+  });
+
+  it('what is fetched in the background waits for everything else', async () => {
+    const order: string[] = [];
+    void request('/api/account').then(() => order.push('first'));
+    void request('/api/games/user/me', { priority: 'background' }).then(() => order.push('background'));
+    void request('/api/puzzle/dashboard/30').then(() => order.push('rest'));
+    for (let i = 0; i < 3; i++) {
+      calls[i]!.answer(200, {});
+      await flush();
+    }
+    expect(order).toEqual(['first', 'rest', 'background']);
+  });
+
+  it('reads a long answer line by line, and holds the queue until it ends', async () => {
+    const seen: unknown[] = [];
+    const list = requestLines('/api/games/user/me', (value) => seen.push(value), { query: { max: 50 }, priority: 'background' });
+    const next = request('/api/account');
+    expect(new Headers(calls[0]!.init.headers).get('accept')).toBe('application/x-ndjson');
+    const body = calls[0]!.open();
+    body.enqueue(line({ id: 'a' }));
+    await flush();
+    expect(seen).toEqual([{ id: 'a' }]);
+    expect(calls).toHaveLength(1);
+    body.enqueue(line({ id: 'b' }));
+    body.close();
+    await list;
+    expect(seen).toEqual([{ id: 'a' }, { id: 'b' }]);
+    await flush();
+    expect(calls).toHaveLength(2);
+    calls[1]!.answer(200, {});
+    await next;
+  });
+
+  it('a long answer gives way to a move, and says it was interrupted', async () => {
+    const seen: unknown[] = [];
+    const list = requestLines('/api/games/user/me', (value) => seen.push(value));
+    const body = calls[0]!.open();
+    body.enqueue(line({ id: 'a' }));
+    await flush();
+    const cut = expect(list).rejects.toMatchObject({ kind: 'interrupted' });
+    const move = request('/api/board/game/g/move/e2e4', { method: 'POST', priority: 'move' });
+    await cut;
+    await flush();
+    expect(path(calls[1]!)).toBe('/api/board/game/g/move/e2e4');
+    calls[1]!.answer(200);
+    await move;
+    expect(seen).toEqual([{ id: 'a' }]);
+    // Nothing is asked again by itself: whoever asked knows where it stopped.
+    await flush();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('a long answer that goes silent is dropped', async () => {
+    const list = requestLines('/api/games/user/me', () => {});
+    calls[0]!.open();
+    const failed = expect(list).rejects.toMatchObject({ kind: 'network' });
+    await vi.advanceTimersByTimeAsync(25_100);
+    await failed;
+  });
+});
+
+describe('a request whose answer stays open', () => {
+  const seek = (): ReturnType<typeof longPost> => longPost('/api/board/seek', { rated: true, time: 10, increment: 0 });
+
+  it('holds the queue only while it leaves, not while Lichess is silent', async () => {
+    const post = seek();
+    const next = request('/api/account');
+    await flush();
+    expect(calls.map(path)).toEqual(['/api/board/seek']);
+    expect(String(calls[0]!.init.body)).toBe('rated=true&time=10&increment=0');
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(calls.map(path)).toEqual(['/api/board/seek', '/api/account']);
+    calls[1]!.answer(200, {});
+    await next;
+    // Ten seconds later Lichess says its first word.
+    await vi.advanceTimersByTimeAsync(8400);
+    const body = calls[0]!.open();
+    await post.started;
+    body.close();
+    await expect(post.done).resolves.toBe('ended');
+  });
+
+  it('is cancelled at once, before Lichess has said anything, and frees the queue', async () => {
+    const post = seek();
+    const next = request('/api/challenge/ai', { method: 'POST', priority: 'game' });
+    await flush();
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(300);
+    post.cancel();
+    await expect(post.started).rejects.toBeInstanceOf(LongPostRefused);
+    await expect(post.done).resolves.toBe('cancelled');
+    expect(calls[0]!.init.signal!.aborted).toBe(true);
+    await flush();
+    expect(calls.map(path)).toEqual(['/api/board/seek', '/api/challenge/ai']);
+    calls[1]!.answer(200, { id: 'g' });
+    await next;
+  });
+
+  it('cancelled while still waiting for its turn, it never leaves', async () => {
+    const first = request('/api/account');
+    const post = seek();
+    post.cancel();
+    calls[0]!.answer(200, {});
+    await first;
+    await expect(post.done).resolves.toBe('cancelled');
+    await flush();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a quick refusal is told with its reason', async () => {
+    const post = seek();
+    await flush();
+    calls[0]!.answer(400, { error: 'Invalid time control' });
+    await expect(post.started).rejects.toMatchObject({ status: 400, reason: 'Invalid time control' });
+    await expect(post.done).resolves.toBe('broken');
+  });
+
+  it('a 429 stops everything for a minute', async () => {
+    const post = seek();
+    await flush();
+    calls[0]!.answer(429, { error: 'Too many requests' });
+    await expect(post.started).rejects.toMatchObject({ status: 429 });
+    expect(pauseLeft()).toBe(60_000);
+    await expect(seek().started).rejects.toMatchObject({ status: 429 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('passes on what Lichess says, and ends when Lichess closes', async () => {
+    const seen: unknown[] = [];
+    const post = longPost('/api/challenge/amica', { keepAliveStream: true }, (value) => seen.push(value));
+    await flush();
+    const body = calls[0]!.open();
+    await post.started;
+    body.enqueue(line({ id: 'abc' }));
+    body.enqueue(line({ done: 'accepted' }));
+    body.close();
+    await expect(post.done).resolves.toBe('ended');
+    expect(seen).toEqual([{ id: 'abc' }, { done: 'accepted' }]);
   });
 });

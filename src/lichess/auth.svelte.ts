@@ -5,10 +5,10 @@
  * Lichess has no refresh tokens: when a token stops working we forget it
  * and ask to log in again.
  */
-import { connectSession, LichessError, request } from './http.svelte';
+import { addressOf, connectSession, LichessError, request, send, slot } from './http.svelte';
 import { authorizeUrl, challengeFor, randomString, readReturn, redirectUri, withoutReturn } from './pkce';
 import { demoRequested } from './mode';
-import { CLIENT_ID } from './config';
+import { ALL_SCOPES, CLIENT_ID, SCOPES, type Scope } from './config';
 
 export interface Rating {
   readonly rating: number;
@@ -27,11 +27,13 @@ const PENDING = 'scacchi:oauth';
 
 export const auth: {
   me: Me | null;
+  /** What the token may do. A token from before the other sections can only play. */
+  scopes: readonly string[];
   /** True between the return from Lichess and the token. */
   busy: boolean;
   /** Why the last attempt failed, in words for the user. Empty when all is well. */
   problem: string;
-} = $state({ me: null, busy: false, problem: '' });
+} = $state({ me: null, scopes: [], busy: false, problem: '' });
 
 let token: string | null = null;
 let leaving = false;
@@ -44,6 +46,15 @@ export function onSessionChange(listener: () => void): () => void {
 }
 
 export const loggedIn = (): boolean => token !== null;
+
+/** True when the token has every one of these permissions. */
+export const can = (...scopes: readonly Scope[]): boolean => scopes.every((scope) => auth.scopes.includes(scope));
+
+/** Lichess said the token lacks these, whatever we believed: remember it, so the section asks. */
+export function scopesMissing(...scopes: readonly Scope[]): void {
+  auth.scopes = auth.scopes.filter((scope) => !scopes.includes(scope as Scope));
+  save();
+}
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
@@ -68,7 +79,7 @@ export function readMe(value: unknown): Me | null {
 
 function save(): void {
   try {
-    if (token) localStorage.setItem(STORE, JSON.stringify({ token, me: auth.me }));
+    if (token) localStorage.setItem(STORE, JSON.stringify({ token, me: auth.me, scopes: auth.scopes }));
     else localStorage.removeItem(STORE);
   } catch {
     // Storage is full or forbidden: the login lasts as long as the page.
@@ -79,14 +90,16 @@ function forget(problem = ''): void {
   const was = token !== null;
   token = null;
   auth.me = null;
+  auth.scopes = [];
   auth.problem = problem;
   save();
   if (was) for (const listener of onChange) listener();
 }
 
-function accept(next: string, me: Me): void {
+function accept(next: string, me: Me, scopes: readonly string[]): void {
   token = next;
   auth.me = me;
+  auth.scopes = scopes;
   auth.problem = '';
   save();
   for (const listener of onChange) listener();
@@ -94,11 +107,13 @@ function accept(next: string, me: Me): void {
 
 function load(): void {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE) ?? 'null') as { token?: unknown; me?: unknown } | null;
+    const raw = JSON.parse(localStorage.getItem(STORE) ?? 'null') as { token?: unknown; me?: unknown; scopes?: unknown } | null;
     const me = readMe(raw?.me);
     if (raw && typeof raw.token === 'string' && raw.token && me) {
       token = raw.token;
       auth.me = me;
+      // Saved before the other sections existed: it was asked only what playing needs.
+      auth.scopes = Array.isArray(raw.scopes) ? raw.scopes.filter((scope): scope is string => typeof scope === 'string') : [...SCOPES];
     }
   } catch {
     token = null;
@@ -124,14 +139,18 @@ export async function refreshAccount(): Promise<void> {
   }
 }
 
-/** Sends the user to Lichess to grant the permissions. */
+/**
+ * Sends the user to Lichess to grant the permissions: all of them, so it
+ * happens once. Who is already logged in keeps the old token until the new
+ * one arrives: if they say no, everything they had goes on working.
+ */
 export async function login(): Promise<void> {
   auth.problem = '';
   try {
     const verifier = randomString();
     const state = randomString(16);
-    sessionStorage.setItem(PENDING, JSON.stringify({ verifier, state, back: location.hash }));
-    location.assign(authorizeUrl(redirectUri(), await challengeFor(verifier), state));
+    sessionStorage.setItem(PENDING, JSON.stringify({ verifier, state, back: location.hash, scopes: ALL_SCOPES }));
+    location.assign(authorizeUrl(redirectUri(), await challengeFor(verifier), state, ALL_SCOPES));
   } catch {
     auth.problem = 'Questo browser non permette l’accesso sicuro a Lichess. Prova con un browser aggiornato.';
   }
@@ -139,6 +158,7 @@ export async function login(): Promise<void> {
 
 const PROBLEMS = {
   denied: 'Non hai dato il permesso su Lichess: senza non si può giocare da qui. Puoi riprovare quando vuoi.',
+  deniedMore: 'Non hai dato il permesso in più su Lichess. Tutto il resto continua a funzionare; puoi riprovare quando vuoi.',
   interrupted: 'L’accesso si è interrotto a metà. Riprova.',
   expired: 'Il codice di accesso è scaduto o è già stato usato. Riprova.',
   offline: 'Non riesco a raggiungere Lichess. Controlla la connessione e riprova.',
@@ -164,6 +184,7 @@ export function startSession(): void {
     const had = token;
     token = null;
     auth.me = null;
+    auth.scopes = [];
     load();
     if (had !== token) for (const listener of onChange) listener();
   });
@@ -180,7 +201,7 @@ export function startSession(): void {
   history.replaceState(null, '', location.pathname + withoutReturn(location.search) + hash);
 
   if (back.type === 'error') {
-    auth.problem = back.error === 'access_denied' ? PROBLEMS.denied : PROBLEMS.interrupted;
+    auth.problem = back.error !== 'access_denied' ? PROBLEMS.interrupted : token ? PROBLEMS.deniedMore : PROBLEMS.denied;
     return;
   }
   const verifier = typeof pending?.verifier === 'string' ? pending.verifier : '';
@@ -189,10 +210,17 @@ export function startSession(): void {
     auth.problem = PROBLEMS.interrupted;
     return;
   }
-  void exchange(back.code, verifier);
+  const scopes = Array.isArray(pending?.scopes) ? pending.scopes.filter((scope): scope is string => typeof scope === 'string') : [...SCOPES];
+  void exchange(back.code, verifier, scopes);
 }
 
-async function exchange(code: string, verifier: string): Promise<void> {
+/** Tells Lichess to forget a token that has just been replaced. Nobody waits for the answer. */
+function revoke(old: string): void {
+  void slot(() => send(addressOf('/api/token'), { method: 'DELETE', headers: { Authorization: `Bearer ${old}` } }).catch(() => undefined));
+}
+
+async function exchange(code: string, verifier: string, scopes: readonly string[]): Promise<void> {
+  const before = token;
   auth.busy = true;
   try {
     const answer = await request<{ access_token?: unknown }>('/api/token', {
@@ -208,20 +236,22 @@ async function exchange(code: string, verifier: string): Promise<void> {
     if (typeof answer?.access_token !== 'string' || !answer.access_token) throw new LichessError('refused', 400);
     token = answer.access_token;
     try {
-      accept(token, await fetchMe());
+      accept(token, await fetchMe(), scopes);
+      if (before && before !== token) revoke(before);
     } catch (error) {
       const offline = error instanceof LichessError && error.kind === 'network';
       forget(offline ? PROBLEMS.offline : PROBLEMS.token);
     }
   } catch (error) {
-    token = null;
+    // The token we had, if any, is still good.
+    token = before;
     auth.problem = error instanceof LichessError && error.kind === 'refused' ? PROBLEMS.expired : PROBLEMS.offline;
   } finally {
     auth.busy = false;
   }
 }
 
-function takePending(): { verifier?: unknown; state?: unknown; back?: unknown } | null {
+function takePending(): { verifier?: unknown; state?: unknown; back?: unknown; scopes?: unknown } | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as unknown;
     sessionStorage.removeItem(PENDING);

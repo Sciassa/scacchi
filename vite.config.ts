@@ -5,16 +5,17 @@ import { defineConfig } from 'vitest/config';
 /**
  * The published app must not load anything from other origins. The policy is
  * added only to the production build: the dev server needs inline scripts.
- * The only other origin the app may talk to is Lichess, and only with fetch.
+ * The only other origins the app may talk to are the three hosts of Lichess
+ * (the site, the opening explorer, the tablebase), and only with fetch.
  */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self' https://lichess.org",
-  "worker-src 'self' blob:",
+  "connect-src 'self' https://lichess.org https://explorer.lichess.org https://tablebase.lichess.org",
+  "worker-src 'self'",
   "base-uri 'self'",
   "form-action 'none'",
 ].join('; ');

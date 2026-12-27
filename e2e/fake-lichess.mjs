@@ -24,13 +24,24 @@ import { makeFen } from 'chessops/fen';
 import { kingCastlesTo, makeUci, opposite, parseUci } from 'chessops/util';
 import { castlingSide } from 'chessops/chess';
 
+import { loadSample } from './sample.mjs';
+
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'Origin, Authorization, If-Modified-Since, Cache-Control, Content-Type',
   'access-control-allow-methods': 'OPTIONS, GET, POST, PUT, DELETE',
   vary: 'Origin',
 };
-const SCOPES = new Set(['board:play', 'challenge:read', 'challenge:write']);
+/** What each host really allows, read from the real ones: the tablebase takes no `Authorization` at all. */
+const CORS_OF = {
+  lichess: CORS,
+  explorer: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Accept, If-Modified-Since, Cache-Control, X-Requested-With, Authorization', 'access-control-allow-methods': 'GET, OPTIONS' },
+  tablebase: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Accept,If-Modified-Since,Cache-Control,X-Requested-With', 'access-control-allow-methods': 'GET, OPTIONS' },
+};
+const HOSTS = { 'lichess.org': 'lichess', 'explorer.lichess.org': 'explorer', 'tablebase.lichess.org': 'tablebase' };
+export const BASE_SCOPES = ['board:play', 'challenge:read', 'challenge:write'];
+export const ALL_SCOPES = [...BASE_SCOPES, 'puzzle:read', 'puzzle:write', 'study:read', 'study:write'];
+const SCOPES = new Set(ALL_SCOPES);
 const ID = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const randomId = (n) => Array.from(randomBytes(n), (b) => ID[b % ID.length]).join('');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,7 +54,7 @@ function certificate() {
       [
         'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
         '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'),
-        '-subj', '/CN=lichess.org', '-addext', 'subjectAltName=DNS:lichess.org',
+        '-subj', '/CN=lichess.org', '-addext', 'subjectAltName=DNS:lichess.org,DNS:explorer.lichess.org,DNS:tablebase.lichess.org',
       ],
       { stdio: 'ignore' },
     );
@@ -65,6 +76,7 @@ function speedOf(limit, increment) {
 
 export async function startFakeLichess() {
   const tls = certificate();
+  const { SampleLichess, scopeFor } = await loadSample();
   /** @type {any} */
   const fake = {
     port: 0,
@@ -83,7 +95,8 @@ export async function startFakeLichess() {
       amica: { id: 'amica', name: 'Amica', rating: 1490 },
       rivale: { id: 'rivale', name: 'Rivale', rating: 1540 },
     },
-    tokens: new Set(),
+    /** Token to the permissions it was given. */
+    tokens: new Map(),
     codes: new Map(),
     /** Every request answered: { method, path, status, at, auth }. */
     log: [],
@@ -93,6 +106,8 @@ export async function startFakeLichess() {
     latency: 0,
     /** Milliseconds between the empty lines of a stream. */
     keepAlive: 7000,
+    /** Milliseconds of silence before a seek or a kept-alive challenge answers at all: 10 000 on the real site. */
+    firstWord: 0,
     /** Time for the first move of a game against a person. */
     firstMoveMs: 30_000,
     /** Write castling as "king takes rook" in `moves`, as Lichess may. */
@@ -107,6 +122,28 @@ export async function startFakeLichess() {
     seeksCancelled: 0,
     streams: new Set(),
     authorizeRequests: [],
+    /** The most requests ever in flight together, over the three hosts: must stay 1. */
+    together: 0,
+    /** Milliseconds between two versions of an answer that arrives in pieces (the player's openings). */
+    pace: 400,
+    /** Games per second in the export of the player's games; 0 for all at once. */
+    gamesPerSecond: 0,
+    /** Cut the next export of games after this many lines, once. */
+    cutGamesAfter: 0,
+    /** Milliseconds between two moves of the broadcast; 0 leaves them to `fake.broadcastMove()`. */
+    movePace: 0,
+    /** If set, what the next login grants, whatever was asked: a person can untick permissions. */
+    grant: null,
+  };
+  const sampleMe = () => ({ id: fake.account.id, name: fake.account.username });
+  /** A new sample Lichess: the games, puzzles, openings and studies behind the data endpoints. */
+  fake.useSample = (options = {}) => (fake.sample = new SampleLichess({ me: sampleMe(), ...options }));
+  fake.useSample();
+  /** A token Lichess knows, with these permissions: for a browser that logged in before the others existed. */
+  fake.issueToken = (scopes = BASE_SCOPES) => {
+    const token = `lio_${randomId(64)}`;
+    fake.tokens.set(token, new Set(scopes));
+    return token;
   };
 
   /* ---------- steering the answers ---------- */
@@ -130,8 +167,25 @@ export async function startFakeLichess() {
   /* ---------- streams ---------- */
 
   function openStream(req, res, kind, extra = {}) {
-    res.writeHead(200, { ...CORS, 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' });
-    res.flushHeaders();
+    // The real Lichess says nothing about a seek for ten seconds: not even
+    // the headers. `fake.firstWord` is that silence, in milliseconds.
+    const silent = (kind === 'seek' || kind === 'challenge') && fake.firstWord > 0;
+    let started = false;
+    const held = [];
+    const start = () => {
+      if (started || res.destroyed) return;
+      started = true;
+      res.writeHead(200, { ...CORS, 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' });
+      res.flushHeaders();
+      for (const line of held.splice(0)) res.write(line);
+    };
+    const write = (line) => (started ? res.write(line) : held.push(line));
+    let opening;
+    if (silent) {
+      // Accepted and waiting: from here on it no longer counts as a request in flight.
+      res.release?.();
+      opening = setTimeout(start, fake.firstWord);
+    } else start();
     const stream = {
       kind,
       res,
@@ -142,7 +196,7 @@ export async function startFakeLichess() {
       send(value) {
         if (stream.closed || stream.stalled) return;
         const line = `${JSON.stringify(value)}\n`;
-        if (!fake.latency) return void res.write(line);
+        if (!fake.latency) return void write(line);
         // A slow network delays what Lichess says too, and keeps its order.
         const [min, max] = Array.isArray(fake.latency) ? fake.latency : [fake.latency, fake.latency];
         stream.due = Math.max(stream.due ?? 0, Date.now() + min + Math.random() * (max - min));
@@ -155,7 +209,9 @@ export async function startFakeLichess() {
         if (stream.queue.length) return void setTimeout(() => stream.end(), 5);
         stream.closed = true;
         clearInterval(stream.timer);
+        clearTimeout(opening);
         fake.streams.delete(stream);
+        start();
         res.end();
       },
       /** The connection breaks, as when the network goes away. */
@@ -163,6 +219,7 @@ export async function startFakeLichess() {
         if (stream.closed) return;
         stream.closed = true;
         clearInterval(stream.timer);
+        clearTimeout(opening);
         fake.streams.delete(stream);
         res.destroy();
       },
@@ -173,18 +230,19 @@ export async function startFakeLichess() {
       if (!next) return;
       setTimeout(() => {
         stream.queue.shift();
-        if (!stream.closed && !stream.stalled) res.write(next.line);
+        if (!stream.closed && !stream.stalled) write(next.line);
         drain();
       }, Math.max(0, next.due - Date.now()));
     };
     stream.timer = setInterval(() => {
-      if (!stream.stalled) res.write('\n');
+      if (!stream.stalled && started) res.write('\n');
     }, fake.keepAlive);
     // The response, not the request: the request of a POST "closes" as soon as its body is read.
     res.on('close', () => {
       if (stream.closed) return;
       stream.closed = true;
       clearInterval(stream.timer);
+      clearTimeout(opening);
       fake.streams.delete(stream);
       stream.onClientClose?.();
     });
@@ -605,16 +663,51 @@ export async function startFakeLichess() {
   };
 
   const inFlight = new Map();
+  let flying = 0;
+
+  /** Writes an answer of the sample Lichess, pieces and pauses included. */
+  async function sendSample(req, res, answer, cors) {
+    const headers = { ...cors, ...(answer.headers ?? {}) };
+    if (answer.status === 204) {
+      res.writeHead(204, headers);
+      return res.end();
+    }
+    if (answer.lines) {
+      res.writeHead(answer.status, { ...headers, 'content-type': 'application/x-ndjson' });
+      const isGames = req.url.startsWith('/api/games/user/');
+      const cut = isGames ? fake.cutGamesAfter : 0;
+      if (cut) fake.cutGamesAfter = 0;
+      const gap = answer.paced ? fake.pace : isGames && fake.gamesPerSecond ? 1000 / fake.gamesPerSecond : 0;
+      let written = 0;
+      for (const line of answer.lines) {
+        if (res.destroyed) return;
+        if (cut && written === cut) return void req.socket.destroy();
+        // Half a line now and half later, as a network does.
+        const text = `${JSON.stringify(line)}\n`;
+        res.write(text.slice(0, text.length >> 1));
+        if (gap && written > 0) await sleep(gap);
+        res.write(text.slice(text.length >> 1));
+        written++;
+      }
+      return res.end();
+    }
+    if (answer.text !== undefined) {
+      res.writeHead(answer.status, { ...headers, 'content-type': answer.type ?? 'text/plain' });
+      return res.end(answer.text);
+    }
+    return send(res, answer.status, answer.json ?? {}, answer.headers ?? {});
+  }
 
   async function handle(req, res) {
     const url = new URL(req.url, 'https://lichess.org');
     const path = url.pathname;
+    const host = HOSTS[(req.headers.host ?? '').split(':')[0]] ?? 'lichess';
     const line = `${req.method} ${path}`;
-    const entry = { method: req.method, path, status: 0, at: Date.now(), auth: Boolean(req.headers.authorization) };
+    const entry = { method: req.method, path, host, query: url.search, status: 0, at: Date.now(), auth: Boolean(req.headers.authorization) };
     res.on('finish', () => (entry.status = res.statusCode));
 
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, { ...CORS, 'access-control-max-age': '86400' });
+      res.writeHead(204, { ...CORS_OF[host], 'access-control-max-age': '86400' });
       return res.end();
     }
     fake.log.push(entry);
@@ -643,7 +736,7 @@ export async function startFakeLichess() {
         back.searchParams.set('error_description', 'user cancelled authorization');
       } else {
         const code = `liu_${randomId(24)}`;
-        fake.codes.set(code, { challenge: q.get('code_challenge'), redirect, client: q.get('client_id'), scopes, at: Date.now() });
+        fake.codes.set(code, { challenge: q.get('code_challenge'), redirect, client: q.get('client_id'), scopes: fake.grant ?? scopes, at: Date.now() });
         back.searchParams.set('code', code);
       }
       back.searchParams.set('state', q.get('state'));
@@ -694,14 +787,41 @@ export async function startFakeLichess() {
       }
       // Lichess tokens may be long: this one is.
       const token = `lio_${randomId(520)}`;
-      fake.tokens.add(token);
+      fake.tokens.set(token, new Set(code.scopes));
       return send(res, 200, { token_type: 'Bearer', access_token: token, expires_in: 31_536_000 });
     }
 
     const token = tokenOf(req);
+    const isStream = req.method === 'GET' && host === 'lichess' && (path === '/api/stream/event' || path.startsWith('/api/board/game/stream/') || path.startsWith('/api/stream/broadcast/'));
+    if (!isStream) {
+      // The app promises one request at a time over all three hosts: counted here, whoever asks.
+      fake.together = Math.max(fake.together, ++flying);
+      let landed = false;
+      const land = () => {
+        if (!landed) flying--;
+        landed = true;
+      };
+      res.on('close', land);
+      res.landed = land;
+    }
+
+    if (host !== 'lichess') {
+      const cors = CORS_OF[host];
+      // The explorer of the masters is open; the other two want a token and say so with a page, not with JSON.
+      if (host === 'explorer' && path !== '/masters' && !token) {
+        res.writeHead(401, { ...cors, 'content-type': 'text/html' });
+        return res.end('<html><head><title>401 Authorization Required</title></head><body><center><h1>401 Authorization Required</h1></center><hr><center>nginx</center></body></html>');
+      }
+      const answer = fake.sample.answer({ method: req.method, host, path, query: url.searchParams, body: '' });
+      if (!answer) {
+        res.writeHead(404, cors);
+        return res.end();
+      }
+      return sendSample(req, res, answer, cors);
+    }
+
     if (!token) return send(res, 401, { error: req.headers.authorization ? 'No such token' : 'Missing authorization header' });
 
-    const isStream = req.method === 'GET' && (path === '/api/stream/event' || path.startsWith('/api/board/game/stream/'));
     if (!isStream) {
       // One request at a time, as Lichess asks. The long answers of a seek
       // and of a challenge count only until they start.
@@ -711,10 +831,12 @@ export async function startFakeLichess() {
       }
       inFlight.set(token, true);
       const release = () => inFlight.set(token, false);
+      res.release = release;
       res.on('close', release);
       const flush = res.flushHeaders.bind(res);
       res.flushHeaders = () => {
         release();
+        res.landed?.();
         flush();
       };
     }
@@ -726,6 +848,29 @@ export async function startFakeLichess() {
       return res.end();
     }
     if (req.method === 'GET' && path === '/api/account') return send(res, 200, fake.account);
+
+    /* Games, puzzles, studies, broadcasts: the sample Lichess answers, after the permission is checked. */
+    const live = req.method === 'GET' && /^\/api\/stream\/broadcast\/round\/(\w+)\.pgn$/.exec(path);
+    if (live && live[1] === fake.sample.broadcast.roundId) {
+      res.writeHead(200, { ...CORS, 'content-type': 'application/x-chess-pgn', 'cache-control': 'no-cache' });
+      for (const board of fake.sample.broadcast.boards) res.write(`${fake.sample.broadcast.pgn(board)}\n\n`);
+      const watcher = { kind: 'broadcast', res, closed: false, end: () => (watcher.closed || ((watcher.closed = true), clearInterval(watcher.timer), fake.streams.delete(watcher), res.end())) };
+      if (fake.movePace) watcher.timer = setInterval(() => fake.broadcastMove(), fake.movePace);
+      fake.streams.add(watcher);
+      res.on('close', () => watcher.end());
+      return;
+    }
+    {
+      const wanted = { method: req.method, host, path, query: url.searchParams, body: '' };
+      const scope = scopeFor(wanted);
+      const sampled = /^\/(api\/(games\/user|puzzle|cloud-eval|study|broadcast)|game\/export)\b/.test(path);
+      if (sampled) {
+        if (scope && !fake.tokens.get(token).has(scope)) return send(res, 403, { error: `Missing scope: ${scope}` });
+        if (req.method !== 'GET') for await (const chunk of req) wanted.body += chunk;
+        const answer = fake.sample.answer(wanted);
+        if (answer) return sendSample(req, res, answer, CORS);
+      }
+    }
     if (req.method === 'GET' && path === '/api/account/playing') {
       const playing = [...fake.games.values()].filter((g) => g.status === 'started').map(eventInfo);
       return send(res, 200, { nbMyTurn: playing.filter((g) => g.isMyTurn).length, nowPlaying: playing });
@@ -861,6 +1006,14 @@ export async function startFakeLichess() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   fake.port = server.address().port;
 
+  /** One more move on one board of the broadcast, sent to whoever watches: false when the round is over. */
+  fake.broadcastMove = () => {
+    const pgn = fake.sample.broadcast.step();
+    if (pgn === null) return false;
+    for (const watcher of fake.open('broadcast')) watcher.res.write(`${pgn}\n\n`);
+    return true;
+  };
+
   /** Requests of the log matching "METHOD /path". */
   fake.calls = (match) => fake.log.filter((e) => match.test(`${e.method} ${e.path}`));
   /** Forgets games, challenges and logs between two tests. The tokens stay. */
@@ -876,10 +1029,18 @@ export async function startFakeLichess() {
     fake.rules.length = 0;
     fake.log.length = 0;
     fake.overlaps = 0;
+    fake.together = 0;
+    fake.pace = 400;
+    fake.gamesPerSecond = 0;
+    fake.cutGamesAfter = 0;
+    fake.movePace = 0;
+    fake.grant = null;
+    fake.useSample();
     fake.losing = [];
     fake.seeksCancelled = 0;
     fake.latency = 0;
     fake.keepAlive = 7000;
+    fake.firstWord = 0;
     fake.firstMoveMs = 30_000;
     fake.castlingAsRook = false;
     fake.aiAuto = false;

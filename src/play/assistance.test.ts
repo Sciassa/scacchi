@@ -1,50 +1,41 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { allowed, allowedWith, gameFinished, gameStarted, liveGameOn, setKnown, type Aid } from './assistance.svelte';
+import { request, resetQueue, useTransport } from '../lichess/http.svelte';
 
-const AIDS: readonly Aid[] = ['engine', 'explorer', 'tablebase', 'effects'];
+import { allowed, allowedWith, connectGate, gameFinished, gameStarted, liveGameOn, setKnown, type Aid } from './assistance.svelte';
+
+const AIDS: readonly Aid[] = ['review', 'openings', 'tablebase', 'eval', 'puzzles', 'watch', 'effects'];
 const table = (watch: Parameters<typeof allowedWith>[1]): Record<Aid, boolean> =>
   Object.fromEntries(AIDS.map((aid) => [aid, allowedWith(aid, watch)])) as Record<Aid, boolean>;
+const all = (value: boolean): Record<Aid, boolean> => Object.fromEntries(AIDS.map((aid) => [aid, value])) as Record<Aid, boolean>;
 
 describe('fair play: what may help, and when', () => {
   it('live game, rated or casual: nothing at all', () => {
-    expect(table({ known: true, live: ['abcdefgh'], correspondence: [] })).toEqual({
-      engine: false,
-      explorer: false,
-      tablebase: false,
-      effects: false,
-    });
+    expect(table({ known: true, live: ['abcdefgh'], correspondence: [] })).toEqual(all(false));
   });
 
-  it('correspondence only: the opening explorer, and nothing else', () => {
+  it('correspondence only: openings and the rest, but no tablebase and no evaluations', () => {
     expect(table({ known: true, live: [], correspondence: ['abcdefgh'] })).toEqual({
-      engine: false,
-      explorer: true,
+      review: true,
+      openings: true,
+      puzzles: true,
+      watch: true,
       tablebase: false,
+      eval: false,
       effects: false,
     });
   });
 
   it('a live game beside a correspondence one: the live rule wins', () => {
-    expect(table({ known: true, live: ['a'], correspondence: ['b'] }).explorer).toBe(false);
+    expect(table({ known: true, live: ['a'], correspondence: ['b'] })).toEqual(all(false));
   });
 
   it('state unknown: the strictest rule', () => {
-    expect(table({ known: false, live: [], correspondence: [] })).toEqual({
-      engine: false,
-      explorer: false,
-      tablebase: false,
-      effects: false,
-    });
+    expect(table({ known: false, live: [], correspondence: [] })).toEqual(all(false));
   });
 
   it('no game: everything', () => {
-    expect(table({ known: true, live: [], correspondence: [] })).toEqual({
-      engine: true,
-      explorer: true,
-      tablebase: true,
-      effects: true,
-    });
+    expect(table({ known: true, live: [], correspondence: [] })).toEqual(all(true));
   });
 });
 
@@ -52,7 +43,7 @@ describe('fair play: the state follows the games', () => {
   beforeEach(() => setKnown(true, true));
 
   it('closes when a game starts and opens again when it finishes', () => {
-    expect(allowed('engine')).toBe(true);
+    expect(allowed('tablebase')).toBe(true);
     gameStarted('abcdefgh', 'rapid');
     gameStarted('abcdefgh', 'rapid');
     expect(liveGameOn()).toBe(true);
@@ -64,14 +55,14 @@ describe('fair play: the state follows the games', () => {
 
   it('keeps openings for correspondence, until a live game starts beside it', () => {
     gameStarted('corr1234', 'correspondence');
-    expect(allowed('explorer')).toBe(true);
-    expect(allowed('engine')).toBe(false);
+    expect(allowed('openings')).toBe(true);
+    expect(allowed('tablebase')).toBe(false);
     gameStarted('live5678', 'classical');
-    expect(allowed('explorer')).toBe(false);
+    expect(allowed('openings')).toBe(false);
     gameFinished('live5678');
-    expect(allowed('explorer')).toBe(true);
+    expect(allowed('openings')).toBe(true);
     gameFinished('corr1234');
-    expect(allowed('engine')).toBe(true);
+    expect(allowed('tablebase')).toBe(true);
   });
 
   it('closes everything while the stream of events is not there to tell', () => {
@@ -81,5 +72,83 @@ describe('fair play: the state follows the games', () => {
     // The stream is back: Lichess sends again the games in progress.
     setKnown(true, true);
     expect(AIDS.every(allowed)).toBe(true);
+  });
+});
+
+describe('fair play: the queue asks before every request', () => {
+  const sent: string[] = [];
+  let pending: ((r: Response) => void)[] = [];
+  const PURPOSES = ['review', 'openings', 'tablebase', 'eval', 'puzzles', 'watch'] as const;
+
+  beforeEach(() => {
+    resetQueue();
+    connectGate();
+    setKnown(true, true);
+    sent.length = 0;
+    pending = [];
+    useTransport((url, init) => {
+      sent.push(url);
+      return new Promise<Response>((resolve, reject) => {
+        pending.push(resolve);
+        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    });
+  });
+  afterEach(() => useTransport(null));
+
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+
+  it.each(PURPOSES)('during a live game a request for "%s" never leaves', async (purpose) => {
+    gameStarted('live1234', 'rapid');
+    await expect(request('/anything', { purpose })).rejects.toMatchObject({ kind: 'forbidden' });
+    expect(sent).toEqual([]);
+  });
+
+  it.each(PURPOSES)('with the state unknown a request for "%s" never leaves', async (purpose) => {
+    setKnown(false);
+    await expect(request('/anything', { purpose })).rejects.toMatchObject({ kind: 'forbidden' });
+    expect(sent).toEqual([]);
+  });
+
+  it('playing itself is never held back', async () => {
+    gameStarted('live1234', 'rapid');
+    void request('/api/board/game/live1234/move/e2e4', { method: 'POST', priority: 'move' });
+    await settle();
+    expect(sent).toEqual(['https://lichess.org/api/board/game/live1234/move/e2e4']);
+  });
+
+  it('correspondence only: openings leave, tablebase and evaluations do not', async () => {
+    gameStarted('corr1234', 'correspondence');
+    await expect(request('/standard', { host: 'tablebase', purpose: 'tablebase' })).rejects.toMatchObject({ kind: 'forbidden' });
+    await expect(request('/api/cloud-eval', { purpose: 'eval' })).rejects.toMatchObject({ kind: 'forbidden' });
+    void request('/masters', { host: 'explorer', purpose: 'openings' });
+    await settle();
+    expect(sent).toEqual(['https://explorer.lichess.org/masters']);
+  });
+
+  it('a game that starts stops what waits and what is in flight', async () => {
+    const flying = request('/api/games/user/me', { purpose: 'review' });
+    const waiting = request('/masters', { host: 'explorer', purpose: 'openings' });
+    const account = request('/api/account');
+    await settle();
+    expect(sent).toHaveLength(1);
+    const stopped = Promise.all([expect(flying).rejects.toMatchObject({ kind: 'forbidden' }), expect(waiting).rejects.toMatchObject({ kind: 'forbidden' })]);
+    gameStarted('live1234', 'rapid');
+    await stopped;
+    await settle();
+    // Only what does not help goes on.
+    expect(sent).toEqual(['https://lichess.org/api/games/user/me', 'https://lichess.org/api/account']);
+    pending[1]!(new Response('{}', { status: 200 }));
+    await account;
+  });
+
+  it('opens again when the game is over', async () => {
+    gameStarted('live1234', 'rapid');
+    gameFinished('live1234');
+    void request('/api/games/user/me', { purpose: 'review' });
+    await settle();
+    expect(sent).toHaveLength(1);
   });
 });

@@ -5,7 +5,7 @@
  *
  *   npm run build && npm run e2e
  */
-import { startFakeLichess } from './fake-lichess.mjs';
+import { BASE_SCOPES, startFakeLichess } from './fake-lichess.mjs';
 import { check, failed, launch, openPage, problems, says, settles, startApp } from './harness.mjs';
 
 const fake = await startFakeLichess();
@@ -58,9 +58,9 @@ await group('Login, refusal, logout, expired token', async () => {
   fake.oauth = 'grant';
   check('login: the name appears in the bar', await login(page));
   const asked = fake.authorizeRequests.at(-1);
-  check('login: Lichess was asked with PKCE S256 and our three permissions',
+  check('login: Lichess was asked with PKCE S256 and every permission the app uses, at once',
     asked.response_type === 'code' && asked.client_id === 'sciassa-scacchi' && asked.code_challenge_method === 'S256' &&
-    asked.scope === 'board:play challenge:read challenge:write' && asked.redirect_uri === BASE && asked.state.length >= 16,
+    asked.scope === 'board:play challenge:read challenge:write puzzle:read puzzle:write study:read study:write' && asked.redirect_uri === BASE && asked.state.length >= 16,
     JSON.stringify(asked));
   check('login: back where the user was, with nothing of the login in the address', page.url() === `${BASE}#/gioca`, page.url());
   check('login: the name is the one of the account', (await page.locator('nav .account').innerText()).trim() === 'Tester');
@@ -68,6 +68,7 @@ await group('Login, refusal, logout, expired token', async () => {
   const saved = JSON.parse(await stored(page));
   check('login: a long token is kept, in this browser only', saved.token.length > 512 && fake.tokens.has(saved.token));
   check('login: the problem of the refusal is gone', !(await page.locator('.problem').count()));
+  check('login: the permissions that were given are kept beside the token', saved.scopes.length === 7 && saved.scopes.includes('puzzle:write') && saved.scopes.includes('study:write'), JSON.stringify(saved.scopes));
   check('login: one request at a time', fake.overlaps === 0);
 
   // A reload keeps the session and asks the account again.
@@ -183,6 +184,33 @@ await group('The stream of events: one tab, reconnection, silence', async () => 
   check('logout: the stream is closed', await settles(() => fake.open('event').length === 0));
   check('no errors in the console', problems(first.seen).length === 0, problems(first.seen).join(' | '));
   await first.context.close();
+});
+
+await group('A token from before the other sections existed', async () => {
+  // What a browser that logged in last month holds: a token for playing only, and no list of permissions.
+  const token = fake.issueToken(BASE_SCOPES);
+  const asked = fake.authorizeRequests.length;
+  const { context, page, seen } = await openPage(browser);
+  await context.addInitScript(
+    ([key, value]) => localStorage.setItem(key, value),
+    ['scacchi:lichess', JSON.stringify({ token, me: { id: 'tester', username: 'Tester', ratings: { rapid: { rating: 1512, provisional: false } } } })],
+  );
+  await page.goto(`${BASE}#/gioca`);
+  check('old token: still logged in, with the name of the account', await settles(() => page.locator('nav .account').isVisible()) && (await page.locator('nav .account').innerText()).trim() === 'Tester');
+  check('old token: the main action looks for an opponent', await settles(async () => (await mainButton(page).innerText()) === 'Cerca avversario'));
+  check('old token: nobody was sent to Lichess to log in again', fake.authorizeRequests.length === asked);
+  await mainButton(page).click();
+  check('old token: the seek is on Lichess', await settles(() => fake.seeks.size === 1));
+  const game = fake.pair({ color: 'white' });
+  check('old token: the game opens', await settles(() => page.locator(`[data-game="${game.id}"]`).count().then((n) => n > 0), 8000));
+  // The fake keeps to the permissions, as Lichess does.
+  const statuses = await page.evaluate(async (bearer) => {
+    const ask = (path) => fetch(`https://lichess.org${path}`, { headers: { Authorization: `Bearer ${bearer}` } }).then((r) => r.status);
+    return [await ask('/api/games/user/tester?max=1'), await ask('/api/puzzle/batch/mix?nb=1'), await ask('/api/study/by/tester')];
+  }, token);
+  check('old token: games are readable, puzzles and studies ask for a permission it does not have', statuses.join() === '200,403,403', statuses.join());
+  check('old token: no errors in the console', problems(seen).filter((p) => !p.includes('403')).length === 0, problems(seen).join(' | '));
+  await context.close();
 });
 
 await browser.close();

@@ -95,16 +95,18 @@
     {@render table('Software, carattere e icone', SOFTWARE)}
   </div>
 
-  <div class="group">
+  <div class="group data">
     <h3>Dati</h3>
     <p class="soft text">
-      I file dei pezzi provengono dalla repository di Lichess (lichess-org/lila), che ne elenca le licenze. La partita, i
-      puzzle e le statistiche di apertura della modalità demo sono dati di esempio: partite storiche di pubblico dominio
-      e conteggi tratti dal database dei maestri di Lichess.
+      Valutazioni, giudizi, puzzle, aperture, finali e trasmissioni sono di Lichess: qui non c’è nessun motore e
+      niente è calcolato da noi. Il token di accesso resta in questo browser e va solo a Lichess. I file dei pezzi
+      vengono dalla repository di Lichess, che ne elenca le licenze.
     </p>
     <p class="soft text">
-      Accesso, ricerca dell’avversario e partite passano dalle API pubbliche di Lichess. Il token di accesso resta in
-      questo browser e non viene inviato a nessun altro.
+      La demo usa risposte vere di Lichess, registrate una volta: partite e puzzle dal suo database aperto (CC0) con i
+      nomi sostituiti, aperture dei maestri, finali della tablebase, un turno di una trasmissione. Sono d’esempio solo
+      i numeri di «il mio livello» e il riepilogo dei puzzle. La partita di prova è Morphy contro il duca di
+      Brunswick, Parigi 1858.
     </p>
   </div>
 </section>
@@ -158,8 +160,15 @@
     font-weight: 620;
   }
   .text {
-    max-width: 72ch;
+    max-width: 96ch;
     text-wrap: pretty;
+  }
+  .data {
+    display: grid;
+    gap: var(--s2) 3.4rem;
+  }
+  .data h3 {
+    margin-bottom: 0;
   }
   /* Sized on the zone, not on the window: the board beside it never shrinks. */
   @container (min-width: 30rem) {
@@ -171,9 +180,13 @@
     }
   }
   @container (min-width: 66rem) {
-    .groups {
+    .groups,
+    .data {
       grid-template-columns: 1fr 1fr;
       align-items: start;
+    }
+    .data h3 {
+      grid-column: 1 / -1;
     }
   }
   :global(.narrow-layout) .credits {

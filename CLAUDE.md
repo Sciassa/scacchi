@@ -4,7 +4,7 @@ Client personale per Lichess, ottimizzato per monitor 21:9, pubblicato su GitHub
 
 ## Regole che valgono sempre
 
-1. **Fair play.** Durante una partita dal vivo non esiste alcun aiuto: niente motore, aperture, finali, suggerimenti o case minacciate. Vedi la skill `fair-play`.
+1. **Fair play.** Durante una partita dal vivo non esiste alcun aiuto: niente analisi, aperture, finali, suggerimenti o case minacciate, e nessuna richiesta che li riguardi. Vedi la skill `fair-play`.
 2. **Nessun segreto nella repo.** È pubblica. Il token di Lichess sta solo nel browser dell'utente.
 3. **Una richiesta alla volta** verso Lichess. Dopo un 429 si aspetta almeno un minuto.
 4. **Solo `transform` e `opacity`** nelle animazioni. Ogni animazione è interrompibile.
@@ -13,6 +13,7 @@ Client personale per Lichess, ottimizzato per monitor 21:9, pubblicato su GitHub
 7. **Niente** personaggi, pixel art, scenografie, fumetto, legno realistico, pezzi 3D, emoji.
 8. **Niente Spotify** dentro l'app: solo un link che si apre fuori.
 9. **Non dichiarare verificato** ciò che non hai visto funzionare.
+10. **Gli scacchi li pensa Lichess.** Nell'app non c'è nessun motore e nessuna intelligenza scacchistica nostra: niente valutazioni, giudizi, classificazioni o spiegazioni calcolate da noi. Chiediamo a Lichess, mostriamo, ricordiamo cosa allenare. `chessops` serve solo per le regole. Ogni frase mostrata deve essere dimostrabile con un dato di Lichess o con le regole. Vedi le skill `analisi` e `allenatore`.
 
 ## Dove guardare
 
@@ -31,7 +32,8 @@ Client personale per Lichess, ottimizzato per monitor 21:9, pubblicato su GitHub
 - `npm run preview`: serve la build, come su GitHub Pages.
 - `npm run e2e`: serve la build sotto `/scacchi/`, come GitHub Pages, e la apre in Chromium. Tre serie: `e2e/run.mjs` (demo, effetti, tastiera, preferenze, misure della skill `layout-21-9`), `e2e/lichess.mjs` (accesso e stream) e `e2e/partita.mjs` (ricerca e partita vera contro il finto Lichess). Richiede `npm run build`. Le schermate finiscono in `e2e/shots/`.
 - `node e2e/partita.mjs "testo"`: esegue solo i gruppi il cui nome contiene quel testo. Vale anche per `e2e/lichess.mjs`.
-- `npm run verify`: controllo dei tipi, lint, test e build, cioè quello che deve passare prima di pubblicare.
+- `npm run verify`: controllo dei tipi, lint, test, build e `tools/no-engine.mjs` (nessun motore nelle dipendenze o nella build), cioè quello che deve passare prima di pubblicare.
+- `node tools/record-sample.mjs`: registra di nuovo dal Lichess vero i dati della demo (`src/demo/sample/`). A mano, di rado, senza account; tiene le risposte in `.sample-cache/`.
 - Aggiungere `?fps` all'indirizzo mostra frequenza e fotogrammi saltati: serve a misurare i 240 Hz sul monitor vero.
 
 ## Decisioni
@@ -40,7 +42,7 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 
 - Versioni fissate: Vite 8, Svelte 5 (rune), TypeScript 6. TypeScript 7 no: svelte-check lo supporta solo in via sperimentale.
 - Percorso base relativo (`base: './'`) e navigazione con hash nella forma `#/sezione`.
-- La build ha una Content-Security-Policy in `vite.config.ts` che vieta ogni altro dominio: `connect-src` ammette solo `'self'` e `https://lichess.org`. Un host nuovo (aperture, finali) va aggiunto lì, e solo lì.
+- La build ha una Content-Security-Policy in `vite.config.ts` che vieta ogni altro dominio: `connect-src` ammette solo `'self'`, `https://lichess.org`, `https://explorer.lichess.org` e `https://tablebase.lichess.org`. Niente `wasm-unsafe-eval`: non c'è nessun motore.
 - La scacchiera è la classe `Board` in `src/board/Board.ts`, DOM imperativo: la crea una volta sola `src/ui/Stage.svelte` e Svelte non la ridisegna mai. Gli effetti stanno in `effects.ts`.
 - `Board.play()` aggiorna subito la posizione e poi anima; `Board.stop()` annulla tutto e lascia la scacchiera coerente. Ogni effetto nuovo deve reggere a `stop()` in qualsiasi momento.
 - L'input (`input.ts`) riferisce solo l'intenzione: chi possiede la scacchiera decide se giocare la mossa.
@@ -80,18 +82,27 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - In `e2e/run.mjs` ogni controllo che segue un tasto o un clic aspetta lo stato con `settles` (o `says`, `openSearch`): mai leggere indirizzo, DOM o `localStorage` subito dopo un gesto.
 - Il tempo che passa si prova in browser con l'orologio finto di Playwright (`page.clock`): le animazioni WAAPI però restano in tempo reale.
 - «Torna ai valori iniziali» non tocca il link della musica: non fa parte dell'aspetto.
-- Con Lichess parla solo `src/lichess/`: `http.svelte.ts` è la coda (una richiesta alla volta, priorità mossa, azioni di partita, resto; dopo un 429 tutto aspetta 60 secondi), `stream.ts` apre gli stream ndjson fuori dalla coda (silenzio di 15 s, poi riapre dopo 1, 2, 4, 8 e 10 s), `events.svelte.ts` tiene l'unico stream degli eventi dietro il Web Lock `scacchi:lichess-events`.
+- Con Lichess parla solo `src/lichess/`: `http.svelte.ts` è la coda (una richiesta alla volta su tutti e tre gli host, priorità mossa, azioni di partita, resto, sottofondo; dopo un 429 tutto aspetta 60 secondi), `stream.ts` apre gli stream ndjson fuori dalla coda (silenzio di 15 s, poi riapre dopo 1, 2, 4, 8 e 10 s), `events.svelte.ts` tiene l'unico stream degli eventi dietro il Web Lock `scacchi:lichess-events`.
 - Accesso OAuth con PKCE in `lichess/pkce.ts` e `auth.svelte.ts`, `client_id` in `config.ts`. Il token sta in `localStorage` alla chiave `scacchi:lichess`, il passaggio di andata e ritorno in `sessionStorage` (`scacchi:oauth`), le scelte di Gioca in `scacchi:gioca`. Il token non compare mai in indirizzi, log, errori o test.
 - Con `?demo` non parte nessuna richiesta verso Lichess, nemmeno se in quel browser c'è un account.
 - La verità di una partita è l'elenco `moves` del server: a ogni stato `live.svelte.ts` lo confronta con la propria linea (`relate` in `play/moves.ts`) e tocca la scacchiera solo se differiscono.
 - Una mossa non si rimanda mai alla cieca e un rifiuto non si crede subito: Chromium rimanda da solo un POST se la connessione riusata cade, e la seconda copia torna «Not your turn». Dopo un errore o un rifiuto si riapre lo stream e decide il `gameFull` nuovo.
-- La ricerca di un avversario è un POST che resta aperto (`longPost`): chiuderlo la annulla. La partita arriva come `gameStart` sullo stream degli eventi; se arriva mentre si annulla, vince la partita.
+- La ricerca di un avversario è un POST che resta aperto (`longPost`, in `http.svelte.ts`): occupa la coda solo finché parte (al massimo 1,5 s), poi vive accanto, perché Lichess non risponde nulla per dieci secondi; `cancel()` lo interrompe in ogni momento e chiuderlo annulla la ricerca. La partita arriva come `gameStart` sullo stream degli eventi; se arriva mentre si annulla, vince la partita.
 - La premove è una sola, vive in `Game.premove`, si evidenzia con `.cb-sq.pre` e parte da `firePremove` solo se è legale nella posizione nuova. Le case possibili vengono da `board/premove.ts`.
 - Svelte riusa un blocco `{#if}` la cui uscita è ancora in corso: `Table.svelte` può ricevere una partita nuova senza essere ricreata. Tutto ciò che dipende dalla partita segue `Game.serial`, letto con `$derived`.
-- Cosa è permesso lo decide `play/assistance.svelte.ts` (`allowed`): con una partita dal vivo in corso, anche iniziata sul sito, o con lo stato sconosciuto, gli effetti di prova e la scacchiera di Aspetto sono spenti. La demo non conta come partita dal vivo.
+- Cosa è permesso lo decide `play/assistance.svelte.ts` (`allowed`): con una partita dal vivo in corso, anche iniziata sul sito, o con lo stato sconosciuto, tutto è spento (analisi, aperture, tablebase, valutazioni, puzzle, trasmissioni, effetti di prova). Con sola corrispondenza restano chiuse tablebase, valutazioni ed effetti, per ogni posizione. La demo non conta come partita dal vivo.
+- Il blocco sta dentro la coda: ogni richiesta che non serve a giocare dichiara `purpose` e la coda chiede a `assistance` prima di metterla in attesa e prima di spedirla (`forbidden`). A partita iniziata `dropForbidden` ferma anche ciò che è in volo. Una richiesta nuova senza `purpose` giusto è un errore di fair play.
+- Il token va a `lichess.org` e a `explorer.lichess.org`, mai a `tablebase.lichess.org` (`TAKES_TOKEN`). Un 401 dell'esploratore non fa uscire l'utente.
+- Le letture lunghe (import delle partite) usano `requestLines` con priorità `background`: tengono la coda finché durano, ma una mossa o un'azione di partita le interrompe (`interrupted`) e chi le ha chieste riprende da dove era.
+- Permessi: un accesso nuovo chiede `ALL_SCOPES`; un token salvato senza `scopes` è di prima e vale solo per giocare. Le sezioni chiedono con `can(...)` e offrono di accedere di nuovo; il token vecchio si revoca solo quando arriva quello nuovo.
+- Archivio in IndexedDB (`store/db.ts`): un database per account (`scacchi-{id}`) e uno per la demo, con `MIGRATIONS` (un passo per versione, mai modificare un passo già pubblicato). Se IndexedDB manca o è piena si continua in memoria (`storage.kind`, `storage.full`). `onDatabaseChange` avvisa quando cambia il proprietario.
+- La demo è un Lichess di esempio (`src/demo/lichess/`), non una seconda implementazione delle sezioni: risponde alle stesse richieste con la stessa forma delle API ufficiali, usando dati veri registrati in `src/demo/sample/`. Nel browser si installa come trasporto della coda (`useTransport`, `demo/start.ts`, caricato solo in demo); nelle prove lo stesso codice sta dentro `e2e/fake-lichess.mjs` (`e2e/sample.mjs` lo compila in `e2e/.cache/`). Sezioni, coda, blocco e archivio sono quindi gli stessi per demo e account.
+- `who()` e `inDemo()` (`lichess/who.svelte.ts`) dicono di chi sono i dati: l'account o il giocatore di esempio. Senza accesso l'app è in demo anche senza `?demo`; con `?demo` nessuna richiesta lascia il browser, senza `?demo` passano solo `/api/token` e `/api/account`.
+- Nella demo due cose non si possono registrare senza account e sono d'esempio, e l'interfaccia lo dice: i numeri di «il mio livello» (`explorer/lichess`) e il riepilogo dei puzzle (`puzzle/dashboard`). Tutto il resto è di Lichess.
+- Puzzle di Lichess: `game.pgn` ha `initialPly + 1` mosse, dopo l'ultima tocca a chi risolve e `solution[0]` è la sua prima mossa. Verificato su 98 puzzle veri, con test.
 - Titolo e icona della scheda vengono da `play/tab.ts` (con test): «Partita trovata», «Tocca a te», «In partita». La barra ripete lo stesso segno sotto Gioca.
 - I testi di fine partita stanno tutti in `play/outcome.ts` (con test), uno per ogni `status` di Lichess.
-- `e2e/fake-lichess.mjs` è un finto Lichess in HTTPS, usato solo dalle prove: Chromium parte con `--host-resolver-rules` che porta `lichess.org` sull'indirizzo locale e nega ogni altro host. Rifiuta ciò che Lichess rifiuterebbe (mosse illegali, turno sbagliato, token assente, due richieste insieme). Non finisce nella build.
+- `e2e/fake-lichess.mjs` è un finto Lichess in HTTPS, usato solo dalle prove: Chromium parte con `--host-resolver-rules` che porta `lichess.org`, `explorer.lichess.org` e `tablebase.lichess.org` sull'indirizzo locale e nega ogni altro host. Ogni token ha i suoi permessi (`fake.issueToken`, `fake.grant`); `fake.together` conta le richieste contemporanee sui tre host e deve restare 1. Rifiuta ciò che Lichess rifiuterebbe (mosse illegali, turno sbagliato, token assente, due richieste insieme). Non finisce nella build.
 - Un nome utente può essere lungo 20 caratteri e largo: nella partita si rimpicciolisce (`.name`) invece di uscire dalla sua zona.
 - La patta che le regole concedono (tre volte la stessa posizione, cinquanta mosse) la calcola `replay` in `play/moves.ts` (`drawable`) e si reclama con `claim-draw`: è un fatto della partita che anche Lichess mostra, non un aiuto.
 - La schermata di una partita porta l'id in `data-game` (`demo` per la demo): in `e2e/partita.mjs` si aspetta sempre quella partita (`onTable(page, g)`, `paired`), mai una `.zone.mine` qualunque, perché quella della partita precedente resta visibile mentre esce.

@@ -6,8 +6,7 @@
 import { playSound, primeSound } from '../board/sound';
 import { auth } from '../lichess/auth.svelte';
 import { hub, onEvent, onLost, onStatus, whenLive } from '../lichess/events.svelte';
-import { LichessError, pauseLeft, request } from '../lichess/http.svelte';
-import { longPost, LongPostRefused, type LongPost } from '../lichess/stream';
+import { LichessError, longPost, LongPostRefused, pauseLeft, request, type LongPost } from '../lichess/http.svelte';
 import { notify } from '../ui/notice.svelte';
 import { go, route } from '../ui/router.svelte';
 import { gameFinished, gameStarted, setKnown } from './assistance.svelte';
@@ -99,16 +98,16 @@ export function seek(): void {
 async function look(mine: number, control: TimeControl, rated: boolean, again: boolean): Promise<void> {
   await whenLive();
   if (mine !== epoch) return;
-  let post: LongPost;
+  // Ours to cancel from this very moment, whatever Lichess has said so far.
+  const post = (waiting = longPost('/api/board/seek', { rated, time: control.minutes, increment: control.increment }));
   try {
-    post = await longPost('/api/board/seek', { rated, time: control.minutes, increment: control.increment });
+    await post.started;
   } catch (error) {
     if (mine !== epoch) return;
     const refused = error instanceof LongPostRefused ? error : new LongPostRefused(0, '');
     return fail(explain(refused.status, refused.reason, 'la ricerca'));
   }
   if (mine !== epoch) return post.cancel();
-  waiting = post;
   await post.done;
   if (mine !== epoch) return;
   waiting = null;
@@ -180,24 +179,23 @@ export function challengeFriend(name: string, color?: 'white' | 'black'): void {
     await whenLive();
     if (mine !== epoch) return;
     let answer = '';
-    let post: LongPost;
+    const post = (waiting = longPost(
+      `/api/challenge/${encodeURIComponent(friend)}`,
+      { rated: play.rated, 'clock.limit': control.minutes * 60, 'clock.increment': control.increment, keepAliveStream: true, ...(color ? { color } : {}) },
+      (value) => {
+        const line = obj(value);
+        if (typeof line.id === 'string') challengeId = line.id;
+        if (typeof line.done === 'string') answer = line.done;
+      },
+    ));
     try {
-      post = await longPost(
-        `/api/challenge/${encodeURIComponent(friend)}`,
-        { rated: play.rated, 'clock.limit': control.minutes * 60, 'clock.increment': control.increment, keepAliveStream: true, ...(color ? { color } : {}) },
-        (value) => {
-          const line = obj(value);
-          if (typeof line.id === 'string') challengeId = line.id;
-          if (typeof line.done === 'string') answer = line.done;
-        },
-      );
+      await post.started;
     } catch (error) {
       if (mine !== epoch) return;
       const refused = error instanceof LongPostRefused ? error : new LongPostRefused(0, '');
       return fail(refused.status === 404 ? `Non trovo «${friend}» su Lichess.` : explain(refused.status, refused.reason, 'la sfida'));
     }
     if (mine !== epoch) return post.cancel();
-    waiting = post;
     const how = await post.done;
     if (mine !== epoch) return;
     waiting = null;
