@@ -1,8 +1,17 @@
+<script lang="ts" module>
+  /** When each «Riprova» was last pressed, by name: it outlives the button, which a new attempt may take away and bring back. */
+  const pressed: Record<string, number> = {};
+  /** A press is seen for at least this long, even when the answer comes at once and is the same as before. */
+  const SEEN = 800;
+</script>
+
 <script lang="ts">
   /*
    * «Riprova», for whatever was asked to Lichess and did not come. In the
    * minute Lichess asks for after too many requests nothing can be asked:
    * the button then says how long is left, instead of being pressed in vain.
+   * And a press always shows: «Riprovo…» stays for a moment even when Lichess
+   * says no again at once, so that the button never looks dead.
    */
   import { traffic } from '../lichess/http.svelte';
   import Icon from './Icon.svelte';
@@ -11,13 +20,17 @@
     onclick: () => void;
     /** The attempt is on its way. */
     busy?: boolean;
+    /** The main action of the screen. */
+    main?: boolean;
+    /** Which «Riprova» this is, where two can be on the screen together. */
+    name?: string;
     /** Text and icon only, for a place where a button with a background would weigh too much. */
     quiet?: boolean;
     /** Quiet, and inside a sentence: underlined like a link, as tall as the line. */
     inline?: boolean;
     label?: string;
   }
-  let { onclick, busy = false, quiet = false, inline = false, label = 'Riprova' }: Props = $props();
+  let { onclick, busy = false, main = false, name = 'one', quiet = false, inline = false, label = 'Riprova' }: Props = $props();
 
   let now = $state(Date.now());
   const left = $derived(Math.max(0, traffic.pausedUntil - now));
@@ -27,14 +40,30 @@
     const tick = setInterval(() => (now = Date.now()), 500);
     return () => clearInterval(tick);
   });
+
+  /** Still showing the last press: of this button, or of the one it has taken the place of. */
+  let trying = $state(false);
+  $effect(() => {
+    const rest = (pressed[name] ?? 0) + SEEN - Date.now();
+    if (rest <= 0) return;
+    trying = true;
+    const done = setTimeout(() => (trying = false), rest);
+    return () => clearTimeout(done);
+  });
+  function press(): void {
+    pressed[name] = Date.now();
+    trying = true;
+    setTimeout(() => (trying = false), SEEN);
+    onclick();
+  }
   const clock = (ms: number): string => {
     const seconds = Math.ceil(ms / 1000);
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   };
 </script>
 
-<button type="button" class={[quiet || inline ? 'quiet again' : 'b', 'retry', { inline }]} disabled={busy || left > 0} {onclick}>
-  <Icon name="arrow-clockwise" />{busy ? 'Riprovo…' : left > 0 ? `Riprova tra ${clock(left)}` : label}
+<button type="button" class={[quiet || inline ? 'quiet again' : main ? 'b primary main' : 'b', 'retry', { inline }]} disabled={busy || trying || left > 0} onclick={press}>
+  <Icon name="arrow-clockwise" />{busy || trying ? 'Riprovo…' : left > 0 ? `Riprova tra ${clock(left)}` : label}
 </button>
 
 <style>

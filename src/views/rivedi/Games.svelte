@@ -161,7 +161,7 @@
       {:else if archive.problem === 'rate'}
         Troppe richieste: Lichess chiede una pausa di un minuto. Riprendo da solo.
       {:else if archive.problem === 'refused'}
-        Lichess ha rifiutato la richiesta delle partite.
+        Lichess ha risposto con un errore alla richiesta delle partite: non dipende dalla tua rete. Riprova tra poco.
       {:else if archive.importing && games.length === 0}
         Scarico le tue partite da Lichess…
       {:else if archive.importing}
@@ -171,7 +171,7 @@
       {:else if games.length > 0}
         {games.length} partite, la più recente in cima.
       {/if}
-      {#if archive.problem !== '' && archive.problem !== 'rate'}
+      {#if archive.problem !== ''}
         <Retry quiet onclick={() => void syncGames()} />
       {/if}
     </p>

@@ -59,7 +59,8 @@ function keepEngine(): Promise<void> {
         if (!navigator.onLine) return void (keeping = null);
         await navigator.serviceWorker.register(script);
       }
-      await navigator.serviceWorker.ready;
+      // It may never be ready (a browser that refuses it without saying so): the engine does not wait for it.
+      await Promise.race([navigator.serviceWorker.ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
       if (navigator.serviceWorker.controller) return;
       // The first time: it takes the page in a moment, and then answers for the engine.
       await new Promise<void>((resolve) => {

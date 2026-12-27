@@ -262,7 +262,9 @@ async function exchange(code: string, verifier: string, scopes: readonly string[
         : error.kind === 'refused'
           ? error.status >= 500
             ? whyNot(error, 'completare l’accesso')
-            : PROBLEMS.expired
+            : error.status === 400
+              ? PROBLEMS.expired
+              : `Lichess non ha completato l’accesso (errore ${error.status}). Riprova.`
           : PROBLEMS.offline;
   } finally {
     auth.busy = false;

@@ -111,7 +111,7 @@
       case 'closed':
         return 'Chiuso finché giochi';
       default:
-        return 'Lichess non ha risposto';
+        return 'Lichess ha risposto con un errore';
     }
   }
   const failed = $derived(SOURCES.some((source) => ways[source].state === 'failed'));
@@ -339,7 +339,7 @@
             {#if book.pending.length > 0}
               <p class="soft">
                 {book.pending.length === 1 ? '1 linea aspetta di essere scritta su Lichess.' : `${book.pending.length} linee aspettano di essere scritte su Lichess.`}
-                <Retry inline busy={book.busy} onclick={() => void flushPending(color)} />
+                <Retry inline name="lines" busy={book.busy} onclick={() => void flushPending(color)} />
               </p>
             {/if}
           {/if}

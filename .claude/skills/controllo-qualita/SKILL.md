@@ -12,6 +12,8 @@ Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò ch
 - Percorri in demo il flusso completo della fase, da tastiera e con il puntatore.
 - Prova i casi scomodi: rete assente, 429, stream che si chiude, ricarica a metà partita, due schede aperte, dati vuoti, arrocco, en passant, promozione, patta per ripetizione.
 - Console pulita.
+- **Nessun pulsante muto.** Ogni pulsante che chiede qualcosa a Lichess o al motore dice che cosa sta facendo mentre aspetta e, se va male, perché e come rimediare. `e2e/pulsanti.mjs` li preme tutti con risposta 403, 404, 429 e senza risposta, e controlla che la schermata cambi ogni volta: un pulsante nuovo si aggiunge lì. `SAY=1 node e2e/pulsanti.mjs` stampa le frasi: rileggile, devono essere vere per quel caso.
+- Trascina un pezzo con ciascuna delle tre animazioni di «Quando lasci un pezzo»: la mossa parte al rilascio, un'altra presa interrompe pulito, «Sobrie» riduce e «Spente» toglie. Lo prova `e2e/run.mjs`.
 
 ## 2. Si vede bene
 - Fai screenshot a 2560×1080, 3440×1440, 1720×1080 (finestra affiancata), 1366×768, 390×844. **Guardali** uno per uno.

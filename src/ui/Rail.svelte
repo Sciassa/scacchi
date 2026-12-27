@@ -28,7 +28,7 @@
       leaving = false;
       void logout().then((unsaid) => {
         // Out of this browser in any case; whether Lichess knows is another matter, and it is said.
-        if (unsaid) notify('Sei uscito da questo browser. Lichess però non ha risposto: là l’accesso resta valido finché non lo togli dalle sue impostazioni, alla voce «Sicurezza».', 9000);
+        if (unsaid) notify('Sei uscito da questo browser. Lichess però non l’ha confermato: là l’accesso resta valido finché non lo togli dalle sue impostazioni, alla voce «Sicurezza».', 9000);
       });
       return;
     }

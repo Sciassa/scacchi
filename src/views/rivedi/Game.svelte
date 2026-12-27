@@ -707,7 +707,7 @@
         {/if}
       {:else}
         {#if work?.stage === 'failed' && ply < 0}
-          <button type="button" class="b primary main" onclick={() => base && analyse(base)}><Icon name="arrow-clockwise" />Riprova</button>
+          <Retry main name="engine" onclick={() => base && analyse(base)} />
         {:else if upcoming}
           <button type="button" class="b primary main" onclick={() => go(upcoming.ply)}>{ply < 0 ? (key.length === 1 ? 'Vai al momento' : 'Primo momento') : 'Prossimo momento'}</button>
         {:else if ply < 0}
