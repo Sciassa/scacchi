@@ -15,4 +15,5 @@ export function parseHash(hash: string): Route {
   return VIEWS.includes(view) && isOpen(view as ViewId) ? { view: view as ViewId, rest } : { view: DEFAULT_VIEW, rest: [] };
 }
 
-export const hrefFor = (view: ViewId): string => `#/${view}`;
+/** The address of a view, with whatever it needs after its name: `#/rivedi/abcd1234`. */
+export const hrefFor = (view: ViewId, ...rest: readonly (string | number)[]): string => `#/${[view, ...rest].map((part) => encodeURIComponent(String(part))).join('/')}`;

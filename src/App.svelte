@@ -8,7 +8,7 @@
   import type { Command } from './ui/commands';
   import Fps from './ui/Fps.svelte';
   import { fpsRequested } from './ui/fps';
-  import { ARRANGEMENT } from './ui/frame';
+  import { arrangementOf } from './ui/frame';
   import Light from './ui/Light.svelte';
   import Notice from './ui/Notice.svelte';
   import Rail from './ui/Rail.svelte';
@@ -19,6 +19,7 @@
   import Aspetto from './views/aspetto/Aspetto.svelte';
   import Crediti from './views/crediti/Crediti.svelte';
   import Gioca from './views/gioca/Gioca.svelte';
+  import Rivedi from './views/rivedi/Rivedi.svelte';
 
   let paletteOpen = $state(false);
   let shortcutsOpen = $state(false);
@@ -123,9 +124,11 @@
 <main id="contenuto" tabindex="-1">
   <h1 class="sr-only">{section?.label ?? 'Crediti'}</h1>
   <!-- One board for the whole app: it travels, the content around it takes turns. -->
-  <Stage arrangement={ARRANGEMENT[view]} />
+  <Stage arrangement={arrangementOf(view, route.current.rest)} />
   {#if view === 'gioca'}
     <Gioca />
+  {:else if view === 'rivedi'}
+    <Rivedi />
   {:else if view === 'aspetto'}
     <Aspetto />
   {:else if view === 'crediti'}

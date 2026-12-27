@@ -1,0 +1,474 @@
+/**
+ * Rivedi against the fake Lichess: the list of games and its import, a game
+ * with the analysis of Lichess, without it, and with one that arrives later.
+ * The production build, with its Content-Security-Policy; no account.
+ *
+ *   npm run build && node e2e/rivedi.mjs [filter]
+ */
+import { Chess } from 'chessops/chess';
+import { makeSan, parseSan } from 'chessops/san';
+import { makeSquare, parseUci } from 'chessops/util';
+
+import { startFakeLichess } from './fake-lichess.mjs';
+import { animatedProps, check, clickMove, failed, grouping, launch, login, measureLayout, openPage, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+
+const fake = await startFakeLichess();
+const app = await startApp(4181);
+const BASE = app.base;
+const browser = await launch(fake);
+const group = grouping(browser, fake);
+
+const LABEL = { Inaccuracy: 'Imprecisione', Mistake: 'Errore', Blunder: 'Errore grave' };
+const ITALIAN = { N: 'C', B: 'A', R: 'T', Q: 'D', K: 'R' };
+const italian = (san) => san.replace(/[NBRQK]/g, (letter) => ITALIAN[letter]);
+const exports_ = () => fake.calls(/GET \/api\/games\/user\//);
+const single = (id) => fake.calls(new RegExp(`GET /game/export/${id}`));
+const rows = (page) => page.locator('.games .row');
+const status = (page) => page.locator('.games .status').innerText();
+const review = (page, id) => page.locator(`[data-review="${id}"][data-ready="true"]`);
+const plyOf = (page) => page.locator('.zone.left.review').getAttribute('data-ply').then(Number);
+const words = (page) => page.locator('.zone.left.review .words').innerText();
+const main = (page) => page.locator('.zone.left.review .actions .main');
+const raw = (id) => fake.sample.games.raw(id);
+const sideOfMe = (game) => (game.players.white.user.id === '@me' ? 'white' : 'black');
+const hash = (page) => page.evaluate(() => location.hash);
+
+async function openRivedi(page) {
+  await page.keyboard.press('2');
+  await settles(async () => (await hash(page)) === '#/rivedi');
+}
+
+/** A logged-in page, on the list of Rivedi. */
+async function start(options = {}) {
+  const opened = await openPage(browser, options);
+  if (options.clock) await opened.page.clock.install();
+  await login(opened.page, fake, BASE);
+  await openRivedi(opened.page);
+  return opened;
+}
+
+/** Opens a game from its address and waits for it. */
+async function openGame(page, id, ply) {
+  await page.evaluate((to) => (location.hash = to), `#/rivedi/${id}${ply === undefined ? '' : `/${ply}`}`);
+  return settles(() => review(page, id).isVisible(), 8000);
+}
+
+const analysedIds = () => fake.sample.games.ids.filter((id) => !fake.sample.state.unanalysed.includes(id) && raw(id).analysis);
+
+await group('The list of games', async () => {
+  const { page, seen, context } = await start();
+  check('list: the games arrive', await settles(async () => (await rows(page).count()) > 5, 8000));
+  check('list: all the games of the account, newest first', await settles(async () => (await status(page)).startsWith(`${fake.sample.games.ids.filter((id) => ['rapid', 'classical'].includes(raw(id).perf)).length} partite`), 8000), await status(page));
+  const first = exports_()[0];
+  check('list: Rapid and Classical only, with clocks, evals, accuracy, opening and division', /perfType=rapid%2Cclassical/.test(first.query) && ['clocks', 'evals', 'accuracy', 'opening', 'division'].every((field) => first.query.includes(`${field}=true`)), first.query);
+  check('list: the first request asks for 50 games', /max=50/.test(first.query), first.query);
+  const top = fake.sample.games.all().find((game) => ['rapid', 'classical'].includes(game.perf));
+  const row = rows(page).first();
+  const opponent = top.players[sideOfMe(top) === 'white' ? 'black' : 'white'].user.name;
+  const text = await row.innerText();
+  check('list: a row says opponent, result, opening and time', text.includes(opponent) && /Vinta|Persa|Patta/.test(text) && text.includes(top.opening.name) && /\d+\+\d+/.test(text), text.replace(/\n/g, ' | '));
+  const waitingOne = fake.sample.state.unanalysed[0];
+  check('list: a game without analysis says so', await settles(async () => (await page.locator(`.row[data-id="${waitingOne}"]`).count()) === 0 || (await page.locator(`.row[data-id="${waitingOne}"]`).innerText()).includes('da analizzare')));
+  await row.hover();
+  check('list: pointing at a game shows it large, far from the board', await settles(async () => /Hai (vinto|perso)|Patta/.test(await page.locator('.games .detail').innerText())), await page.locator('.games .detail').innerText());
+  await page.screenshot({ path: `${SHOTS}/rivedi-elenco.png` });
+
+  // The faster games: off at the start, remembered.
+  const fastOnes = fake.sample.games.ids.filter((id) => !['rapid', 'classical', 'correspondence'].includes(raw(id).perf)).length;
+  const before = await rows(page).count();
+  await page.getByRole('switch', { name: 'Anche le più veloci' }).click();
+  if (fastOnes > 0) {
+    check('list: the switch brings the faster games', await settles(async () => /perfType=[^&]*blitz/.test(exports_().at(-1).query) && Number((await status(page)).split(' ')[0]) > before, 8000), await status(page));
+  } else {
+    check('list: the switch asks for the faster games', await settles(() => exports_().some((call) => /perfType=[^&]*blitz/.test(call.query)), 8000));
+  }
+  await page.reload();
+  check('list: the choice is remembered', await settles(() => page.getByRole('switch', { name: 'Anche le più veloci' }).isChecked(), 8000));
+
+  // From the keyboard.
+  await page.getByRole('switch', { name: 'Anche le più veloci' }).click();
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  await rows(page).first().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  const third = await page.evaluate(() => document.activeElement?.getAttribute('data-id'));
+  await page.keyboard.press('Enter');
+  check('list: arrows and Enter open a game', await settles(() => review(page, third).isVisible(), 8000), String(third));
+  check('list: one request at a time', fake.overlaps === 0 && fake.together <= 1, `${fake.overlaps} ${fake.together}`);
+  check('list: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('A game with the analysis of Lichess', async () => {
+  const { page, seen, context } = await start();
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  const id = analysedIds().find((game) => raw(game).analysis.filter((entry) => entry.judgment).length > 6);
+  const game = raw(id);
+  const me = sideOfMe(game);
+  await page.locator(`.row[data-id="${id}"]`).click();
+  check('game: it opens on a summary, not on move 1', (await settles(() => review(page, id).isVisible(), 8000)) && (await plyOf(page)) === -1);
+  const summary = await words(page);
+  const accuracy = game.players[me].analysis.accuracy;
+  const theirs = game.players[me === 'white' ? 'black' : 'white'].analysis.accuracy;
+  check('summary: result, my accuracy and theirs are those of Lichess', /Hai (vinto|perso)|Patta/.test(summary) && summary.includes(`${accuracy}%`) && summary.includes(`${theirs}%`), summary.replace(/\n/g, ' | '));
+  const phases = game.players[me].analysis.phases ?? {};
+  check('summary: accuracy by phase', Object.values(phases).every((value) => summary.includes(`${value}%`)), JSON.stringify(phases));
+  await page.screenshot({ path: `${SHOTS}/rivedi-riassunto.png` });
+
+  // The moments: my judged moves, three at most, walked with one button.
+  const sans = game.moves.split(' ');
+  const mine = (ply) => (ply % 2 === 0) === (me === 'white');
+  const myErrors = game.analysis.map((entry, ply) => ({ entry, ply })).filter(({ entry, ply }) => entry.judgment && mine(ply));
+  const visited = [];
+  for (let i = 0; i < 4; i++) {
+    const label = (await main(page).innerText()).trim();
+    if (!/momento/i.test(label)) break;
+    const before = await plyOf(page);
+    await main(page).click();
+    await settles(async () => (await plyOf(page)) !== before);
+    visited.push(await plyOf(page));
+  }
+  check('moments: three at most, each one a judged move of mine, in the order of the game', visited.length > 0 && visited.length <= 3 && visited.every((ply) => myErrors.some((error) => error.ply === ply)) && visited.every((ply, i) => i === 0 || ply > visited[i - 1]), visited.join(' '));
+  const worst = { Blunder: 3, Mistake: 2, Inaccuracy: 1 };
+  const top = Math.max(...myErrors.map((error) => worst[error.entry.judgment.name]));
+  check('moments: the heaviest errors according to Lichess are among them', visited.some((ply) => worst[game.analysis[ply].judgment.name] === top));
+
+  // Whatever moves here (the board, the light, the line under it, the second board) changes only transform and opacity.
+  const props = new Set();
+  const note = async () => {
+    for (const prop of await animatedProps(page)) props.add(prop);
+  };
+  await note();
+
+  // Every move, one by one: the label is the judgment of Lichess, or there is none.
+  await page.keyboard.press('Home');
+  await settles(async () => (await plyOf(page)) === -1);
+  const wrong = [];
+  let judged = 0;
+  const pos = Chess.default();
+  for (let ply = 0; ply < sans.length; ply++) {
+    await page.keyboard.press('ArrowRight');
+    if (!(await settles(async () => (await plyOf(page)) === ply, 3000))) wrong.push(`${ply}: not reached`);
+    if (game.analysis[ply]?.judgment) {
+      await sleep(90);
+      await note();
+      await sleep(420);
+      await note();
+    }
+    const shown = await page.locator('.zone.left.review .judged h2').allInnerTexts();
+    const entry = game.analysis[ply];
+    const move = parseSan(pos, sans[ply]);
+    pos.play(move);
+    const expected = entry?.judgment ? LABEL[entry.judgment.name] : pos.isCheckmate() ? 'Scacco matto' : undefined;
+    if ((shown[0]?.trim() ?? undefined) !== expected) wrong.push(`${ply}: ${shown[0]} / ${expected}`);
+    if (entry?.judgment) {
+      judged++;
+      const text = await words(page);
+      const best = italian(entry.variation.split(' ')[0]);
+      if (!text.includes(`Lichess giocava ${best}`)) wrong.push(`${ply}: best ${best} not in «${text.replace(/\n/g, ' ')}»`);
+    }
+  }
+  check(`judgments: identical to the data of Lichess, move by move (${sans.length} moves, ${judged} judged)`, wrong.length === 0 && judged > 6, wrong.slice(0, 4).join(' ; '));
+  check('animations: they ran, and touched only transform and opacity', props.size > 0 && [...props].every((prop) => prop === 'transform' || prop === 'opacity'), [...props].join(', '));
+  check('judgments: Geniale, Grande mossa and La migliore are never given here', !/Geniale|Grande mossa|La migliore/.test(await page.locator('main').innerText()));
+
+  // The line of Lichess plays on the second board; its moves can be clicked.
+  const error = myErrors[0];
+  await openGame(page, id, error.ply + 1);
+  check('address: the number of a move opens that move', await settles(async () => (await plyOf(page)) === error.ply), String(await plyOf(page)));
+  const line = error.entry.variation.split(' ').map(italian);
+  const lineText = await settles(async () => (await page.locator('.zone.right.review .moves').innerText()).includes(line[0]));
+  const allMoves = (await page.locator('.zone.right.review .moves').innerText()).replace(/\d+[.…]+\s*/g, '').split(/\s+/).filter(Boolean);
+  check('line: the moves written are the variation of Lichess, from its first move', lineText && allMoves.every((move, i) => move === line[i]), `${allMoves.join(' ')} / ${line.join(' ')}`);
+  check('line: a second board shows it', (await page.locator('.zone.right.review .cb').count()) === 1);
+  await page.locator('.zone.right.review .moves button').nth(Math.min(2, allMoves.length - 1)).click();
+  check('line: a move of the line can be chosen', await settles(async () => (await page.locator('.zone.right.review .moves [aria-current="step"]').innerText()).includes(allMoves[Math.min(2, allMoves.length - 1)])));
+  const facts = await words(page);
+  check('move: the change of the advantage and the time spent are there', /Vantaggio del Bianco: da/.test(facts) && (!game.clocks || /Pensata/.test(facts)), facts.replace(/\n/g, ' | '));
+  await page.screenshot({ path: `${SHOTS}/rivedi-mossa.png` });
+
+  // Find the move.
+  const before = Chess.default();
+  for (const san of sans.slice(0, error.ply)) before.play(parseSan(before, san));
+  const best = parseUci(error.entry.best);
+  const played = parseSan(before, sans[error.ply]);
+  await page.getByRole('button', { name: 'Trova la mossa' }).click();
+  check('find: the line and the advantage are hidden', await settles(async () => (await page.locator('.zone.right.review .moves').count()) === 0 && !(await page.locator('.strip .chart').isVisible()) && !(await words(page)).includes(italian(error.entry.variation.split(' ')[0]))), await words(page));
+  const squares = (move) => [makeSquare(move.from), makeSquare(move.to)];
+  // chessops writes castling as the king taking its rook: the click goes where a hand would put the king.
+  const hand = (position, move) => {
+    const [from, to] = squares(move);
+    const san = makeSan(position, move);
+    return san.startsWith('O-O-O') ? [from, `c${from[1]}`] : san.startsWith('O-O') ? [from, `g${from[1]}`] : [from, to];
+  };
+  await clickMove(page, ...hand(before, played));
+  check('find: the move of the game is recognised, and never called wrong', await says(page, 'È la mossa che hai giocato in partita') && !/sbagliat/i.test(await words(page)));
+  const other = [...before.allDests()].flatMap(([from, dests]) => [...dests].map((to) => ({ from, to }))).find((move) => {
+    const san = makeSan(before, move);
+    const after = before.clone();
+    after.play(move);
+    return !san.includes('=') && !after.isCheckmate() && san.replace(/[+#]/, '') !== sans[error.ply].replace(/[+#]/, '') && san.replace(/[+#]/, '') !== error.entry.variation.split(' ')[0].replace(/[+#]/, '');
+  });
+  await clickMove(page, ...hand(before, other));
+  check('find: another move: «Lichess preferisce un’altra mossa»', await says(page, 'Lichess preferisce un’altra mossa') && !/sbagliat/i.test(await words(page)));
+  await clickMove(page, ...hand(before, best));
+  check('find: the move of Lichess is «La migliore»', await settles(async () => (await page.locator('.zone.left.review .judged h2').innerText()).trim() === 'La migliore'), await words(page));
+  await page.screenshot({ path: `${SHOTS}/rivedi-trovata.png` });
+  await page.keyboard.press('Escape');
+  check('find: Esc goes back to the game', await settles(async () => (await page.locator('.zone.right.review .moves').count()) === 1));
+
+  // The line of the whole game: every move can be reached from it.
+  const track = page.locator('.strip .track');
+  const box = await track.boundingBox();
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.4);
+  check('strip: a click goes to that move', await settles(async () => Math.abs((await plyOf(page)) - sans.length / 2) <= 2), String(await plyOf(page)));
+  check('strip: marks for the judged moves, bars for the time of each move', (await page.locator('.strip .mark').count()) === game.analysis.filter((entry) => entry.judgment).length && (await page.locator('.strip .times rect').count()) > sans.length * 0.8);
+  await page.keyboard.press('End');
+  check('keyboard: End, Home and the arrows', (await settles(async () => (await plyOf(page)) === sans.length - 1)) && (await page.keyboard.press('ArrowLeft'), await settles(async () => (await plyOf(page)) === sans.length - 2)));
+  check('address: it follows the move, so a reload comes back to it', (await hash(page)) === `#/rivedi/${id}/${sans.length - 1}`, await hash(page));
+  await page.reload();
+  check('reload: the same game at the same move', (await settles(() => review(page, id).isVisible(), 8000)) && (await settles(async () => (await plyOf(page)) === sans.length - 2)), String(await plyOf(page)));
+  check('game: nothing but the list and the single games was asked', fake.log.every((entry) => entry.host === 'lichess'), fake.log.filter((entry) => entry.host !== 'lichess').map((entry) => entry.path).join(' '));
+  check('game: one request at a time', fake.overlaps === 0 && fake.together <= 1);
+  check('game: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+/** Lets fake time pass a little at a time, so that the streams (which live in real time) keep hearing from Lichess. */
+async function pass(page, ms) {
+  for (let left = ms; left > 0; left -= 2500) {
+    await page.clock.runFor(Math.min(2500, left));
+    await sleep(120);
+  }
+}
+
+await group('A game without analysis, and one that arrives later', async () => {
+  fake.keepAlive = 100;
+  const { page, seen, context } = await start({ clock: true });
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  const [id, never] = fake.sample.state.unanalysed;
+  const game = raw(id);
+  await openGame(page, id);
+  check('no analysis: the main action is «Analizza su Lichess»', await settles(async () => (await main(page).innerText()).trim() === 'Analizza su Lichess'), await main(page).innerText());
+  check('no analysis: no judgment, no accuracy, no advantage', !/precisione/i.test(await words(page)) && (await page.locator('.strip .mark').count()) === 0 && (await page.locator('.strip .chart .edge').count()) === 0);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  check('no analysis: the game can still be walked, with moves, times and opening', (await settles(async () => (await plyOf(page)) === 1)) && (await words(page)).includes(italian(game.moves.split(' ')[1])) && (await page.locator('.strip .times rect').count()) > 10, await words(page));
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
+  await settles(async () => (await plyOf(page)) === -1);
+  check('no analysis: the opening is named', (await words(page)).includes(game.opening.name));
+
+  const asked = single(id).length;
+  const popup = context.waitForEvent('page');
+  await main(page).click();
+  const site = await popup;
+  check('analyse: the game opens on Lichess, in a window beside', new RegExp(`^https://lichess\\.org/${id}/(white|black)$`).test(site.url()), site.url());
+  await site.close();
+  check('analyse: a line says what to press there', await says(page, 'Richiedi un’analisi del computer'));
+  await page.screenshot({ path: `${SHOTS}/rivedi-attesa.png` });
+  await pass(page, 10_500);
+  check('analyse: after ten seconds the game is asked again', await settles(() => single(id).length === asked + 1), `${single(id).length - asked}`);
+  await pass(page, 10_000);
+  check('analyse: and again ten seconds later', await settles(() => single(id).length === asked + 2), `${single(id).length - asked}`);
+  fake.sample.analyse(id);
+  await pass(page, 10_000);
+  check('analyse: when the analysis is there it starts by itself', await settles(async () => /precisione/i.test(await words(page)) && /momento|Scorri/.test(await main(page).innerText()), 6000), await words(page));
+  const after = single(id).length;
+  await pass(page, 60_000);
+  check('analyse: then nothing more is asked', single(id).length === after, `${single(id).length - after}`);
+  await page.keyboard.press('2');
+  check('analyse: the list knows it too', await settles(async () => (await page.locator(`.row[data-id="${id}"]`).count()) === 1 && !(await page.locator(`.row[data-id="${id}"]`).innerText()).includes('da analizzare'), 6000));
+
+  // One that never comes: three minutes, then calm words and a button.
+  await openGame(page, never);
+  await settles(async () => (await main(page).innerText()).trim() === 'Analizza su Lichess');
+  const from = single(never).length;
+  const second = context.waitForEvent('page');
+  await main(page).click();
+  await (await second).close();
+  await pass(page, 185_000);
+  check('never: after three minutes it stops asking, and says so calmly', await settles(async () => (await main(page).innerText()).trim() === 'Controlla di nuovo') && (await says(page, 'Non è ancora arrivata')), await words(page));
+  const total = single(never).length - from;
+  check('never: one request every ten seconds, no more', total >= 17 && total <= 19, String(total));
+  await pass(page, 60_000);
+  check('never: no endless waiting', single(never).length - from === total);
+  await main(page).click();
+  check('never: «Controlla di nuovo» asks once', await settles(() => single(never).length - from === total + 1) && (await sleep(300), single(never).length - from === total + 1));
+  await page.screenshot({ path: `${SHOTS}/rivedi-non-arrivata.png` });
+  check('one request at a time', fake.overlaps === 0 && fake.together <= 1);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Import of 300 games', async () => {
+  fake.useSample({ games: 420 });
+  fake.gamesPerSecond = 150;
+  // The connection falls after twenty games, and once more later: the import goes on by itself.
+  fake.cutGamesAfter = 20;
+  const slow = fake.sample.games.all().filter((game) => ['rapid', 'classical'].includes(game.perf));
+  const { page, seen, context } = await start();
+  await settles(() => fake.cutGamesAfter === 0, 8000);
+  fake.cutGamesAfter = 60;
+  check('import: rows appear while the games are still arriving', await settles(async () => (await rows(page).count()) > 3 && /ne arrivano altre/.test(await status(page)), 8000), await status(page));
+  // The interface is ready all along: a game opens and can be walked while the import goes on.
+  const target = slow[1].id;
+  await settles(async () => (await page.locator(`.row[data-id="${target}"]`).count()) === 1, 8000);
+  await page.locator(`.row[data-id="${target}"]`).click();
+  const opened = await settles(() => review(page, target).isVisible(), 6000);
+  await page.keyboard.press('ArrowRight');
+  check('import: a game opens and moves while the others arrive', opened && (await settles(async () => (await plyOf(page)) === 0)));
+  await page.keyboard.press('2');
+  check('import: it stops at 300 games', await settles(async () => (await status(page)).startsWith('300 partite, la più recente'), 60_000), await status(page));
+  const stored = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const open = indexedDB.open('scacchi-tester');
+          open.onsuccess = () => {
+            const all = open.result.transaction('games').objectStore('games').getAllKeys();
+            all.onsuccess = () => resolve(all.result);
+          };
+        }),
+    );
+  const keys = await stored();
+  check('import: 300 games in the archive, none twice', keys.length === 300 && new Set(keys).size === 300, String(keys.length));
+  check('import: they are the 300 most recent', slow.slice(0, 300).every((game) => keys.includes(game.id)));
+  const calls = exports_();
+  check('import: first 50, then the rest; after each cut it went on from where it was', /max=50/.test(calls[0].query) && calls.filter((call) => /until=\d+/.test(call.query)).length >= 2 && calls.slice(1).every((call) => /(until|since)=\d+/.test(call.query)), calls.map((call) => call.query.replace(/&?(clocks|evals|accuracy|opening|division|perfType)=[^&]*/g, '')).join(' | '));
+  // Virtual rows: 300 games, a few dozen elements.
+  check('import: only the rows in view are drawn', (await rows(page).count()) < 60, String(await rows(page).count()));
+  await page.locator('.games .rows').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  check('import: the last game can be reached', await settles(async () => (await page.locator(`.row[data-id="${slow[299].id}"]`).count()) === 1));
+
+  // Later: only the new ones.
+  const count = exports_().length;
+  await page.reload();
+  await settles(async () => (await status(page)).startsWith('300 partite'), 8000);
+  await settles(() => exports_().length > count, 6000);
+  const later = exports_().slice(count);
+  check('import: on the next visit only what is new is asked, with `since`', later.length === 1 && /since=\d+/.test(later[0].query) && !/until=/.test(later[0].query), later.map((call) => call.query).join(' | '));
+  check('import: still 300, none twice', (await stored()).length === 300);
+  check('import: one request at a time', fake.overlaps === 0 && fake.together <= 1);
+  check('import: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('A game begins while a game is being reviewed', async () => {
+  const { page, seen, context } = await start();
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  const id = analysedIds()[0];
+  await openGame(page, id, 12);
+  const g = fake.startGame({ color: 'white', source: 'friend', moves: [] });
+  check('a game begins: it takes the screen', await settles(async () => (await hash(page)) === '#/gioca' && (await page.locator(`[data-game="${g.id}"]`).count()) === 1, 8000), await hash(page));
+  check('a game begins: the review is gone', (await settles(async () => (await page.locator('.zone.left.review').count()) === 0)) && (await page.locator('.strip').count()) === 0);
+  const mark = fake.log.length;
+  await page.keyboard.press('2');
+  check('during a game: Rivedi is a quiet screen', await says(page, 'Torna disponibile a fine partita') && (await page.locator('.games, .review').count()) === 0);
+  await page.screenshot({ path: `${SHOTS}/rivedi-chiusa.png` });
+  await page.evaluate((to) => (location.hash = to), `#/rivedi/${id}`);
+  await sleep(600);
+  check('during a game: not even the address of a game opens it', (await page.locator('.zone.left.review').count()) === 0 && (await says(page, 'Torna disponibile a fine partita')));
+  check('during a game: nothing is asked about games or analysis', fake.log.slice(mark).every((entry) => !/games\/user|game\/export|cloud-eval/.test(entry.path)), fake.log.slice(mark).map((entry) => entry.path).join(' '));
+  await page.getByRole('link', { name: 'Torna alla partita' }).click();
+  await settles(async () => (await page.locator(`[data-game="${g.id}"]`).count()) === 1);
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  await page.keyboard.press('2');
+  check('after the game: Rivedi opens again', await settles(async () => (await rows(page).count()) > 5, 8000));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('429 and no network in Rivedi', async () => {
+  fake.once(/GET \/api\/games\/user\//, { status: 429 });
+  fake.keepAlive = 100;
+  const opened = await openPage(browser);
+  const { page, seen, context } = opened;
+  await page.clock.install();
+  await login(page, fake, BASE);
+  await openRivedi(page);
+  check('429: a clear message', await says(page, 'Troppe richieste: Lichess chiede una pausa di un minuto'));
+  await page.screenshot({ path: `${SHOTS}/rivedi-429.png` });
+  const plain = () => fake.log.filter((entry) => !/stream/.test(entry.path)).length;
+  const before = plain();
+  await pass(page, 55_000);
+  check('429: nothing at all is asked for a minute', plain() === before, `${plain() - before}`);
+  await pass(page, 8_000);
+  check('429: then it goes on by itself', await settles(async () => (await rows(page).count()) > 5, 10_000), await status(page));
+
+  // Without network: what is already here stays, and one button tries again.
+  await context.setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  const id = fake.sample.games.ids.find((game) => raw(game).perf === 'rapid');
+  await openGame(page, id);
+  check('offline: a game already downloaded opens', await review(page, id).isVisible());
+  await page.keyboard.press('2');
+  await page.getByRole('switch', { name: 'Anche le più veloci' }).click();
+  check('offline: the list says Lichess does not answer, and keeps what it has', await says(page, 'Lichess non risponde') && (await rows(page).count()) > 5);
+  await page.screenshot({ path: `${SHOTS}/rivedi-senza-rete.png` });
+  const tries = exports_().length;
+  await pass(page, 30_000);
+  check('offline: no burst of requests', exports_().length - tries <= 1, `${exports_().length - tries}`);
+  check('offline: a button tries again', (await page.getByRole('button', { name: 'Riprova' }).count()) === 1);
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  check('offline: when the network is back it goes on by itself', await settles(async () => !(await status(page)).includes('non risponde') && /perfType=[^&]*blitz/.test(exports_().at(-1).query), 10_000), await status(page));
+  check('one request at a time', fake.overlaps === 0 && fake.together <= 1);
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Rivedi in the demo, without an account', async () => {
+  const { page, seen, context } = await openPage(browser);
+  await page.clock.install();
+  await page.goto(`${BASE}?demo#/rivedi`);
+  check('demo: the sample games are there, and it says they are a sample', await settles(async () => (await rows(page).count()) > 5 && (await status(page)).startsWith('Demo:'), 8000), await status(page));
+  const waitingOne = await page.locator('.row', { hasText: 'da analizzare' }).first().getAttribute('data-id');
+  await page.locator(`.row[data-id="${waitingOne}"]`).evaluate((el) => el.click());
+  await settles(() => review(page, waitingOne).isVisible(), 8000);
+  await settles(async () => (await main(page).innerText()).trim() === 'Analizza su Lichess');
+  await main(page).click();
+  check('demo: no window opens: the analysis is said to arrive by itself', await says(page, 'Nella demo l’analisi arriva da sola') && context.pages().length === 1);
+  await page.clock.runFor(7_000);
+  check('demo: it arrives and starts', await settles(async () => /precisione/i.test(await words(page)), 6000), await words(page));
+  check('demo: nothing left the browser', seen.requests.every((url) => url.startsWith(BASE) || url.startsWith('data:') || url.startsWith('blob:')), seen.requests.filter((url) => !url.startsWith(BASE)).slice(0, 3).join(' '));
+  check('demo: the fake Lichess was never asked', fake.log.length === 0, String(fake.log.length));
+  check('demo: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Sizes', async () => {
+  for (const [w, h] of SIZES) {
+    const { page, seen, context } = await openPage(browser, { viewport: { width: w, height: h } });
+    await page.goto(`${BASE}?demo#/rivedi`);
+    await settles(async () => (await rows(page).count()) > 3, 8000);
+    await sleep(700);
+    reportLayout('list', w, h, await measureLayout(page));
+    const id = await rows(page).first().getAttribute('data-id');
+    await openGame(page, id);
+    await sleep(800);
+    // A docked window gives the board what its width allows.
+    const board = w / h > 2.2 ? 0.7 : 0.6;
+    reportLayout('summary', w, h, await measureLayout(page), { board });
+    await main(page).click();
+    await settles(async () => (await plyOf(page)) >= 0);
+    await sleep(1600);
+    const layout = await measureLayout(page);
+    reportLayout('move', w, h, layout, { board });
+    if (w / h > 1.5) {
+      const fits = await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1);
+      check(`move ${w}×${h}: everything on one screen`, fits);
+    }
+    if ([2560, 1720, 1366, 390].includes(w) && [1080, 768, 844].includes(h)) await page.screenshot({ path: `${SHOTS}/rivedi-${w}x${h}.png`, fullPage: w < 500 });
+    check(`${w}×${h}: no errors in the console`, problems(seen).length === 0, problems(seen).join(' | '));
+    await context.close();
+  }
+});
+
+await browser.close();
+await app.close();
+await fake.close();
+
+console.log(failed() ? `\n${failed()} check(s) failed` : '\nAll checks passed');
+process.exit(failed() ? 1 : 0);

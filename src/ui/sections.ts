@@ -20,7 +20,7 @@ export const DEFAULT_VIEW: ViewId = 'gioca';
 
 export const SECTIONS: readonly Section[] = [
   { id: 'gioca', label: 'Gioca', icon: 'sword', ready: true },
-  { id: 'rivedi', label: 'Rivedi', icon: 'binoculars', ready: false },
+  { id: 'rivedi', label: 'Rivedi', icon: 'binoculars', ready: true },
   { id: 'allenati', label: 'Allenati', icon: 'barbell', ready: false },
   { id: 'aperture', label: 'Aperture', icon: 'tree-structure', ready: false },
   { id: 'osserva', label: 'Osserva', icon: 'broadcast', ready: false },

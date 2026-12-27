@@ -15,6 +15,18 @@ export function initRouter(): void {
   });
 }
 
-export function go(view: ViewId): void {
-  location.hash = hrefFor(view);
+export function go(view: ViewId, ...rest: readonly (string | number)[]): void {
+  location.hash = hrefFor(view, ...rest);
+}
+
+/**
+ * Writes where one is inside a screen (the move of a game) into the address,
+ * without adding a step to the history: a reload, or a screen that closes
+ * and opens again, comes back to the same place.
+ */
+export function remember(view: ViewId, ...rest: readonly (string | number)[]): void {
+  const href = hrefFor(view, ...rest);
+  if (location.hash === href) return;
+  history.replaceState(history.state, '', href);
+  route.current = parseHash(location.hash);
 }

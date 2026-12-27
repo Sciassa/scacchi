@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
 
-import { measureLayout } from './harness.mjs';
+import { animatedProps, measureLayout } from './harness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = join(ROOT, 'e2e', 'shots');
@@ -99,18 +99,6 @@ const readPieces = (page) =>
   );
 
 /** Every CSS property that a running animation touches right now. */
-const animatedProps = (page) =>
-  page.evaluate(() => {
-    const out = new Set();
-    for (const a of document.getAnimations()) {
-      for (const frame of a.effect?.getKeyframes?.() ?? []) {
-        for (const key of Object.keys(frame)) {
-          if (!['offset', 'computedOffset', 'easing', 'composite'].includes(key)) out.add(key);
-        }
-      }
-    }
-    return [...out];
-  });
 
 async function boardBox(page) {
   const box = await page.locator('.stage .cb').boundingBox();
@@ -194,14 +182,14 @@ try {
   const links = page.locator('nav').getByRole('link');
   check('opens on Gioca', (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Gioca');
   check('the bar lists the six sections', (await links.allTextContents()).map((t) => t.trim()).join() === 'Gioca,Rivedi,Allenati,Aperture,Osserva,Aspetto');
-  check('sections not built yet are switched off', (await page.locator('nav [aria-disabled=true]').allTextContents()).map((t) => t.trim()).join() === 'Rivedi,Allenati,Aperture,Osserva');
+  check('sections not built yet are switched off', (await page.locator('nav [aria-disabled=true]').allTextContents()).map((t) => t.trim()).join() === 'Allenati,Aperture,Osserva');
   check('the whole app uses Mona Sans', await page.evaluate(() => document.fonts.check('16px "Mona Sans"') && getComputedStyle(document.body).fontFamily.includes('Mona Sans')));
   await page.screenshot({ path: join(SHOTS, 'gioca.png') });
 
-  await page.keyboard.press('2');
+  await page.keyboard.press('3');
   await sleep(200);
   check('the key of a switched-off section does nothing', page.url() === HOME || page.url().endsWith('#/gioca'), page.url());
-  await page.goto(`${HOME}#/rivedi`);
+  await page.goto(`${HOME}#/allenati`);
   check('the address of a switched-off section leads to Gioca', await settles(async () => (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Gioca' && (await page.locator('main h2').count()) === 2));
   check('no page of things to come', (await page.getByText(/Arriva con la fase/).count()) === 0);
 
