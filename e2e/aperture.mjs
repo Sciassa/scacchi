@@ -348,8 +348,9 @@ await group('The Study was deleted on Lichess', async () => {
   await filledAt(page, 'white ');
   check('the line kept here is still marked', (await page.locator('.ways .row[data-uci="e2e4"] .mark').count()) === 1);
   await book(page).getByRole('button', { name: 'Crea di nuovo lo Studio' }).click();
-  check('after my yes: a new Study, with the lines kept here', await settles(() => study().length === 1 && study()[0].id !== old && chapterLines().includes('1. e4 e5'), 8000), chapterLines().join(' | '));
-  check('…and the screen is back to normal', await settles(async () => (await bookText(page)).includes('1 linea nel repertorio del Bianco') && !(await bookText(page)).includes('non c’è più'), 8000), await bookText(page));
+  // The line I was adding when the Study turned out to be gone was kept here too, and goes into the new one.
+  check('after my yes: a new Study, with the lines kept here', await settles(() => study().length === 1 && study()[0].id !== old && chapterLines().includes('1. e4 e5') && chapterLines().includes('1. d4 d5'), 8000), chapterLines().join(' | '));
+  check('…and the screen is back to normal', await settles(async () => (await bookText(page)).includes('2 linee nel repertorio del Bianco') && !(await bookText(page)).includes('non c’è più'), 8000), await bookText(page));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
