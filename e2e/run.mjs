@@ -845,10 +845,29 @@ try {
     return { on: on.length, color: on[0]?.style.getPropertyValue('--c') ?? '', lit: document.documentElement.classList.contains('lit') };
   });
   check('reduced motion: the light takes the colour of the judgement, without a flash', quietRoom.on === 1 && !quietRoom.color.includes('board-dark') && !quietRoom.lit, JSON.stringify(quietRoom));
+  // Every place the board is seen in from the key on, frame by frame: with reduced motion there are
+  // two, where it was and where it goes, and nothing in between. Read from the frames themselves, so
+  // it does not depend on how fast this machine drew the new screen.
+  const places = quiet.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const seenPlaces = [];
+        const began = performance.now();
+        const tick = () => {
+          const r = document.querySelector('.stage .cb').getBoundingClientRect();
+          const place = [r.x, r.y, r.width].map((n) => Math.round(n)).join(' ');
+          if (seenPlaces.at(-1) !== place) seenPlaces.push(place);
+          if (performance.now() - began < 900) requestAnimationFrame(tick);
+          else resolve(seenPlaces);
+        };
+        tick();
+      }),
+  );
   await quiet.keyboard.press('1');
   await quiet.getByRole('button', { name: 'Cerca avversario' }).waitFor();
-  await sleep(60);
-  check('reduced motion: the board is in its new place at once', (await quiet.evaluate(() => document.getAnimations().length)) === 0);
+  const boardPlaces = await places;
+  const nothingMoves = await settles(async () => (await quiet.evaluate(() => document.getAnimations().length)) === 0, 2000);
+  check('reduced motion: the board is in its new place at once', nothingMoves && boardPlaces.length === 2, boardPlaces.join(' | '));
   await quiet.getByRole('button', { name: 'Cerca avversario' }).click();
   await sleep(300);
   const still = await quiet.evaluate(() => ({ animations: document.getAnimations().length, columns: document.querySelectorAll('.light .column').length }));

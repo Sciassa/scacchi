@@ -1063,24 +1063,30 @@ await group('Fair play: nothing helps during a game', async () => {
   await gioca();
   const g = await paired(page, { color: 'black' });
 
-  // The short version of a move: everything that moves ends within 400 ms.
+  // The short version of a move: everything that moves ends within 400 ms. The length is read from
+  // the animations themselves (when each starts, how long it lasts at its rate), not from the
+  // frames that happened to be drawn: on a busy machine a late frame would add time that is not there.
+  const boardStill = () => settles(() => page.evaluate(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.target?.closest?.('.stage .cb'))), 3000);
   const watch = () =>
     page.evaluate(
       () =>
         new Promise((resolve) => {
-          let first = 0;
-          let last = 0;
-          let fastest = 1;
+          const from = Number(document.timeline.currentTime);
           const began = performance.now();
+          const seenOnes = new Map();
+          let fastest = 1;
           const tick = () => {
-            const running = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('.stage .cb'));
-            if (running.length) {
-              first ||= performance.now();
-              last = performance.now();
-              fastest = Math.max(fastest, ...running.map((a) => a.playbackRate));
+            for (const a of document.getAnimations()) {
+              if (!a.effect?.target?.closest?.('.stage .cb') || a.startTime === null || Number(a.startTime) < from) continue;
+              const start = Number(a.startTime);
+              seenOnes.set(a, [start, start + Number(a.effect.getComputedTiming().endTime) / a.playbackRate]);
+              fastest = Math.max(fastest, a.playbackRate);
             }
             if (performance.now() - began < 1400) requestAnimationFrame(tick);
-            else resolve({ ms: Math.round(last - first), fastest });
+            else {
+              const all = [...seenOnes.values()];
+              resolve({ ms: all.length ? Math.round(Math.max(...all.map((one) => one[1])) - Math.min(...all.map((one) => one[0]))) : 0, fastest, count: all.length });
+            }
           };
           tick();
         }),
@@ -1089,13 +1095,14 @@ await group('Fair play: nothing helps during a game', async () => {
   await mine(page, 'g7g6', { g });
   await theirs(page, 'c1b2', g);
   await mine(page, 'g8f6', { g });
-  await sleep(500);
+  await boardStill();
   let watching = watch();
   fake.move(g.id, 'b2f6');
   let seenMove = await watching;
   check('live: a long capture ends within 400 ms', seenMove.ms > 100 && seenMove.ms <= 400, JSON.stringify(seenMove));
   check('live: it is the same move, played faster', seenMove.fastest > 1.2, JSON.stringify(seenMove));
   check('live: no judgement of the move is shown', (await page.locator('.stage .cb-tag').count()) === 0 && (await page.locator('.stage .cb-crack, .stage .cb-veil').count()) === 0);
+  await boardStill();
   watching = watch();
   await clickMove(page, 'e7', 'f6');
   seenMove = await watching;

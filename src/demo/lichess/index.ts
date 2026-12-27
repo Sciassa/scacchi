@@ -100,7 +100,6 @@ export class SampleLichess {
 
     if (method === 'GET') {
       if ((m = /^\/api\/games\/user\/([\w-]+)$/.exec(path))) return this.games.ofUser(m[1]!, query);
-      if ((m = /^\/game\/export\/(\w+)$/.exec(path))) return this.games.one(m[1]!, query);
       if ((m = /^\/api\/puzzle\/batch\/(\w+)$/.exec(path))) return this.puzzles.select(m[1]!, query);
       if ((m = /^\/api\/puzzle\/dashboard\/(\d+)$/.exec(path))) return this.puzzles.dashboard(Number(m[1]), this.now());
       if (path === '/api/cloud-eval') return this.openings.cloudEval(query);
@@ -112,6 +111,7 @@ export class SampleLichess {
       return null;
     }
     if (method === 'POST') {
+      if (path === '/api/games/export/_ids') return this.games.byIds(body, query);
       if ((m = /^\/api\/puzzle\/batch\/(\w+)$/.exec(path))) return this.puzzles.solve(m[1]!, query, body, this.now());
       if (path === '/api/study') return this.studies.create(form(), this.now());
       if ((m = /^\/api\/study\/(\w{8})\/import-pgn$/.exec(path))) return this.studies.importPgn(m[1]!, form(), this.now());

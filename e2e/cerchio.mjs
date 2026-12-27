@@ -93,18 +93,28 @@ async function search(page, text) {
 }
 const choose = (page, text) => options(page).filter({ hasText: text }).first().click();
 
+/**
+ * Plays a move of mine with two clicks, once the table says it is my turn and the board takes
+ * moves: a click that arrives before is lost, and the game would go on without it.
+ */
+async function myMove(page, g, uci) {
+  const before = g.moves.length;
+  const ready = async () => (await page.locator(`.zone.mine.go[data-game="${g.id}"]`).isVisible()) && (await page.locator('.stage .cb.cb-live-input').count()) === 1;
+  if (!(await settles(ready, 8000))) throw new Error(`the table was not ready for ${uci}`);
+  await clickMove(page, uci.slice(0, 2), uci.slice(2, 4));
+  if (!(await settles(() => g.moves.length === before + 1, 8000))) throw new Error(`our move ${uci} did not reach Lichess (moves: ${g.moves.join(' ')})`);
+}
+
 /** A short game against somebody, won because they resign. */
 async function playShortGame(page, { resign = true } = {}) {
   await page.getByRole('button', { name: 'Cerca avversario' }).click();
   if (!(await settles(() => fake.seeks.size === 1, 6000))) throw new Error('the seek did not reach Lichess');
   const g = fake.pair({ color: 'white' });
   if (!(await onTable(page, g))) throw new Error('the game did not open');
-  await clickMove(page, 'e2', 'e4');
-  await settles(() => g.moves.length === 1, 8000);
+  await myMove(page, g, 'e2e4');
   fake.move(g.id, 'e7e5');
-  await settles(async () => (await page.locator('.moves b').count()) === 2, 8000);
-  await clickMove(page, 'g1', 'f3');
-  await settles(() => g.moves.length === 3, 8000);
+  if (!(await settles(async () => (await page.locator('.moves b').count()) === 2, 8000))) throw new Error('the answer e7e5 did not show');
+  await myMove(page, g, 'g1f3');
   if (resign) {
     fake.opponent(g.id).resign();
     await settles(() => page.locator('.result').isVisible(), 6000);

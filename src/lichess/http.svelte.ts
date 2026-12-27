@@ -80,6 +80,8 @@ export interface RequestOptions {
   readonly form?: Fields;
   /** Sent as JSON, for the few endpoints that want it. */
   readonly json?: unknown;
+  /** Sent as plain text, for the one endpoint that wants it (a list of game ids). */
+  readonly text?: string;
   /** What to ask for: JSON by default; PGN and ndjson come back as text. */
   readonly accept?: 'json' | 'ndjson' | 'pgn';
   readonly priority?: Priority;
@@ -185,7 +187,7 @@ export function addressOf(path: string, host: Host = 'lichess', query?: Fields):
 
 function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' | 'reject' | 'onBody'>): Job {
   const host = options.host ?? 'lichess';
-  const body = options.json !== undefined ? JSON.stringify(options.json) : options.form ? encode(options.form) : undefined;
+  const body = options.json !== undefined ? JSON.stringify(options.json) : options.text !== undefined ? options.text : options.form ? encode(options.form) : undefined;
   return {
     url: addressOf(path, host, options.query),
     host,
@@ -193,7 +195,7 @@ function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' 
       method: options.method ?? 'GET',
       headers: {
         Accept: ACCEPT[options.accept ?? (rest.onBody ? 'ndjson' : 'json')],
-        ...(options.json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.json !== undefined ? { 'Content-Type': 'application/json' } : options.text !== undefined ? { 'Content-Type': 'text/plain' } : {}),
       },
       ...(body !== undefined ? { body } : {}),
     },

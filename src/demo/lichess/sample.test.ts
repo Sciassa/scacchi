@@ -148,14 +148,20 @@ describe('the games of the player', () => {
   it('gain their analysis when Lichess has made it', () => {
     const fresh = sampleOf();
     const [id] = fresh.state.unanalysed;
-    const before = ask(fresh, 'GET', `/game/export/${id}?${FULL}`).json as Game;
+    const one = (wanted: string): Game[] => lines<Game>(ask(fresh, 'POST', `/api/games/export/_ids?${FULL}`, wanted));
+    const before = one(id!)[0]!;
     expect(before.analysis).toBeUndefined();
     expect(before.moves.length).toBeGreaterThan(0);
     fresh.analyse(id!);
-    const after = ask(fresh, 'GET', `/game/export/${id}?${FULL}`).json as Game;
+    const after = one(id!)[0]!;
     expect(after.analysis!.length).toBeGreaterThan(10);
     expect(after.players.white.analysis!.accuracy).toBeGreaterThan(0);
-    expect(ask(fresh, 'GET', '/game/export/nothere0').status).toBe(404);
+    expect(one('nothere0')).toEqual([]);
+    // Several ids at once, the newest first, whatever the order they were asked in.
+    const [first, second] = fresh.games.ids;
+    expect(one(`${second},${first}`).map((g) => g.id)).toEqual([first, second]);
+    // The page of the site is not part of the API: a browser cannot read it with a token.
+    expect(fresh.answer({ method: 'GET', host: 'lichess', path: `/game/export/${id}`, query: new URLSearchParams(), body: '' })).toBeNull();
   });
 });
 

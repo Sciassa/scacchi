@@ -123,6 +123,8 @@ export async function startFakeLichess() {
     seeksCancelled: 0,
     streams: new Set(),
     authorizeRequests: [],
+    /** Paths whose preflight was answered 404, as Lichess does outside `/api/`. Must stay empty. */
+    refusedPreflights: [],
     /** The most requests ever in flight together, over the three hosts: must stay 1. */
     together: 0,
     /** Milliseconds between two versions of an answer that arrives in pieces (the player's openings). */
@@ -750,6 +752,14 @@ export async function startFakeLichess() {
     res.on('finish', () => (entry.status = res.statusCode));
 
     if (req.method === 'OPTIONS') {
+      // Lichess answers a preflight only under `/api/` and for `.pgn` (lila, `HttpRequestHandler`
+      // and `HTTPRequest.isApiOrApp`): anywhere else it is a 404, and the browser never sends
+      // the request that carries the token.
+      if (host === 'lichess' && !path.startsWith('/api/') && !path.endsWith('.pgn')) {
+        fake.refusedPreflights.push(path);
+        res.writeHead(404);
+        return res.end();
+      }
       res.writeHead(204, { ...CORS_OF[host], 'access-control-max-age': '86400' });
       return res.end();
     }
@@ -914,7 +924,7 @@ export async function startFakeLichess() {
     {
       const wanted = { method: req.method, host, path, query: url.searchParams, body: '' };
       const scope = scopeFor(wanted);
-      const sampled = /^\/(api\/(games\/user|puzzle|cloud-eval|study|broadcast)|game\/export)\b/.test(path);
+      const sampled = /^\/api\/(games\/(user|export\/_ids)|puzzle|cloud-eval|study|broadcast)\b/.test(path);
       if (sampled) {
         if (scope && !fake.tokens.get(token).has(scope)) return send(res, 403, { error: `Missing scope: ${scope}` });
         if (req.method !== 'GET') for await (const chunk of req) wanted.body += chunk;

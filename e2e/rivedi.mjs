@@ -22,7 +22,8 @@ const LABEL = { Inaccuracy: 'Imprecisione', Mistake: 'Errore', Blunder: 'Errore 
 const ITALIAN = { N: 'C', B: 'A', R: 'T', Q: 'D', K: 'R' };
 const italian = (san) => san.replace(/[NBRQK]/g, (letter) => ITALIAN[letter]);
 const exports_ = () => fake.calls(/GET \/api\/games\/user\//);
-const single = (id) => fake.calls(new RegExp(`GET /game/export/${id}`));
+/** The times one game was asked for by itself: `POST /api/games/export/_ids`, with its id in the body. */
+const single = (id) => fake.log.filter((entry) => entry.method === 'POST' && entry.path === '/api/games/export/_ids' && entry.body === id);
 const rows = (page) => page.locator('.games .row');
 const status = (page) => page.locator('.games .status').innerText();
 const review = (page, id) => page.locator(`[data-review="${id}"][data-ready="true"]`);

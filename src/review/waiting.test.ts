@@ -25,7 +25,7 @@ let id = '';
 
 /** A turn of the loop that fake timers leave alone (Node has it; the types of the browser do not). */
 const turn = (globalThis as unknown as { setImmediate: (run: () => void) => void }).setImmediate;
-const exportsOf = (game: string): number => asked.filter((path) => path === `/game/export/${game}`).length;
+const exportsOf = (game: string): number => asked.filter((path) => path === `/api/games/export/_ids:${game}`).length;
 /** Lets fake time pass, and the answers (which are real promises) come back. */
 async function pass(ms: number): Promise<void> {
   for (let left = ms; left > 0; left -= 1000) {
@@ -50,7 +50,7 @@ beforeEach(async () => {
   sample = new SampleLichess();
   const inner = sampleTransport(sample, { delay: 0 });
   const transport: Transport = (url, init) => {
-    asked.push(new URL(url).pathname);
+    asked.push(`${new URL(url).pathname}${typeof init?.body === 'string' ? `:${init.body}` : ''}`);
     return inner(url, init);
   };
   useTransport(transport);
