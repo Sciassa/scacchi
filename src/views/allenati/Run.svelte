@@ -42,6 +42,7 @@
   import { isTyping } from '../../ui/actions';
   import { fly, FLY_MS } from '../../ui/fly';
   import Icon from '../../ui/Icon.svelte';
+  import Retry from '../../ui/Retry.svelte';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
@@ -55,9 +56,12 @@
 
   /* ---------- the run ---------- */
   let started = $state(false);
+  /** «Riprova» when no puzzle came: the run is prepared again from the start. */
+  let attempts = $state(0);
   $effect(() => {
     const wanted = mode;
     const about = mode === 'errori' ? from : '';
+    void attempts;
     if (!training.ready || !archive.ready) return;
     let current = true;
     untrack(() => {
@@ -378,19 +382,23 @@
 <section class="zone right run" aria-label="La posizione" data-run={mode} data-item={key} data-phase={finished ? 'finished' : started ? phase : 'loading'} in:zoneIn out:zoneOut>
   <div class="info" aria-live="polite">
     {#if !started}
-      <p class="soft">Preparo le posizioni…</p>
+      <p class="soft" role="status">{attempts > 0 || supply.state === 'loading' ? 'Chiedo i puzzle a Lichess…' : 'Preparo le posizioni…'}</p>
     {:else if total === 0}
       <h2 class="big">Niente da fare, per ora.</h2>
       <p class="soft">
         {#if mode === 'puzzle'}
-          {supply.state === 'permission' ? 'Per i puzzle di Lichess serve un permesso in più: si dà da Allenati.' : supply.state === 'rate' ? 'Troppe richieste: Lichess chiede una pausa di un minuto.' : 'Lichess non ha mandato puzzle: riprova tra poco.'}
+          {supply.state === 'permission' ? 'Per i puzzle di Lichess serve un permesso in più: si dà da Allenati.' : supply.state === 'rate' ? 'Troppe richieste: Lichess chiede una pausa di un minuto.' : 'Lichess non ha mandato puzzle: non risponde, o ha risposto con un errore. Riprova tra poco.'}
         {:else if mode === 'errori'}
           {from ? 'Di questa partita non c’è nessun errore da allenare.' : 'Nessun errore in scadenza e nessuno nuovo. Arrivano dalle partite analizzate.'}
         {:else}
           Nessun errore in scadenza, e i puzzle di Lichess adesso non arrivano.
         {/if}
       </p>
-      <a class="b primary" href={hrefFor('gioca')}><Icon name="sword" />Gioca</a>
+      <div class="acts">
+        <!-- The puzzles did not come: asked again here, without going out and in. -->
+        {#if mode !== 'errori' && puzzlesAllowed() && supply.state !== 'ready' && supply.state !== 'permission'}<Retry onclick={() => attempts++} />{/if}
+        <a class="b primary" href={hrefFor('gioca')}><Icon name="sword" />Gioca</a>
+      </div>
     {:else if finished}
       <p class="soft kind">{mode === 'errori' && from ? 'Gli errori di questa partita' : BACK[mode]}</p>
       <h2 class="big wide">{summary[0]}.</h2>
@@ -663,5 +671,11 @@
   }
   :global(.narrow-layout) .kind {
     display: none;
+  }
+  /* What to do when there is nothing to train: ask again, or play. */
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s3);
   }
 </style>

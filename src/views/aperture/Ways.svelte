@@ -21,6 +21,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Permission from '../../ui/Permission.svelte';
+  import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { go } from '../../ui/router.svelte';
   import Segmented from '../../ui/Segmented.svelte';
@@ -318,14 +319,14 @@
           {:else if book.state === 'none'}
             <p class="soft">Il repertorio del {COLOR_NAME[color]} vive in uno Studio privato su Lichess. Lo creo solo se lo dici tu.</p>
             <div class="acts">
-              <button type="button" class="b" disabled={book.busy} onclick={() => void createStudy(color)}><Icon name="plus" />Crea lo Studio del {COLOR_NAME[color]}</button>
+              <button type="button" class="b" disabled={book.busy} onclick={() => void createStudy(color)}><Icon name="plus" />{book.doing === 'creating' ? 'Creo lo Studio…' : `Crea lo Studio del ${COLOR_NAME[color]}`}</button>
             </div>
           {:else}
             <div class="acts">
               {#if inBook}
                 <p class="in"><Icon name="bookmark-simple-fill" />Questa linea è nel repertorio.</p>
               {:else}
-                <button type="button" class="b" disabled={book.busy || path.length === 0} onclick={add}><Icon name="bookmark-simple" />Aggiungi al repertorio</button>
+                <button type="button" class="b" disabled={book.busy || path.length === 0} onclick={add}><Icon name="bookmark-simple" />{book.doing === 'writing' ? 'Scrivo su Lichess…' : 'Aggiungi al repertorio'}</button>
               {/if}
               {#if lines.length > 0}
                 <a class="b primary" href={hrefFor('aperture', 'repertorio', color === 'white' ? 'bianco' : 'nero')}>Allena il repertorio</a>
@@ -338,9 +339,17 @@
             {#if book.pending.length > 0}
               <p class="soft">
                 {book.pending.length === 1 ? '1 linea aspetta di essere scritta su Lichess.' : `${book.pending.length} linee aspettano di essere scritte su Lichess.`}
-                <button type="button" class="quiet again" disabled={book.busy} onclick={() => void flushPending(color)}><Icon name="arrow-clockwise" />Riprova</button>
+                <Retry inline busy={book.busy} onclick={() => void flushPending(color)} />
               </p>
             {/if}
+          {/if}
+          <!-- What is being asked to Lichess is said while it is asked: a dimmed button alone says nothing. -->
+          {#if book.doing === 'reading'}
+            <p class="soft doing">Leggo lo Studio su Lichess…</p>
+          {:else if book.doing === 'creating'}
+            <p class="soft doing">Creo lo Studio su Lichess…</p>
+          {:else if book.doing === 'writing'}
+            <p class="soft doing">Scrivo sullo Studio, su Lichess…</p>
           {/if}
           {#if book.said}<p class="said">{book.said}</p>{/if}
           {#if book.problem === 'gone'}
@@ -350,8 +359,9 @@
             </div>
           {:else if book.problem === 'closed'}
             <p class="soft">Il repertorio torna disponibile a fine partita.</p>
-          {:else if book.problem && !book.said && book.state === 'ready'}
-            <p class="soft">{book.problem === 'rate' ? 'Troppe richieste: uso la copia che ho qui.' : 'Lichess non risponde: uso la copia che ho qui.'}</p>
+          {:else if book.why && !book.said}
+            <!-- Why it did not happen and what to do: in every state, also before the Study exists. -->
+            <p class="said why">{book.why}{book.state === 'ready' && lines.length > 0 ? ' Intanto uso la copia che ho qui.' : ''}</p>
           {/if}
         </div>
       {/if}
@@ -406,7 +416,7 @@
       <p class="soft legend">
         <span class="ends" aria-hidden="true"><i class="w"></i><i class="d"></i><i class="l"></i></span>
         Come finisce: vince il Bianco · patta · vince il Nero. Io e il mio livello{groups.length > 0 ? ` (${spanOf(groups)})` : ''}: Rapid e Classical.{inDemo() ? ' Nella demo i numeri del mio livello sono d’esempio.' : ''}
-        {#if failed}<button type="button" class="quiet again" onclick={again}><Icon name="arrow-clockwise" />Riprova</button>{/if}
+        {#if failed}<Retry inline onclick={again} />{/if}
       </p>
     </div>
   </div>
@@ -509,12 +519,6 @@
   .out {
     margin-left: 0.3em;
     color: var(--ink);
-    text-underline-offset: 0.2em;
-  }
-  .again {
-    min-height: 0;
-    margin-left: 0.4em;
-    text-decoration: underline;
     text-underline-offset: 0.2em;
   }
   .lines {

@@ -27,7 +27,7 @@ Nell'app c'è un motore, Stockfish, che analizza le partite finite (skill `anali
 - Il motore analizza solo partite finite: non riceve mai una posizione di una partita in corso.
 - Le domande su una posizione sola (`src/engine/probe.ts`: una mossa provata, «Come ti punisce», «Prova qui») usano un worker dello stesso `pool.ts`, con la stessa regola: `allowed('engine')` prima di prenderlo e prima di ogni posizione, e chiuso con tutti gli altri appena comincia una partita. Le posizioni vengono solo da Rivedi e Allenati, che durante una partita non ci sono.
 - L'analisi delle partite vecchie (`src/engine/old.svelte.ts`) parte solo con l'app ferma e solo se `allowed('engine')`: durante una partita, per quanto l'app resti ferma, non parte.
-- Con un account e senza rete lo stato è sconosciuto: il motore resta chiuso anche se i suoi file sono già nel browser. Nella demo non c'è nessun account e nessuna partita vera: lì il motore funziona anche senza rete.
+- Con un account e senza rete lo stato è sconosciuto: il motore resta chiuso anche se i suoi file sono già nel browser. Nella demo senza accesso salvato non c'è nessun account e nessuna partita vera: lì il motore funziona anche senza rete. Con un accesso salvato la demo senza rete è chiusa anche lei.
 
 ## Il blocco
 
@@ -41,7 +41,8 @@ Un solo modulo decide cosa è permesso: `play/assistance.svelte.ts`, con `allowe
 - L'import delle partite parte da solo, ma mai durante una partita: aspetta la fine. `Ctrl+K` durante una partita trova solo sezioni e comandi, non partite, avversari o aperture, e il segno degli esercizi in scadenza nella barra non c'è.
 - Se lo stato non è noto, per esempio senza rete, vale la regola più severa.
 - Contro il computer di Lichess gli aiuti sarebbero ammessi, ma il client li tiene spenti lo stesso: semplifica e allena meglio.
-- La demo non conta come partita dal vivo.
+- La demo non conta come partita dal vivo. **Ma se in quel browser c'è un accesso salvato, la demo segue lo stato di quell'account**: aperta con `?demo` mentre un'altra scheda gioca, tiene chiusi motore e aiuti come ogni altra sezione, e li riapre quando si sa che non ci sono partite. Senza accesso salvato la demo resta com'è.
+- **Lo stato si condivide tra le schede** (`play/share.svelte.ts`, canale `scacchi:watch`). Lo stream degli eventi è uno solo per token e lo tiene una scheda sola (Web Lock `scacchi:lichess-events`): le altre le chiedono cosa vede e usano `effective(own, told)`, cioè il proprio stato se lo conoscono, altrimenti quello che gli viene detto. Finché nessuno ha risposto lo stato è sconosciuto, e vale la regola più severa. Una scheda demo non toglie mai lo stream a una scheda che gioca; se è sola lo apre lei, ed è l'unica richiesta che con `?demo` lascia il browser.
 
 ## Durante una partita dal vivo si può mostrare
 

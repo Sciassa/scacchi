@@ -210,6 +210,9 @@ function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' 
 function enqueue(job: Job): void {
   if (!mayAsk(job.purpose)) return job.reject(new LichessError('forbidden', 0));
   if (job.signal?.aborted) return job.reject(new LichessError('cancelled', 0));
+  // During the minute after a 429 a request that is not of a game is told at once, like those
+  // that were waiting when it came: whoever asked says why, instead of a minute of silence.
+  if (job.rank > RANK.game && pauseLeft() > 0) return job.reject(new LichessError('rate', 429));
   queue.push(job);
   job.signal?.addEventListener(
     'abort',

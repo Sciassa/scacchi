@@ -30,6 +30,7 @@
   import { opinionOf, probe } from '../../engine/probe';
   import { sanLine, wholeGame } from '../../engine/record';
   import type { Found } from '../../engine/uci';
+  import { whyNot } from '../../lichess/why';
   import { fetchGame, gameById } from '../../review/archive.svelte';
   import { judgeAttempt, type Attempt } from '../../review/find';
   import { mySide, opponentOf, timeLabel, type Entry, type Phase, type Praise, type StoredGame } from '../../review/game';
@@ -45,6 +46,7 @@
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
+  import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { remember } from '../../ui/router.svelte';
   import SideBoard from '../../ui/SideBoard.svelte';
@@ -63,6 +65,8 @@
   /** The game as the archive has it; `game`, below, is the same with what the engine has found so far. */
   let base = $state.raw<StoredGame | null>(null);
   let load = $state<'loading' | 'ready' | 'missing' | 'offline'>('loading');
+  /** Why the game could not be read from Lichess: a headline and a sentence that says what to do. */
+  let trouble = $state({ title: '', why: '' });
   /** The move on the board; -1 is the summary, before the first move. */
   let ply = $state(-1);
   let attempts = $state(0);
@@ -95,7 +99,13 @@
       (error: unknown) => {
         if (!current) return;
         // During a game nothing is asked, and this screen is closed anyway.
-        load = error instanceof LichessError && error.kind === 'forbidden' ? 'loading' : 'offline';
+        if (error instanceof LichessError && error.kind === 'forbidden') return void (load = 'loading');
+        const kind = error instanceof LichessError ? error.kind : '';
+        trouble = {
+          title: kind === 'network' ? 'Lichess non risponde.' : kind === 'rate' ? 'Un momento.' : 'La partita non arriva.',
+          why: `La partita non è ancora in questo browser. ${whyNot(error, 'scaricarla')}`,
+        };
+        load = 'offline';
       },
     );
     return () => (current = false);
@@ -446,6 +456,8 @@
   let tour = $state(0);
   /** How the other side answers the judged move on the board, according to the engine. */
   let reply = $state.raw<{ ply: number; sans: readonly string[] } | null>(null);
+  /** The move for which the engine was asked and did not answer. */
+  let silent = $state(-2);
   const judged = $derived(judgment !== null);
   $effect(() => {
     const at = ply;
@@ -460,8 +472,11 @@
       if (reply?.ply === at) return;
       reply = null;
       const show = (found: Found | null): void => {
-        const sans = current && found ? sanLine(step.fen, found.line, 6) : [];
+        if (!current) return;
+        const sans = found ? sanLine(step.fen, found.line, 6) : [];
         if (sans.length > 0) reply = { ply: at, sans };
+        // The engine was asked and did not answer: the line is not there, and that is said.
+        silent = found ? -2 : at;
       };
       // The engine has been there already if it is analysing this game; otherwise that one position is asked.
       const known = replyTo(id, at);
@@ -510,6 +525,7 @@
     if (spent !== null && left !== null) list.push(`Pensata ${thinkText(spent)}, restavano ${clockText(left)}`);
     // Two lines beside the board, and only one is of Lichess: say whose the other is.
     if (source === 'Lichess' && reply?.ply === ply) list.push(`«${myMove ? 'Come ti punisce' : 'Come punirla'}» è la linea di Stockfish.`);
+    else if (silent === ply && judgment) list.push(`Stockfish non risponde: «${myMove ? 'Come ti punisce' : 'Come punirla'}» adesso non c’è.`);
     return list;
   });
   /** How much of the bar on the edge of the board is White's, from 0 to 1. */
@@ -547,9 +563,16 @@
     <h2 class="headline">Questa partita non c’è.</h2>
     <p class="say">Lichess non la trova, oppure non è una partita di scacchi normali giocata da te.</p>
   {:else if load === 'offline'}
-    <h2 class="headline">Lichess non risponde.</h2>
-    <p class="say">La partita non è ancora in questo browser e senza rete non si può scaricare.</p>
-    <button type="button" class="b" onclick={() => attempts++}><Icon name="arrow-clockwise" />Riprova</button>
+    <h2 class="headline">{trouble.title}</h2>
+    <p class="say">{trouble.why}</p>
+    <Retry onclick={() => attempts++} />
+  {:else if load === 'loading'}
+    <!--
+      A game already in this browser is there at once; one that is not is
+      asked to Lichess, and that is said: at once after «Riprova», after a
+      moment otherwise, so that a game read from here never shows it.
+    -->
+    <p class={['say soft asking', { now: attempts > 0 }]} role="status">Chiedo la partita a Lichess…</p>
   {:else if game && said && mine && theirs}
     <div class="words" aria-live="polite">
       {#if trial}
@@ -705,12 +728,24 @@
           </div>
           {#if judgment || allowed('engine')}
             <div class="more">
-              {#if judgment && myMove}<button type="button" class="quiet" onclick={startFind}><Icon name="crosshair" />Trova la mossa</button>{/if}
-              {#if judgment}<button type="button" class="quiet" onclick={() => tour++}><Icon name="eye" />Mostrami perché</button>{/if}
-              {#if allowed('engine')}<button type="button" class="quiet" onclick={startTrial}><Icon name="hand-pointing" />Prova qui</button>{/if}
+              {#if judgment && myMove}<button type="button" class="quiet" data-help="find" aria-describedby="help-find" onclick={startFind}><Icon name="crosshair" />Trova la mossa</button>{/if}
+              {#if judgment}<button type="button" class="quiet" data-help="why" aria-describedby="help-why" onclick={() => tour++}><Icon name="eye" />Mostrami perché</button>{/if}
+              {#if allowed('engine')}<button type="button" class="quiet" data-help="trial" aria-describedby="help-trial" onclick={startTrial}><Icon name="hand-pointing" />Prova qui</button>{/if}
             </div>
           {/if}
         </div>
+        {#if judgment || allowed('engine')}
+          <!--
+            What each of the three does, in a line of its own that is always
+            there: it is read when the pointer is on the button or the
+            keyboard is, and nothing moves to make room for it.
+          -->
+          <p class="help soft">
+            {#if judgment && myMove}<span id="help-find" data-for="find">Torna a prima dell'errore e cerca tu la mossa giusta.</span>{/if}
+            {#if judgment}<span id="help-why" data-for="why">Accanto: cosa andava giocato, poi come vieni punito.</span>{/if}
+            {#if allowed('engine')}<span id="help-trial" data-for="trial">Muovi liberamente: Stockfish valuta ogni posizione.</span>{/if}
+          </p>
+        {/if}
       {/if}
     </div>
 
@@ -905,6 +940,41 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--s5);
+  }
+  /* Asking Lichess for the game: said after a moment, or at once after «Riprova». Only opacity moves. */
+  .asking {
+    animation: asking 200ms 300ms both;
+  }
+  .asking.now {
+    animation: none;
+  }
+  @keyframes asking {
+    from {
+      opacity: 0;
+    }
+  }
+  /* The three lines share one place: the tallest gives the height, one at a time is seen. */
+  .help {
+    display: grid;
+    margin-top: calc(var(--s2) * -1);
+    font-size: var(--small);
+    line-height: 1.35;
+  }
+  .help span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    visibility: hidden;
+  }
+  /* The pointer wins over the keyboard, so that two lines are never read one over the other. */
+  .actions:has([data-help='find']:hover) .help [data-for='find'],
+  .actions:has([data-help='why']:hover) .help [data-for='why'],
+  .actions:has([data-help='trial']:hover) .help [data-for='trial'],
+  .actions:not(:has([data-help]:hover)):has([data-help='find']:focus-visible) .help [data-for='find'],
+  .actions:not(:has([data-help]:hover)):has([data-help='why']:focus-visible) .help [data-for='why'],
+  .actions:not(:has([data-help]:hover)):has([data-help='trial']:focus-visible) .help [data-for='trial'] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--quick, 150ms) var(--out);
   }
   /* The advantage, on the edge of the board: light for White, dark for Black. */
   .bar {

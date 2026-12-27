@@ -15,6 +15,7 @@
   import { timelineOf } from '../../review/timeline';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
+  import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import Switch from '../../ui/Switch.svelte';
@@ -171,7 +172,7 @@
         {games.length} partite, la più recente in cima.
       {/if}
       {#if archive.problem !== '' && archive.problem !== 'rate'}
-        <button type="button" class="quiet again" onclick={() => void syncGames()}><Icon name="arrow-clockwise" />Riprova</button>
+        <Retry quiet onclick={() => void syncGames()} />
       {/if}
     </p>
 
@@ -268,9 +269,6 @@
     align-items: center;
     gap: 0 var(--s3);
     min-height: var(--hit);
-  }
-  .again {
-    color: var(--ink);
   }
   .rows {
     position: relative;

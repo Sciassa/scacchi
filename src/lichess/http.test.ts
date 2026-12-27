@@ -115,13 +115,30 @@ describe('the queue of requests to Lichess', () => {
     await expect(refused).rejects.toMatchObject({ kind: 'rate', status: 429 });
     expect(pauseLeft()).toBe(60_000);
 
-    const later = request('/api/account');
+    // What belongs to a game waits for the minute to end; nothing leaves before.
+    const later = request('/api/board/game/g/resign', { method: 'POST', priority: 'game' });
     await vi.advanceTimersByTimeAsync(59_000);
     expect(calls).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1_100);
     expect(calls).toHaveLength(2);
     calls[1]!.answer(200, {});
     await later;
+  });
+
+  it('during the minute after a 429 a request that is not of a game is told at once', async () => {
+    const refused = request('/api/board/seek', { method: 'POST' });
+    calls[0]!.answer(429, { error: 'Too many requests' });
+    await expect(refused).rejects.toMatchObject({ kind: 'rate' });
+
+    await expect(request('/api/account')).rejects.toMatchObject({ kind: 'rate', status: 429 });
+    await expect(request('/api/games/user/me', { priority: 'background' })).rejects.toMatchObject({ kind: 'rate', status: 429 });
+    expect(calls).toHaveLength(1);
+    // When the minute is over the same request leaves as usual.
+    await vi.advanceTimersByTimeAsync(60_100);
+    const after = request('/api/account');
+    expect(calls).toHaveLength(2);
+    calls[1]!.answer(200, {});
+    await after;
   });
 
   it('a 429 tells at once whoever was waiting for its turn, but keeps a move for later', async () => {

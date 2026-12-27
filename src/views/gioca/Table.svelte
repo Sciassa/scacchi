@@ -29,6 +29,7 @@
     readChat,
     resign,
     setPremove,
+    telling,
     type Game,
   } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
@@ -152,6 +153,8 @@
   }
 
   /* ---------- actions ---------- */
+  // One thing at a time is told to Lichess: until it answers the other buttons of the game wait.
+  const busy = $derived(telling.text !== '');
   // Resigning takes two presses: the first one only asks.
   let sure = $state(false);
   let sureTimer: ReturnType<typeof setTimeout> | undefined;
@@ -291,7 +294,7 @@
             <p>L’avversario ha lasciato la partita. Potrai reclamare la vittoria tra {seconds(game.claimAt)} secondi</p>
           {:else}
             <p>L’avversario ha lasciato la partita</p>
-            <button type="button" class="b primary" onclick={claimVictory}>Reclama la vittoria</button>
+            <button type="button" class="b primary" disabled={busy} onclick={claimVictory}>Reclama la vittoria</button>
           {/if}
         </div>
       {/if}
@@ -300,14 +303,14 @@
           <p>
             {game.drawable === 'repetition' ? 'La stessa posizione per la terza volta' : 'Cinquanta mosse senza catture né spinte di pedone'}
           </p>
-          <button type="button" class="b" onclick={claimDraw}>Reclama la patta</button>
+          <button type="button" class="b" disabled={busy} onclick={claimDraw}>Reclama la patta</button>
         </div>
       {/if}
       {#if game.draw === 'theirs'}
         <div class="offer" role="group" aria-label="Proposta di patta">
           <p>L’avversario propone la patta</p>
-          <button type="button" class="b primary" onclick={() => answerDraw(true)}>Accetta</button>
-          <button type="button" class="b" onclick={() => answerDraw(false)}>Rifiuta</button>
+          <button type="button" class="b primary" disabled={busy} onclick={() => answerDraw(true)}>Accetta</button>
+          <button type="button" class="b" disabled={busy} onclick={() => answerDraw(false)}>Rifiuta</button>
         </div>
       {:else if game.draw === 'mine'}
         <p class="line" role="status"><Icon name="handshake" />Hai proposto la patta</p>
@@ -315,25 +318,29 @@
       {#if game.takeback === 'theirs'}
         <div class="offer" role="group" aria-label="Richiesta di riprendere la mossa">
           <p>L’avversario chiede di riprendere la mossa</p>
-          <button type="button" class="b primary" onclick={() => answerTakeback(true)}>Accetta</button>
-          <button type="button" class="b" onclick={() => answerTakeback(false)}>Rifiuta</button>
+          <button type="button" class="b primary" disabled={busy} onclick={() => answerTakeback(true)}>Accetta</button>
+          <button type="button" class="b" disabled={busy} onclick={() => answerTakeback(false)}>Rifiuta</button>
         </div>
       {:else if game.takeback === 'mine'}
         <p class="line" role="status"><Icon name="arrow-u-up-left" />Hai chiesto di riprendere la mossa</p>
+      {/if}
+      <!-- A button of the game has been pressed: what is being told to Lichess, until it answers. -->
+      {#if telling.text}
+        <p class="line telling" role="status">{telling.text}</p>
       {/if}
     </div>
 
     <div class="actions">
       {#if real && early}
-        <button type="button" class="b" onclick={abortGame}><Icon name="x-circle" />Annulla partita</button>
+        <button type="button" class="b" disabled={busy} onclick={abortGame}><Icon name="x-circle" />Annulla partita</button>
       {:else}
-        <button type="button" class="b" disabled={game.draw === 'mine'} onclick={offerDraw}><Icon name="handshake" />Patta</button>
+        <button type="button" class="b" disabled={busy || game.draw === 'mine'} onclick={offerDraw}><Icon name="handshake" />Patta</button>
         {#if real}
-          <button type="button" class="b" disabled={game.takeback === 'mine'} onclick={proposeTakeback}>
+          <button type="button" class="b" disabled={busy || game.takeback === 'mine'} onclick={proposeTakeback}>
             <Icon name="arrow-u-up-left" />Riprendi
           </button>
         {/if}
-        <button type="button" class="b" onclick={askResign} aria-live="polite">
+        <button type="button" class="b" disabled={busy} onclick={askResign} aria-live="polite">
           <Icon name="flag" />{sure ? 'Confermi? Abbandona' : 'Abbandona'}
         </button>
       {/if}

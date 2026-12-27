@@ -6,7 +6,7 @@
 import { inDemo, who } from '../lichess/who.svelte';
 import { books, openBooks, takeProgress } from '../openings/book.svelte';
 import { exportExercises, importExercises } from '../train/store.svelte';
-import { flush } from '../train/supply.svelte';
+import { flush, supply } from '../train/supply.svelte';
 import { backupName, makeBackup, mergeCalendar, readBackup, type Backup } from './backup';
 import { database, databaseEmptied } from './db';
 
@@ -66,9 +66,12 @@ export async function importMine(text: string): Promise<Imported> {
  * The account, the Studies and the games on Lichess stay as they are, and so
  * do the choices of Aspetto.
  */
-export async function deleteMine(): Promise<void> {
+export async function deleteMine(): Promise<{ unsent: number }> {
   // A puzzle result still waiting for the network is given one more chance to leave.
   await flush().catch(() => {});
+  // Those that could not leave are deleted with the rest: how many is told, not hidden.
+  const unsent = supply.waiting;
   await (await database()).wipe();
   databaseEmptied();
+  return { unsent };
 }

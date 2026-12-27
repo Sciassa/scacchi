@@ -164,8 +164,10 @@
           <strong>{challenge.name}</strong>{challenge.rating ? ` ${challenge.rating}` : ''} ti sfida:
           <span class="wide">{challenge.time}</span>, {challenge.rated ? 'classificata' : 'amichevole'}
         </p>
-        <button type="button" class="b primary" onclick={() => acceptChallenge(challenge.id)}>Accetta</button>
-        <button type="button" class="b" onclick={() => declineChallenge(challenge.id)}>Rifiuta</button>
+        <button type="button" class="b primary" disabled={lobby.accepting !== ''} onclick={() => acceptChallenge(challenge.id)}>
+          {lobby.accepting === challenge.id ? (lobby.accepted ? 'Accettata: arriva la partita…' : 'Accetto…') : 'Accetta'}
+        </button>
+        <button type="button" class="b" disabled={lobby.accepting !== ''} onclick={() => declineChallenge(challenge.id)}>Rifiuta</button>
       </div>
     {/each}
   {/if}
@@ -178,8 +180,8 @@
       {#if auth.problem}
         <p class="problem" role="alert">{auth.problem}</p>
       {/if}
-      <button type="button" class="b primary main" disabled={auth.busy} onclick={login}>
-        {auth.busy ? 'Accesso in corso…' : 'Accedi con Lichess'}
+      <button type="button" class="b primary main" disabled={auth.busy || auth.going} onclick={login}>
+        {auth.busy ? 'Accesso in corso…' : auth.going ? 'Vado su Lichess…' : 'Accedi con Lichess'}
       </button>
       <button type="button" class="quiet demo" onclick={startDemoGame}>Prova la demo</button>
     {:else if hub.elsewhere}
@@ -192,7 +194,7 @@
           {#if lobby.phase === 'starting'}
             Preparo la partita…
           {:else if !hub.live}
-            Mi collego a Lichess…
+            {hub.down ? 'Lichess non risponde: continuo a provare. Controlla la rete, oppure annulla.' : 'Mi collego a Lichess…'}
           {:else if lobby.phase === 'challenging'}
             Aspetto la risposta di {lobby.friend} per una {control.label} {kind}
           {:else}
@@ -208,6 +210,11 @@
         <p class="problem" role="status">Troppe richieste: Lichess chiede una pausa. Si riparte tra {clock(traffic.pausedUntil - now + 999)}.</p>
       {:else if lobby.problem}
         <p class="problem" role="alert">{lobby.problem}</p>
+      {:else if hub.refused}
+        <p class="problem" role="alert">{hub.refused}</p>
+      {:else if !hub.live}
+        <!-- Not connected yet, or no longer: said before anything is pressed. -->
+        <p class="problem" role="status">{hub.down ? 'Lichess non risponde: continuo a provare da solo.' : 'Mi collego a Lichess…'}</p>
       {/if}
       <button type="button" class="b primary main" disabled={paused} onclick={start}>{opponent.action}</button>
     {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { whyNot } from './lichess/why';
   import { inDemo } from './lichess/who.svelte';
   import { pathOf, restOf } from './openings/route';
   import { allowed } from './play/assistance.svelte';
@@ -16,6 +17,7 @@
   import { arrangementOf } from './ui/frame';
   import Light from './ui/Light.svelte';
   import Notice from './ui/Notice.svelte';
+  import { clearNotice, notify } from './ui/notice.svelte';
   import Rail from './ui/Rail.svelte';
   import { go, route } from './ui/router.svelte';
   import { sectionById, SECTIONS } from './ui/sections';
@@ -61,12 +63,19 @@
     if (!allowed('review')) return [];
     const list = shown();
     const command = (found: Found, run: () => void): Command => ({ id: `${found.kind}-${found.ref}`, title: found.title, group: found.group, run });
-    const opening = (id: string): void =>
+    const opening = (id: string): void => {
+      // The game is nearly always in this browser, and then nothing needs saying. If Lichess has to
+      // be asked, it is said after a moment; and if it does not come, why.
+      const slow = setTimeout(() => notify('Chiedo la partita a Lichess, per la sua apertura…', 12_000), 400);
       void gameById(id)
         .then((game) => {
+          clearNotice();
           if (game?.opening) go('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)));
+          else notify('Di quella partita Lichess non dà l’apertura: non posso portarti lì.', 6000);
         })
-        .catch(() => {});
+        .catch((error: unknown) => notify(whyNot(error, 'aprire quell’apertura'), 7000))
+        .finally(() => clearTimeout(slow));
+    };
     const challenge = (name: string): void => {
       play.opponent = 'friend';
       play.friend = name;

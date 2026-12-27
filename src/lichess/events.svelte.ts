@@ -18,7 +18,13 @@ export const hub: {
   down: boolean;
   /** This tab is the one that holds the stream, live or not: the others ask it what is going on. */
   holds: boolean;
-} = $state({ live: false, elsewhere: false, down: false, holds: false });
+  /** Lichess refused the stream: why, and what happens next. Empty when it did not. */
+  refused: string;
+} = $state({ live: false, elsewhere: false, down: false, holds: false, refused: '' });
+
+/** After a refusal that is not about the token the stream is asked again, once a minute. */
+const REFUSED_WAIT = 60_000;
+let retry: ReturnType<typeof setTimeout> | undefined;
 
 type Listener = (event: { type: string } & Record<string, unknown>) => void;
 
@@ -67,6 +73,7 @@ function open(): void {
     open: () => {
       setLive(true);
       hub.down = false;
+      hub.refused = '';
       for (const resolve of waiters.splice(0)) resolve();
     },
     message: (value) => {
@@ -85,14 +92,28 @@ function open(): void {
       hub.down = true;
       return true;
     },
+    // Neither the token nor too many requests: Lichess itself says no (a fault of its own, for
+    // instance). A stream does not try again by itself after that; without it nothing can be
+    // played and nothing else opens, so it is said, and asked again every minute.
+    refused: (status) => {
+      setLive(false);
+      hub.down = true;
+      hub.refused = `Lichess non apre il collegamento (errore ${status}): finché non lo apre da qui non si gioca. Riprovo da solo ogni minuto.`;
+      clearTimeout(retry);
+      retry = setTimeout(() => {
+        if (wanted && hub.holds) open();
+      }, REFUSED_WAIT);
+    },
   });
 }
 
 function shut(): void {
+  clearTimeout(retry);
   stream?.close();
   stream = null;
   setLive(false);
   hub.down = false;
+  hub.refused = '';
 }
 
 function hold(mine: number): Promise<void> {

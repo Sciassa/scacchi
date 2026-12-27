@@ -32,7 +32,8 @@ export async function askTable(fen: string): Promise<Table | null> {
       found = readTable(raw);
       if (found) void cache().then((store) => store.put({ key, at: Date.now(), raw }).catch(() => {}));
     } catch (error) {
-      if (!(error instanceof LichessError && error.kind === 'refused')) throw error;
+      // «Not found» is an answer: the tablebase does not have the position. A fault of Lichess is not.
+      if (!(error instanceof LichessError && error.kind === 'refused' && error.status < 500 && error.status !== 403)) throw error;
       found = null;
     }
   }

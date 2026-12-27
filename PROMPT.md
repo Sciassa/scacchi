@@ -106,6 +106,8 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 
 ### Aspetto
 - Come nel mockup: colori della scacchiera (predefiniti e liberi), set di pezzi, intensità delle animazioni, coordinate, suoni.
+- **Pezzi:** Merida (predefiniti), Novecento (`riferimento/pezzi/novecento/`, da non ridisegnare), Cburnett, Kosal, Chessnut.
+- **Quando lasci un pezzo:** Appoggio, Oscillazione (predefinita) o Rimbalzo. La mossa parte al rilascio, mai a fine animazione; una mossa con un effetto suo tiene il suo effetto. Tempi nella skill `animazioni`.
 - **Suoni di concentrazione** generati nel browser: pioggia, rumore marrone, volume separato. Niente file esterni.
 - **I miei dati:** esercizi e progressi stanno solo nel browser, e l'app lo dice. Si esportano in un file, si importano da un file dello stesso account, si cancellano con due pressioni. Nulla di tutto questo tocca Lichess.
 

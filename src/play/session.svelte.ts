@@ -134,6 +134,12 @@ function loadChoices(): Choices {
 /** The game, and the choices of the screen before it, which outlive it. */
 export const play: { game: Game | null } & Choices = $state({ game: null, ...loadChoices() });
 
+/**
+ * What is being told to Lichess about the game right now («Propongo la patta…»), empty when
+ * nothing is: a button of the game that has been pressed says so until Lichess answers.
+ */
+export const telling = $state({ text: '' });
+
 /** Remembers the choices for the next visit. */
 export function rememberChoices(): void {
   try {

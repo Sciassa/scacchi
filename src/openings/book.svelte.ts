@@ -5,6 +5,7 @@
  * on Lichess the difference is shown and I am asked. Nothing is ever
  * deleted from here.
  */
+import { whyNot } from '../lichess/why';
 import { can } from '../lichess/auth.svelte';
 import { LichessError, pauseLeft, request, requestLines } from '../lichess/http.svelte';
 import { inDemo, who } from '../lichess/who.svelte';
@@ -46,13 +47,17 @@ export interface Book extends Copy {
   problem: BookProblem;
   /** Reading or writing the Study. */
   busy: boolean;
+  /** What is being asked to Lichess right now, for the screen to say it. */
+  doing: 'reading' | 'creating' | 'writing' | null;
+  /** Why the last thing asked did not happen, and what to do. */
+  why: string | null;
   /** The Study changed on Lichess: what changed, and the line waiting for my answer. */
   question: Question | null;
   /** The last thing that happened, in a sentence. */
   said: string | null;
 }
 
-const empty = (): Book => ({ studyId: null, chapters: [], readAt: 0, pending: [], progress: {}, state: 'loading', problem: null, busy: false, question: null, said: null });
+const empty = (): Book => ({ studyId: null, chapters: [], readAt: 0, pending: [], progress: {}, state: 'loading', problem: null, busy: false, doing: null, why: null, question: null, said: null });
 
 export const books: Record<Color, Book> = $state({ white: empty(), black: empty() });
 
@@ -152,7 +157,9 @@ export async function refresh(color: Color): Promise<void> {
     return;
   }
   book.busy = true;
+  book.doing = 'reading';
   book.problem = null;
+  book.why = null;
   try {
     if (!book.studyId) {
       const id = await findStudy(color);
@@ -169,8 +176,10 @@ export async function refresh(color: Color): Promise<void> {
     save(color);
   } catch (error) {
     book.problem = problemOf(error);
+    book.why = whyNot(error, 'leggere lo Studio');
   } finally {
     book.busy = false;
+    book.doing = null;
   }
   if (book.problem === null && book.pending.length > 0) void flushPending(color);
 }
@@ -179,12 +188,19 @@ export async function refresh(color: Color): Promise<void> {
 export async function createStudy(color: Color): Promise<boolean> {
   await openBooks();
   const book = books[color];
-  if (book.busy || book.studyId) return book.studyId !== null;
+  if (book.busy) return false;
+  if (book.studyId && book.state === 'ready') return true;
   book.busy = true;
+  book.doing = 'creating';
   book.problem = null;
+  book.why = null;
+  book.said = null;
+  // Made, but never read: the read that failed is tried again, and no second Study is made.
+  let made = book.studyId !== null;
   try {
     // Made elsewhere in the meantime? Then that is the one.
     const id =
+      book.studyId ??
       (await findStudy(color)) ??
       (
         await request<{ id?: unknown }>('/api/study', {
@@ -195,6 +211,8 @@ export async function createStudy(color: Color): Promise<boolean> {
       ).id;
     if (typeof id !== 'string') throw new LichessError('refused', 0);
     book.studyId = id;
+    made = true;
+    book.doing = 'reading';
     book.chapters = await readNow(id);
     book.readAt = Date.now();
     book.state = 'ready';
@@ -203,9 +221,11 @@ export async function createStudy(color: Color): Promise<boolean> {
     return true;
   } catch (error) {
     book.problem = problemOf(error);
+    book.why = made ? `Lo Studio è su Lichess, ma non riesco a rileggerlo. ${whyNot(error, 'leggere lo Studio')}` : whyNot(error, 'creare lo Studio');
     return false;
   } finally {
     book.busy = false;
+    book.doing = null;
   }
 }
 
@@ -249,7 +269,9 @@ export async function addLine(color: Color, ucis: readonly string[], name: strin
   const line = lineOf(ucis);
   if (!line || line.ucis.length === 0 || book.busy || !book.studyId) return;
   book.busy = true;
+  book.doing = 'writing';
   book.problem = null;
+  book.why = null;
   book.said = null;
   book.question = null;
   let study: Chapter[] | null = null;
@@ -270,13 +292,17 @@ export async function addLine(color: Color, ucis: readonly string[], name: strin
     book.problem = problemOf(error);
     // What Lichess did say is kept; the line waits here until it can be written.
     if (study) book.chapters = study;
-    if (book.problem === 'offline' || book.problem === 'rate') {
+    const unanswered = error instanceof LichessError && (error.kind === 'network' || error.kind === 'rate');
+    {
       if (!linesOf(color).some((own) => own.id === line.id)) book.pending = [...book.pending, line];
-      book.said = book.problem === 'rate' ? 'Lichess chiede una pausa di un minuto: la linea resta qui, e la scrivo dopo.' : 'Lichess non risponde: la linea resta qui, e la scrivo appena torna.';
+      // No answer: it may be a matter of a moment. A refusal is said with its reason: trying again as it is will not do.
+      if (unanswered) book.said = book.problem === 'rate' ? 'Lichess chiede una pausa di un minuto: la linea resta qui, e la scrivo dopo.' : 'Lichess non risponde: la linea resta qui, e la scrivo appena torna.';
+      else if (book.problem !== 'gone' && book.problem !== 'closed') book.why = `${whyNot(error, 'scrivere la linea')} La linea resta qui.`;
     }
     save(color);
   } finally {
     book.busy = false;
+    book.doing = null;
   }
 }
 
@@ -293,7 +319,10 @@ export async function flushPending(color: Color): Promise<void> {
   const book = books[color];
   if (book.busy || !book.studyId || book.pending.length === 0) return;
   book.busy = true;
+  book.doing = 'writing';
   book.problem = null;
+  book.why = null;
+  book.said = null;
   try {
     let study = await readNow(book.studyId);
     for (const line of [...book.pending]) {
@@ -306,8 +335,10 @@ export async function flushPending(color: Color): Promise<void> {
     book.readAt = Date.now();
   } catch (error) {
     book.problem = problemOf(error);
+    book.why = `${whyNot(error, book.pending.length === 1 ? 'scrivere la linea' : 'scrivere le linee')} ${book.pending.length === 1 ? 'Resta qui.' : 'Restano qui.'}`;
   } finally {
     book.busy = false;
+    book.doing = null;
     save(color);
   }
 }

@@ -208,8 +208,13 @@
   $effect(() => () => clearTimeout(deletingTimer));
   const count = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
+  /** A fault while reading or writing what this browser keeps: said, with what to do. */
+  const storageTrouble = (what: string): void => notify(`Non riesco a ${what}: l’archivio di questo browser non risponde. Ricarica la pagina e riprova.`, 7000);
+
   async function saveData(): Promise<void> {
-    const { exercises, lines } = await exportMine();
+    const made = await exportMine().catch(() => null);
+    if (!made) return storageTrouble('preparare il file');
+    const { exercises, lines } = made;
     notify(exercises + lines === 0 ? 'File salvato. Per ora è vuoto: non c’è ancora nessun esercizio.' : `File salvato: ${count(exercises, 'esercizio', 'esercizi')}, ${count(lines, 'linea', 'linee')} del repertorio.`);
   }
 
@@ -218,7 +223,8 @@
     // The same file can be chosen again.
     input.value = '';
     if (!file) return;
-    const result = await importMine(await file.text().catch(() => ''));
+    const result = await importMine(await file.text().catch(() => '')).catch(() => null);
+    if (!result) return storageTrouble('prendere i dati dal file');
     if (!result.ok) {
       const here = inDemo() ? 'qui c’è la demo' : `qui ci sono i dati di ${who().username}`;
       notify(result.why === 'unreadable' ? 'Questo file non contiene dati di Scacchi.' : result.owner === DEMO_OWNER ? `Questo file viene dalla demo: ${here}.` : `Questo file è di ${result.owner}: ${here}.`, 7000);
@@ -229,6 +235,7 @@
     }
   }
 
+  let clearing = $state(false);
   async function askDelete(): Promise<void> {
     clearTimeout(deletingTimer);
     if (!deleting) {
@@ -237,8 +244,13 @@
       return;
     }
     deleting = false;
-    await deleteMine();
-    notify('Cancellato da questo browser: partite scaricate, esercizi e progressi. Su Lichess non è cambiato nulla.', 7000);
+    // A result of a puzzle may still be on its way to Lichess: until that is settled the button says it is working.
+    clearing = true;
+    const done = await deleteMine().catch(() => null);
+    clearing = false;
+    if (!done) return storageTrouble('cancellare');
+    const lost = done.unsent === 0 ? '' : done.unsent === 1 ? ' Un risultato di un puzzle non era ancora arrivato a Lichess: è andato perso.' : ` ${done.unsent} risultati di puzzle non erano ancora arrivati a Lichess: sono andati persi.`;
+    notify(`Cancellato da questo browser: partite scaricate, esercizi e progressi. Su Lichess non è cambiato nulla.${lost}`, lost ? 10_000 : 7000);
   }
 </script>
 
@@ -368,8 +380,8 @@
       aria-hidden="true"
       onchange={(e) => void loadData(e.currentTarget)}
     />
-    <button type="button" class={['quiet', { sure: deleting }]} onclick={() => void askDelete()}>
-      <Icon name="trash" />{deleting ? 'Confermi? Cancella tutto' : 'Cancella tutto'}
+    <button type="button" class={['quiet', { sure: deleting }]} disabled={clearing} onclick={() => void askDelete()}>
+      <Icon name="trash" />{clearing ? 'Cancello…' : deleting ? 'Confermi? Cancella tutto' : 'Cancella tutto'}
     </button>
     <!-- The look, not the data: apart from the three before it. -->
     <button type="button" class="quiet reset" onclick={resetPrefs}>
