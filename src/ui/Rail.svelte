@@ -4,6 +4,7 @@
    * section to the next. Sections not built yet stay in their place, switched off.
    */
   import { auth, logout } from '../lichess/auth.svelte';
+  import { allowed } from '../play/assistance.svelte';
   import { play } from '../play/session.svelte';
   import { prefs } from '../store/prefs.svelte';
   import { openMusic, toggleFullscreen } from './actions';
@@ -12,6 +13,7 @@
   import { route } from './router.svelte';
   import { SECTIONS } from './sections';
   import { stage } from './stage.svelte';
+  import { dueOnes, training } from '../train/store.svelte';
 
   let { onsearch }: { onsearch: () => void } = $props();
 
@@ -35,6 +37,11 @@
   /** A game is going on: the bar says so from every section, and when it is our turn. */
   const game = $derived(play.game && !play.game.ending ? play.game : null);
   const myTurn = $derived(game !== null && game.turn === game.me);
+  /**
+   * Exercises that are due today: a mark on Allenati, and nothing more (no
+   * number, no notification). Not while a game is being played.
+   */
+  const due = $derived(allowed('review') ? dueOnes(training.list, training.today).length : 0);
   let list: HTMLUListElement;
   let marker = $state({ y: 0, height: 0, shown: false });
 
@@ -60,10 +67,14 @@
           <a
             href={hrefFor(section.id)}
             aria-current={view === section.id ? 'page' : undefined}
-            class={{ playing: section.id === 'gioca' && game !== null, turn: section.id === 'gioca' && myTurn }}
+            class={{ playing: section.id === 'gioca' && game !== null, turn: section.id === 'gioca' && myTurn, due: section.id === 'allenati' && due > 0 }}
+            data-due={section.id === 'allenati' && due > 0 ? due : undefined}
           >
             <Icon name={section.icon} active={view === section.id} />
             {section.label}
+            {#if section.id === 'allenati' && due > 0}
+              <span class="sr-only">, {due === 1 ? 'una posizione torna oggi' : `${due} posizioni tornano oggi`}</span>
+            {/if}
             {#if section.id === 'gioca' && game}
               <span class={['live', { turn: myTurn }]}>{myTurn ? 'Tocca a te' : 'In partita'}</span>
             {/if}
@@ -165,7 +176,8 @@
     font-weight: 700;
   }
   /* The dot sits on the corner of the icon, where a glance finds it. */
-  .playing::after {
+  .playing::after,
+  .due::after {
     content: '';
     position: absolute;
     top: 0.55rem;
@@ -175,7 +187,8 @@
     border-radius: 50%;
     background: var(--soft);
   }
-  .playing.turn::after {
+  .playing.turn::after,
+  .due::after {
     background: var(--board-light);
   }
   .foot {

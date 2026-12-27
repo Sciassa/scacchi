@@ -69,7 +69,7 @@ Menu verticale a sinistra: **Gioca, Rivedi, Allenati, Aperture, Osserva, Aspetto
 - **Pareti del tempo** (21:9): ai lati della scacchiera due pareti alte quanto lo schermo si svuotano con il tempo. Sotto il 10% diventano ambra. Le percepisco con la coda dell'occhio.
 - Patta, abbandono, ripresa della mossa, premove, chat nascosta di default, riconnessione automatica.
 - **Scrivania per corrispondenza** (21:9): tutte le partite in corso in fila, la più urgente per prima. Una si ingrandisce, accanto ha le aperture, che in corrispondenza sono ammesse. Valutazioni, tablebase e consigli no.
-- A partita finita, l'azione principale è «Rivedi».
+- A partita finita, l'azione principale è «Rivedi» e accanto resta «Un'altra 10+0». A fine revisione: «Allena questi errori», con il numero. A fine sessione: «Gioca».
 
 ### Rivedi
 - Le mie Rapid e Classical, scaricate da Lichess e salvate in locale: prima le ultime 50, poi fino a 300 in sottofondo, poi solo le nuove.
@@ -102,6 +102,7 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 ### Aspetto
 - Come nel mockup: colori della scacchiera (predefiniti e liberi), set di pezzi, intensità delle animazioni, coordinate, suoni.
 - **Suoni di concentrazione** generati nel browser: pioggia, rumore marrone, volume separato. Niente file esterni.
+- **I miei dati:** esercizi e progressi stanno solo nel browser, e l'app lo dice. Si esportano in un file, si importano da un file dello stesso account, si cancellano con due pressioni. Nulla di tutto questo tocca Lichess.
 
 **Niente Spotify.** Le sue regole per sviluppatori vietano i giochi e la sovrapposizione con altri suoni. Non integrarlo, nemmeno con il lettore incorporato. Al suo posto: un comando "Apri la mia musica", che apre in un'altra finestra il link di una playlist salvato da me in Aspetto, e un'app che resta perfetta quando le affianco quella finestra. Vedi "Finestra affiancata" nella skill `layout-21-9`.
 
@@ -131,7 +132,7 @@ L'app deve sembrare fatta da un team che la usa ogni giorno. Prima di consegnare
 ## 5. Interazione
 
 - Ogni sezione risponde a una sola domanda: *cosa faccio adesso?* C'è un'azione principale evidente, le altre sono secondarie.
-- Tutto si fa anche da tastiera. Frecce per le mosse, spazio per riprodurre, `F` per lo schermo intero, `Ctrl+K` per cercare comandi, partite e aperture, `?` per l'elenco delle scorciatoie.
+- Tutto si fa anche da tastiera. Frecce per le mosse, spazio per riprodurre, `F` per lo schermo intero, `Ctrl+K` per cercare comandi, sezioni, partite, avversari e aperture, `?` per l'elenco delle scorciatoie.
 - Progetta sempre anche gli stati scomodi: primo avvio, vuoto, caricamento, errore, senza rete, limite di richieste raggiunto. Ogni messaggio dice cosa è successo e cosa posso fare.
 - Risposta immediata al gesto: il pezzo si muove subito, la conferma del server arriva dopo. Se il server rifiuta, il pezzo torna indietro e mi dici perché.
 - Accessibilità: contrasto AA, focus visibile, bersagli da almeno 44 px, `prefers-reduced-motion` rispettato, mosse annunciate ai lettori di schermo.
@@ -197,7 +198,7 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 | **2. Rivedi** | Import partite, analisi di Lichess, percorso guidato, due scacchiere, linea del tempo, Trova la mossa | I giudizi sono identici, mossa per mossa, a quelli nei dati di Lichess, e ogni frase è dimostrabile |
 | **3. Allenati** | Sessione di oggi, errori miei, puzzle, finali perfetti, dove perdo tempo | Da una partita importata nascono esercizi, li risolvo e tornano nel giorno giusto |
 | **4. Aperture** | Tre vie, repertorio sugli Studi | Vedo a che mossa mi stacco dai maestri e posso allenarmi su quella linea |
-| **5. Osserva e corrispondenza** | Parete delle partite, scrivania per corrispondenza | Trenta partite si muovono insieme senza scatti |
+| **5. Osserva e corrispondenza** | Parete delle partite, scrivania per corrispondenza (rimandata: dopo la prova della partita dal vivo con un account vero) | Trenta partite si muovono insieme senza scatti |
 | **6. Unione** | Il cerchio gioco, rivedo, mi alleno, rigioco; ricerca; i miei dati | Si percorre senza mai cercare un pulsante |
 
 Dalla fase 2 in poi si lavora senza fermarsi: una pull request per passo, unita a `main` con la CI verde. Una sezione si accende nella barra solo quando è finita.

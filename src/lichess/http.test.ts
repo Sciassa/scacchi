@@ -326,6 +326,22 @@ describe('a request whose answer stays open', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('does not wait behind a long read: the read gives way and says it was interrupted', async () => {
+    const seen: unknown[] = [];
+    const list = requestLines('/api/games/user/me', (value) => seen.push(value), { priority: 'background' });
+    const body = calls[0]!.open();
+    body.enqueue(line({ id: 'a' }));
+    await flush();
+    const cut = expect(list).rejects.toMatchObject({ kind: 'interrupted' });
+    const post = seek();
+    await cut;
+    await flush();
+    expect(seen).toEqual([{ id: 'a' }]);
+    expect(path(calls[1]!)).toBe('/api/board/seek');
+    post.cancel();
+    await expect(post.done).resolves.toBe('cancelled');
+  });
+
   it('a quick refusal is told with its reason', async () => {
     const post = seek();
     await flush();

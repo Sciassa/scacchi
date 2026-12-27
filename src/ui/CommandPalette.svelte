@@ -1,21 +1,24 @@
 <script lang="ts">
-  import { filterCommands, type Command } from './commands';
+  import { search, type Command, type Shelf } from './commands';
   import Icon from './Icon.svelte';
 
   interface Props {
     open: boolean;
     /** Called each time the palette opens, so the list reflects the current state. */
     commands: () => Command[];
+    /** What is found only when something is typed: games, opponents, openings. Asked for at the same moment. */
+    more?: () => Shelf<Command>[];
   }
 
-  let { open = $bindable(false), commands }: Props = $props();
+  let { open = $bindable(false), commands, more }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let listbox: HTMLUListElement | undefined = $state();
   let query = $state('');
   let active = $state(0);
   let all: Command[] = $state.raw([]);
-  const found = $derived(filterCommands(all, query));
+  let shelves: Shelf<Command>[] = $state.raw([]);
+  const found = $derived(search(all, shelves, query));
   const activeId = $derived.by(() => {
     const command = found[active];
     return command ? `palette-${command.id}` : undefined;
@@ -24,6 +27,7 @@
   $effect(() => {
     if (open && !dialog.open) {
       all = commands();
+      shelves = more?.() ?? [];
       query = '';
       active = 0;
       dialog.showModal();
@@ -83,7 +87,7 @@
         aria-controls="palette-list"
         aria-autocomplete="list"
         aria-activedescendant={activeId}
-        placeholder="Cosa vuoi fare?"
+        placeholder="Cosa cerchi?"
         autocomplete="off"
         spellcheck="false"
         bind:value={query}
@@ -111,7 +115,10 @@
         {/each}
       </ul>
     {:else}
-      <p class="empty soft">Nessun comando per «{query}». Prova con una parola sola, per esempio «suoni».</p>
+      <p class="empty soft">Niente per «{query}». Prova con una parola sola: una sezione, un avversario, un’apertura.</p>
+    {/if}
+    {#if query.trim() === '' && shelves.some((shelf) => shelf.items.length > 0)}
+      <p class="hint soft">Scrivi per trovare anche partite, avversari e aperture.</p>
     {/if}
     <p class="keys" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd>scegli</span>
@@ -128,6 +135,9 @@
   }
   .box {
     display: grid;
+  }
+  .hint {
+    padding: 0.7rem 1.5rem 0;
   }
   /* The question is the large thing: typed in big type, on a thin line. */
   .field {

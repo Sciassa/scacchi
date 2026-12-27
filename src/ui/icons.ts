@@ -51,8 +51,14 @@ import bookmarkSimpleFill from '@phosphor-icons/core/assets/fill/bookmark-simple
 import bookmarkSimple from '@phosphor-icons/core/assets/regular/bookmark-simple.svg?raw';
 import gitFork from '@phosphor-icons/core/assets/regular/git-fork.svg?raw';
 import plus from '@phosphor-icons/core/assets/regular/plus.svg?raw';
+import downloadSimple from '@phosphor-icons/core/assets/regular/download-simple.svg?raw';
+import trash from '@phosphor-icons/core/assets/regular/trash.svg?raw';
+import uploadSimple from '@phosphor-icons/core/assets/regular/upload-simple.svg?raw';
 
 const SOURCES = {
+  'download-simple': downloadSimple,
+  trash,
+  'upload-simple': uploadSimple,
   'bookmark-simple': bookmarkSimple,
   'bookmark-simple-fill': bookmarkSimpleFill,
   'git-fork': gitFork,

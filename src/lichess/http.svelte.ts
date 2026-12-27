@@ -213,7 +213,10 @@ function enqueue(job: Job): void {
   );
   // What happens in a game never waits for a read: one still in flight
   // gives way, and is asked again afterwards.
-  if (active && job.rank <= RANK.game && active.job.rank >= RANK.rest && active.job.init.method === 'GET' && !active.job.work) {
+  // The start of a seek or a challenge (`work`) only cuts a long read, which could hold the
+  // queue for many seconds: a short answer is about to arrive anyway.
+  const givesWay = active && active.job.rank >= RANK.rest && active.job.init.method === 'GET' && !active.job.work && (!job.work || active.job.onBody !== undefined);
+  if (active && givesWay && job.rank <= RANK.game) {
     active.preempted = true;
     active.abort.abort();
   }
@@ -396,7 +399,8 @@ export function longPost(path: string, form: Fields, onValue: (value: unknown) =
       await Promise.race([sent, released, new Promise((resolve) => (timer = setTimeout(resolve, LONG_START)))]);
       clearTimeout(timer);
       void sent.then(release);
-    });
+      // Looking for a game is part of playing: a download in progress gives way to it, as to a move.
+    }, 'game');
     await released;
     if (cancelled || !response) throw new LongPostRefused(0, '');
     if (response.status === 429) startPause();

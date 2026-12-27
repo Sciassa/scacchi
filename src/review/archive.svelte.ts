@@ -8,7 +8,7 @@
  * a lost connection or a game that begins in the middle only postpone the
  * rest, and a game is never stored twice (its id is its key).
  */
-import { LichessError, requestBody, request, type Priority } from '../lichess/http.svelte';
+import { LichessError, pauseLeft, request, requestBody, type Priority } from '../lichess/http.svelte';
 import { who } from '../lichess/who.svelte';
 import { onDatabaseChange, recall, remember, table } from '../store/db';
 import { work } from '../work/client';
@@ -203,9 +203,14 @@ const RATE_PAUSE = 61_000;
 let retry: ReturnType<typeof setTimeout> | undefined;
 let failures = 0;
 
-function tryLater(problem: 'offline' | 'rate' | 'refused'): void {
+function tryLater(problem: 'offline' | 'rate' | 'refused' | 'interrupted'): void {
   clearTimeout(retry);
   if (problem === 'refused') return;
+  if (problem === 'interrupted') {
+    // Something of a game needed the queue. What arrived is kept; the rest is asked again in a moment.
+    retry = setTimeout(() => void syncGames(), RETRY_AFTER[0]);
+    return;
+  }
   // Without network there is nothing to try: the `online` event starts it again.
   if (problem === 'offline' && typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const wait = problem === 'rate' ? RATE_PAUSE : RETRY_AFTER[Math.min(failures, RETRY_AFTER.length - 1)]!;
@@ -227,6 +232,17 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
  */
 export function syncGames(): Promise<void> {
   if (running) return running;
+  // Lichess asked for a pause: a request now would only wait in the queue without a word.
+  // The reason stays on the screen, and the import starts again when the minute is over.
+  const pause = pauseLeft();
+  if (pause > 0) {
+    archive.problem = 'rate';
+    clearTimeout(retry);
+    retry = setTimeout(() => {
+      if (archive.problem === 'rate') void syncGames();
+    }, pause + 1000);
+    return Promise.resolve();
+  }
   // Never read yet: that comes first. Asked here, before this run exists, because opening the
   // archive lets go of whatever is running.
   if (!reading) void openArchive();
@@ -238,7 +254,7 @@ export function syncGames(): Promise<void> {
   current = token;
   const mine = epoch;
   const run = (async () => {
-    let again: '' | 'offline' | 'rate' | 'refused' = '';
+    let again: '' | 'offline' | 'rate' | 'refused' | 'interrupted' = '';
     try {
       // What this browser already has is read first: a download counts from there. A call that
       // arrives meanwhile joins this run; two would ask Lichess for the same games twice.
@@ -251,6 +267,11 @@ export function syncGames(): Promise<void> {
       const kind = error instanceof LichessError ? error.kind : 'network';
       // During a game nothing is asked: that is not a problem to show.
       if (kind === 'forbidden' || kind === 'cancelled' || kind === 'auth') return;
+      // The queue was needed for a game: nothing went wrong, and nothing is shown.
+      if (kind === 'interrupted') {
+        if (mine === epoch) again = 'interrupted';
+        return;
+      }
       if (mine === epoch) {
         archive.problem = kind === 'rate' ? 'rate' : kind === 'refused' ? 'refused' : 'offline';
         again = archive.problem;

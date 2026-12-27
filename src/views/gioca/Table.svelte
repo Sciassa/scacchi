@@ -32,6 +32,7 @@
     type Game,
   } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
+  import { hrefFor } from '../../ui/route';
   import { isLow } from '../../ui/light';
   import { light, type ColumnState } from '../../ui/light.svelte';
   import { stage } from '../../ui/stage.svelte';
@@ -186,6 +187,8 @@
     game.ratingDiff === null ? '' : game.ratingDiff === 0 ? 'Punteggio invariato' : `${game.ratingDiff > 0 ? '+' : '−'}${Math.abs(game.ratingDiff)} punti`,
   );
   const vsComputer = $derived(real && game.opponentId === null);
+  /** A game with moves is on Lichess and can be reviewed; one called off before it began is not. */
+  const reviewable = $derived(real && game.id !== null && game.sans.length >= 2 && game.ending !== null && game.ending.reason !== 'aborted' && game.ending.reason !== 'no-start');
 
   /** The same game again: same time, same kind, same sort of opponent. */
   function another(): void {
@@ -239,7 +242,15 @@
       {#if points}<p class="points wide">{points}</p>{/if}
     </div>
     {#if real}
-      <button type="button" class="b primary main" onclick={another}>Un’altra {game.control.label}</button>
+      <div class="next">
+        {#if reviewable}
+          <!-- The game is over: looking at it again comes first, the next one stays beside it. -->
+          <a class="b primary main" href={hrefFor('rivedi', game.id ?? '')}>Rivedi</a>
+          <button type="button" class="b" onclick={another}>Un’altra {game.control.label}</button>
+        {:else}
+          <button type="button" class="b primary main" onclick={another}>Un’altra {game.control.label}</button>
+        {/if}
+      </div>
       <div class="after">
         {#if !vsComputer}
           <button type="button" class="quiet" onclick={rematch}><Icon name="arrows-down-up" />Rivincita</button>
@@ -250,7 +261,13 @@
         </a>
       </div>
     {:else}
-      <button type="button" class="b primary main" onclick={leaveGame}>Nuova partita</button>
+      <div class="next">
+        <button type="button" class="b primary main" onclick={leaveGame}>Nuova partita</button>
+      </div>
+      <div class="after">
+        <!-- The game of the demo is not on Lichess: what can be reviewed are the example games. -->
+        <a class="quiet" href={hrefFor('rivedi')}><Icon name="binoculars" />Rivedi una partita d’esempio</a>
+      </div>
     {/if}
   {:else}
     <ClockFace ms={left(me)} label="Il tuo tempo" active={toMove === me} low={low(me)} />
@@ -425,6 +442,22 @@
   .points {
     font-weight: 640;
   }
+  .next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--s3);
+  }
+  /* The main action takes the room, what stays beside it keeps its own width and the same height. */
+  .next > :global(.b.main) {
+    flex: 1 1 9rem;
+    width: auto;
+  }
+  .next > :global(.b:not(.main)) {
+    flex: none;
+    padding-inline: var(--s5);
+    border-radius: var(--r-main);
+  }
   .after {
     display: flex;
     flex-wrap: wrap;
@@ -484,7 +517,7 @@
   :global(.narrow-layout) .chat,
   :global(.narrow-layout) .after,
   :global(.narrow-layout) .result,
-  :global(.narrow-layout) .mine > :global(.b.main) {
+  :global(.narrow-layout) .next {
     grid-column: 1 / -1;
     order: 1;
     margin-top: var(--s4);

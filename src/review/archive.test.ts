@@ -232,6 +232,19 @@ describe('an interrupted download', () => {
     expect(asked).toHaveLength(1);
     expect(archive.importing).toBe(false);
   });
+
+  it('asked again during that pause, sends nothing and keeps the reason on the screen', async () => {
+    install(30);
+    useTransport(async (url) => (asked.push(new URL(url)), new Response('{"error":"Too many requests"}', { status: 429 })));
+    await syncGames();
+    const sent = asked.length;
+    // Rivedi opens while the minute is still running.
+    await syncGames();
+    await settled();
+    expect(asked.length).toBe(sent);
+    expect(archive.problem).toBe('rate');
+    expect(archive.importing).toBe(false);
+  });
 });
 
 describe('later visits', () => {

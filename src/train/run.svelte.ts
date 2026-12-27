@@ -30,10 +30,15 @@ let mode = $state<Mode | null>(null);
 let items = $state.raw<Item[]>([]);
 let done = $state.raw<Done[]>([]);
 let day = 0;
+/** The game the errors of this run come from, when it is about one game only (the end of a review). */
+let source = $state('');
 
 export const run = {
   get mode(): Mode | null {
     return mode;
+  },
+  get from(): string {
+    return source;
   },
   get items(): readonly Item[] {
     return items;
@@ -54,21 +59,26 @@ export const run = {
   },
 };
 
-/** The items a mode would hold right now. */
-export function itemsFor(wanted: Mode): Item[] {
+/** My errors of one game that are still to be learned, in the order they were made. */
+export const errorsOf = (gameId: string, all: readonly Exercise[] = training.list): Exercise[] => all.filter((e) => e.gameId === gameId && !e.learned).sort((a, b) => a.ply - b.ply);
+
+/** The items a mode would hold right now. `from` narrows my errors to those of one game. */
+export function itemsFor(wanted: Mode, from = ''): Item[] {
   const today = refreshDay();
   const angle = supply.angle || 'mix';
   if (wanted === 'puzzle') return ready().slice(0, SESSION_MAX).map((puzzle): Item => ({ kind: 'puzzle', puzzle, angle }));
-  if (wanted === 'errori') return [...dueOnes(), ...newOnes()].slice(0, SESSION_MAX).map((exercise): Item => ({ kind: 'error', exercise }));
+  if (wanted === 'errori') return (from ? errorsOf(from) : [...dueOnes(), ...newOnes()]).slice(0, SESSION_MAX).map((exercise): Item => ({ kind: 'error', exercise }));
   return itemsOf(planSession(training.list, today, puzzlesAllowed()), ready(), angle);
 }
 
 /** Starts a run, or goes on with the one of the same kind that was left half way. */
-export function begin(wanted: Mode): void {
-  if (mode === wanted && !run.finished && day === refreshDay() && items.length > 0) return;
+export function begin(wanted: Mode, from = ''): void {
+  const about = wanted === 'errori' ? from : '';
+  if (mode === wanted && source === about && !run.finished && day === refreshDay() && items.length > 0) return;
   mode = wanted;
+  source = about;
   day = refreshDay();
-  items = itemsFor(wanted);
+  items = itemsFor(wanted, about);
   done = [];
 }
 
@@ -101,6 +111,7 @@ export function complete(outcome: Outcome, label: MoveKind | null): void {
 
 export function leave(): void {
   mode = null;
+  source = '';
   items = [];
   done = [];
 }

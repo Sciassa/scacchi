@@ -21,6 +21,7 @@ import { join } from 'node:path';
 
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
+import { makeSanAndPlay } from 'chessops/san';
 import { kingCastlesTo, makeUci, opposite, parseUci } from 'chessops/util';
 import { castlingSide } from 'chessops/chess';
 
@@ -380,6 +381,36 @@ export async function startFakeLichess() {
     return seen.get(key()) >= 3 || pos.halfmoves >= 100;
   }
 
+  /** A finished game the way `/game/export` and `/api/games/user` give it: it has no analysis yet. */
+  function exported(game) {
+    const pos = Chess.default();
+    const sans = game.moves.map((uci) => makeSanAndPlay(pos, normalizeMove(pos, parseUci(uci))));
+    const side = (color) => {
+      const player = game[color];
+      if (player.aiLevel) return { aiLevel: player.aiLevel };
+      const diff = game.ratingDiff === undefined ? undefined : color === colorOfMe(game) ? game.ratingDiff : -game.ratingDiff;
+      // The sample keeps its owner as a placeholder and names them when it answers.
+      return { user: { name: player.name, id: player.id === fake.account.id ? '@me' : player.id }, rating: player.rating, ...(diff !== undefined ? { ratingDiff: diff } : {}) };
+    };
+    return {
+      id: game.id,
+      rated: game.rated,
+      variant: 'standard',
+      speed: game.speed,
+      perf: game.speed,
+      createdAt: game.createdAt,
+      lastMoveAt: game.lastAt,
+      status: game.status,
+      source: game.source,
+      players: { white: side('white'), black: side('black') },
+      ...(game.winner ? { winner: game.winner } : {}),
+      moves: sans.join(' '),
+      // Centiseconds left to the mover after each move, as Lichess writes them.
+      clocks: game.moves.map((_, i) => game.clockLog[i] ?? Math.round(game.initial / 10)),
+      clock: { initial: game.initial / 1000, increment: game.increment / 1000, totalTime: game.initial / 1000 + (40 * game.increment) / 1000 },
+    };
+  }
+
   function finish(game, status, winner) {
     if (game.status !== 'started') return;
     const now = Date.now();
@@ -404,6 +435,8 @@ export async function startFakeLichess() {
       }
     }
     emit({ type: 'gameFinish', game: info });
+    // From now on the game is in the archive of the account. An aborted one is thrown away.
+    if (status !== 'aborted' && game.speed !== 'correspondence') fake.sample.games.add(exported(game));
   }
 
   /** A move of either side. Returns null, or the reason it is refused. */
@@ -419,6 +452,7 @@ export async function startFakeLichess() {
     const written = side && !fake.castlingAsRook ? makeUci({ from: move.from, to: kingCastlesTo(color, side) }) : makeUci(move);
     game.pos.play(move);
     game.moves.push(written);
+    game.clockLog[game.moves.length - 1] = Math.round(game.time[color] / 10);
     game.lastAt = now;
     game.draw = null;
     game.takeback = null;
@@ -479,6 +513,7 @@ export async function startFakeLichess() {
       takeback: null,
       expirable: !opponent.aiLevel && speed !== 'correspondence',
       moves: [],
+      clockLog: [],
       pos: Chess.default(),
     };
     rebuild(game, moves);
@@ -782,6 +817,9 @@ export async function startFakeLichess() {
     if (fake.latency) {
       const [min, max] = Array.isArray(fake.latency) ? fake.latency : [fake.latency, fake.latency];
       await sleep(min + Math.random() * (max - min));
+      // Whoever asked gave up while the request was on its way: it never reaches Lichess.
+      // (Counted as arrived, it would stay "in flight" for ever: its connection has already closed.)
+      if (res.destroyed || req.socket.destroyed) return;
     }
 
     if (req.method === 'POST' && path === '/api/token') {

@@ -322,6 +322,12 @@ export function recordLine(color: Color, id: string, outcome: Outcome): void {
   save(color);
 }
 
+/** The calendar of the lines as a file of "I miei dati" brought it. */
+export function takeProgress(color: Color, progress: LineProgress): void {
+  books[color].progress = progress;
+  save(color);
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     for (const color of ['white', 'black'] as const) if (books[color].pending.length > 0) void flushPending(color);

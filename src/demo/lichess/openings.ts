@@ -128,6 +128,8 @@ export class SampleOpenings {
     if (this.passages) return this.passages;
     this.passages = new Map();
     for (const game of this.games()) {
+      // The explorer of Lichess counts games between people, not those against its computer.
+      if (!game.players.white.user || !game.players.black.user) continue;
       const pos = Chess.default();
       for (const san of game.moves.split(' ').slice(0, 40)) {
         const move = parseSan(pos, san);
@@ -167,8 +169,8 @@ export class SampleOpenings {
     const ref = (game: RawGame): unknown => {
       const date = new Date(game.createdAt);
       const player = (side: 'white' | 'black'): { name: string; rating: number } => ({
-        name: game.players[side].user.id === '@me' ? this.me.name : game.players[side].user.name,
-        rating: game.players[side].rating,
+        name: game.players[side].user?.id === '@me' ? this.me.name : (game.players[side].user?.name ?? ''),
+        rating: game.players[side].rating ?? 0,
       });
       return { id: game.id, winner: game.winner ?? null, speed: game.speed, mode: game.rated ? 'rated' : 'casual', white: player('white'), black: player('black'), year: date.getUTCFullYear(), month: `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}` };
     };
@@ -184,7 +186,7 @@ export class SampleOpenings {
       .sort((a, b) => b.length - a.length)
       .map((list) => {
         const t = tally(list);
-        const average = Math.round(list.reduce((n, p) => n + p.game.players[other].rating, 0) / list.length);
+        const average = Math.round(list.reduce((n, p) => n + (p.game.players[other].rating ?? 0), 0) / list.length);
         const wins = color === 'white' ? t.white : t.black;
         const losses = color === 'white' ? t.black : t.white;
         return { uci: list[0]!.uci, san: list[0]!.san, averageOpponentRating: average, performance: Math.round(average + (400 * (wins - losses)) / list.length), ...t, game: list.length === 1 ? ref(list[0]!.game) : null, opening: null };

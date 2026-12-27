@@ -21,7 +21,10 @@
   import { DEMO_GAME } from '../../demo/game';
   import { replay } from '../../board/replay';
   import { BOARD_THEMES, cleanMusicUrl } from '../../store/prefs';
+  import { DEMO_OWNER, deleteMine, exportMine, importMine } from '../../store/mine.svelte';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
+  import { inDemo, who } from '../../lichess/who.svelte';
+  import { notify } from '../../ui/notice.svelte';
   import { openMusic } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
   import KindGlyph from '../../ui/KindGlyph.svelte';
@@ -187,6 +190,46 @@
     prefs.musicUrl = clean;
     musicDraft = clean;
   }
+  /* ---------- my data ---------- */
+  let picker = $state<HTMLInputElement | undefined>();
+  // Deleting takes two presses, like resigning: the first one only asks.
+  let deleting = $state(false);
+  let deletingTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(deletingTimer));
+  const count = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+  async function saveData(): Promise<void> {
+    const { exercises, lines } = await exportMine();
+    notify(exercises + lines === 0 ? 'File salvato. Per ora è vuoto: non c’è ancora nessun esercizio.' : `File salvato: ${count(exercises, 'esercizio', 'esercizi')}, ${count(lines, 'linea', 'linee')} del repertorio.`);
+  }
+
+  async function loadData(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    // The same file can be chosen again.
+    input.value = '';
+    if (!file) return;
+    const result = await importMine(await file.text().catch(() => ''));
+    if (!result.ok) {
+      const here = inDemo() ? 'qui c’è la demo' : `qui ci sono i dati di ${who().username}`;
+      notify(result.why === 'unreadable' ? 'Questo file non contiene dati di Scacchi.' : result.owner === DEMO_OWNER ? `Questo file viene dalla demo: ${here}.` : `Questo file è di ${result.owner}: ${here}.`, 7000);
+    } else if (result.exercises + result.lines === 0) {
+      notify('Niente di nuovo: quello che c’è nel file è già qui.');
+    } else {
+      notify(`Presi dal file: ${count(result.exercises, 'esercizio', 'esercizi')}, ${count(result.lines, 'linea', 'linee')} del repertorio.`);
+    }
+  }
+
+  async function askDelete(): Promise<void> {
+    clearTimeout(deletingTimer);
+    if (!deleting) {
+      deleting = true;
+      deletingTimer = setTimeout(() => (deleting = false), 4000);
+      return;
+    }
+    deleting = false;
+    await deleteMine();
+    notify('Cancellato da questo browser: partite scaricate, esercizi e progressi. Su Lichess non è cambiato nulla.', 7000);
+  }
 </script>
 
 <section class="zone right aspetto" aria-label="Aspetto" in:zoneIn out:zoneOut>
@@ -303,6 +346,25 @@
     </form>
     <button type="button" class="quiet" onclick={resetPrefs}>
       <Icon name="arrow-counter-clockwise" />Torna ai valori iniziali
+    </button>
+  </div>
+
+  <!-- My data: what this browser remembers of my training. Used rarely, said plainly. -->
+  <div class="row last data" role="group" aria-labelledby="data-title">
+    <p id="data-title" class="about">Esercizi e progressi stanno solo in questo browser.</p>
+    <button type="button" class="quiet" onclick={() => void saveData()}><Icon name="download-simple" />Esporta</button>
+    <button type="button" class="quiet" onclick={() => picker?.click()}><Icon name="upload-simple" />Importa</button>
+    <input
+      bind:this={picker}
+      class="sr-only"
+      type="file"
+      accept="application/json,.json"
+      tabindex="-1"
+      aria-hidden="true"
+      onchange={(e) => void loadData(e.currentTarget)}
+    />
+    <button type="button" class={['quiet', { sure: deleting }]} onclick={() => void askDelete()}>
+      <Icon name="trash" />{deleting ? 'Confermi? Cancella tutto' : 'Cancella tutto'}
     </button>
   </div>
 </section>
@@ -497,6 +559,17 @@
   .row.last {
     column-gap: 1.6rem;
   }
+  .row.data {
+    margin-top: -1.1rem;
+  }
+  /* In a narrow window the sentence takes a line of its own and may go on two. */
+  .about {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .sure {
+    color: var(--ink);
+  }
   /* Only the note beside the field: the icons of the buttons keep their own space. */
   .music > :global(.icon) {
     margin-right: -0.7rem;
@@ -519,6 +592,7 @@
   }
   :global(.narrow-layout) .row.last {
     margin-top: 0;
+    row-gap: var(--s2);
   }
   /* A zone of middle width: the list of effects in smaller type, so that three columns stay. */
   @container (max-width: 48rem) {

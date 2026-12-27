@@ -1,11 +1,16 @@
 <script lang="ts">
+  import { inDemo } from './lichess/who.svelte';
+  import { pathOf, restOf } from './openings/route';
+  import { allowed } from './play/assistance.svelte';
   import { lobby } from './play/lobby.svelte';
   import { play } from './play/session.svelte';
   import { tabState } from './play/tab';
+  import { gameById, shown } from './review/archive.svelte';
   import { prefs } from './store/prefs.svelte';
   import { isTyping, openMusic, toggleFullscreen } from './ui/actions';
   import CommandPalette from './ui/CommandPalette.svelte';
-  import type { Command } from './ui/commands';
+  import type { Command, Shelf } from './ui/commands';
+  import { foundGames, foundOpenings, foundOpponents, type Found } from './ui/finder';
   import Fps from './ui/Fps.svelte';
   import { fpsRequested } from './ui/fps';
   import { arrangementOf } from './ui/frame';
@@ -47,6 +52,33 @@
   $effect(() => {
     document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', tab.alert ? './icon-turn.svg' : './icon.svg');
   });
+
+  /**
+   * My games, who I played and my openings, found when something is typed.
+   * Nothing of this during a game: `assistance` decides, as everywhere.
+   */
+  function more(): Shelf<Command>[] {
+    if (!allowed('review')) return [];
+    const list = shown();
+    const command = (found: Found, run: () => void): Command => ({ id: `${found.kind}-${found.ref}`, title: found.title, group: found.group, run });
+    const opening = (id: string): void =>
+      void gameById(id)
+        .then((game) => {
+          if (game?.opening) go('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)));
+        })
+        .catch(() => {});
+    const challenge = (name: string): void => {
+      play.opponent = 'friend';
+      play.friend = name;
+      go('gioca');
+    };
+    return [
+      // Challenging somebody needs an account, and no game on the table.
+      { items: inDemo() || play.game ? [] : foundOpponents(list).map((found) => command(found, () => challenge(found.ref))), max: 3 },
+      { items: allowed('openings') ? foundOpenings(list).map((found) => command(found, () => opening(found.ref))) : [], max: 4 },
+      { items: foundGames(list).map((found) => command(found, () => go('rivedi', found.ref))), max: 6 },
+    ];
+  }
 
   function commands(): Command[] {
     const motion = (level: typeof prefs.motion, name: string): Command => ({
@@ -144,7 +176,7 @@
     <Crediti />
   {/if}
 </main>
-<CommandPalette bind:open={paletteOpen} {commands} />
+<CommandPalette bind:open={paletteOpen} {commands} {more} />
 <Shortcuts bind:open={shortcutsOpen} />
 <Notice />
 {#if fps}<Fps />{/if}
