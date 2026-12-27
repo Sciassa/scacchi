@@ -3,6 +3,8 @@
  * computer, a friend, and the challenges that arrive. The game itself
  * always comes from the stream of events (`gameStart`), whoever asked.
  */
+import { untrack } from 'svelte';
+
 import { playSound, primeSound } from '../board/sound';
 import { auth } from '../lichess/auth.svelte';
 import { hub, onEvent, onLost, onStatus, whenLive } from '../lichess/events.svelte';
@@ -394,12 +396,32 @@ export function startLobby(): void {
   });
 
   // While the stream is live Lichess tells us of every game in progress, and
-  // sends them all again when it opens. The one on the board is never forgotten.
+  // sends them all again when it opens: they are its first lines, and until
+  // they have had the time to arrive nobody knows (`SETTLE`). The lists start
+  // empty and fill meanwhile. The game on the board is never forgotten.
   onStatus((live) => {
+    clearTimeout(settling);
+    settled = false;
     if (!loggedIn && !guard) return;
-    setKnown(live, live);
+    setKnown(false, live);
     const current = guard ? null : liveGameId();
     if (live && current) gameStarted(current, 'rapid');
+    if (!live) return;
+    settling = setTimeout(() => {
+      settled = hub.live;
+      if (settled && (loggedIn || guard)) setKnown(true);
+    }, SETTLE);
+  });
+
+  // Between the return from Lichess and the token an account is arriving, and
+  // nobody knows yet whether it is playing: nothing that helps starts meanwhile.
+  $effect.root(() => {
+    $effect(() => {
+      const arriving = auth.busy;
+      untrack(() => {
+        if (!loggedIn && !guard) setKnown(!arriving, !arriving);
+      });
+    });
   });
 
   // This tab stops being the one that plays: everything here lets go.
@@ -425,20 +447,35 @@ let loggedIn = false;
 let guard = false;
 
 /**
+ * How long after the stream of events opens its word counts. Lichess reads
+ * the games in progress before it answers and sends them as the first lines,
+ * right behind the headers; but nothing marks the end of them, and with no
+ * game going on nothing comes at all. Without this wait, at every opening
+ * there would be a moment in which a game played elsewhere is not known yet,
+ * and an engine could start in it.
+ */
+export const SETTLE = 400;
+let settled = false;
+let settling: ReturnType<typeof setTimeout> | undefined;
+/** The stream is live and has had the time to say what is going on. */
+const told = (): boolean => hub.live && settled;
+
+/**
  * Somebody logged in or out. With nobody logged in there is no game to
  * protect; with somebody, what is going on is known only while the stream
- * of events is live. `watching`: this is the demo, but an account is saved
+ * of events is live and has said its first lines. `watching`: this is the demo, but an account is saved
  * in the browser, and a game of it closes the demo too.
  */
 export function sessionChanged(on: boolean, watching = false): void {
   loggedIn = on;
   guard = watching && !on;
   if (on) {
-    setKnown(hub.live);
+    setKnown(told());
     return;
   }
-  if (guard) setKnown(hub.live);
-  else setKnown(true, true);
+  if (guard) setKnown(told());
+  // An account that is arriving (the code is being exchanged for a token) may be playing: until it is here, nothing is known.
+  else setKnown(!auth.busy, !auth.busy);
   lobby.incoming = [];
   lobby.accepting = '';
   lobby.accepted = false;

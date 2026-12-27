@@ -116,6 +116,8 @@ export async function fetchFull(): Promise<void> {
       parts.push({ file, type: file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', chunks });
     }
     if (got !== FULL_BYTES) throw new Refused(-1);
+    // All of it has arrived: what is left is writing it down here, and there is nothing to cut any more.
+    if (cut === mine) cut = null;
     const cache = await caches.open(ENGINE_CACHE);
     for (const part of parts) await cache.put(address(part.file).pathname, new Response(new Blob(part.chunks, { type: part.type }), { headers: { 'content-type': part.type } }));
     full.got = got;

@@ -300,6 +300,8 @@
         <label title="Case chiare"><input type="color" aria-label="Case chiare" bind:value={prefs.light} /></label>
         <label title="Case scure"><input type="color" aria-label="Case scure" bind:value={prefs.dark} /></label>
       </div>
+      <!-- Of the board, like its colours: beside them. -->
+      <Switch checked={prefs.coords} onchange={(on) => (prefs.coords = on)}>Coordinate</Switch>
     </header>
     <Strip label="Scacchiera" items={boards} value={theme} onpick={pickBoard} />
   </div>
@@ -347,6 +349,21 @@
   <div class="block">
     <header>
       <h2>Effetti delle mosse</h2>
+      <!-- The sounds are of the moves: with them. -->
+      <div class="sound">
+        <Switch checked={prefs.sounds} onchange={setSounds}>Suoni</Switch>
+        <input
+        class="volume"
+        type="range"
+        aria-label="Volume"
+        min="0"
+        max="1"
+        step="0.05"
+        disabled={!prefs.sounds}
+        bind:value={prefs.volume}
+        onchange={() => playSound('tap')}
+      />
+      </div>
       {#if !free}
         <p class="aside soft" role="status">Spenti durante la partita: tornano quando finisce.</p>
       {/if}
@@ -382,34 +399,20 @@
 
   <div class="row">
     <Segmented label="Intensità delle animazioni" options={MOTION} value={prefs.motion} onchange={setMotion} />
-    <Switch checked={prefs.coords} onchange={(on) => (prefs.coords = on)}>Coordinate</Switch>
-    <div class="sound">
-      <Switch checked={prefs.sounds} onchange={setSounds}>Suoni</Switch>
-      <input
-      class="volume"
-      type="range"
-      aria-label="Volume"
-      min="0"
-      max="1"
-      step="0.05"
-      disabled={!prefs.sounds}
-      bind:value={prefs.volume}
-      onchange={() => playSound('tap')}
-    />
+    <!-- Which Stockfish analyses here: the choice, and beside it, in words, what the engine is doing. -->
+    <div class="edition">
+      {#if !full.phone}
+        <Segmented label="Edizione di Stockfish" options={EDITIONS} value={full.choice} onchange={chooseEdition} />
+      {/if}
+      <p class="using motor" role="status" data-engine={engineState}>
+        {engineSays}
+        {#if engineState === 'problem'}<Retry inline name="full" busy={full.loading} onclick={() => void fetchFull()} />{/if}
+      </p>
     </div>
+    <span title="Quando l’app è ferma Stockfish analizza qui, una alla volta, le ultime {LAST} partite che nessuno ha analizzato. Mai durante una partita."><Switch checked={old.on} onchange={setOld}>Analizza le partite vecchie</Switch></span>
     {#if system.reducedMotion}
       <p class="soft note">Il sistema chiede meno movimento: qui gli effetti restano spenti.</p>
     {/if}
-  </div>
-
-  <!-- The engine: which Stockfish analyses here, and whether it works on the games of before. -->
-  <div class="row motor" role="group" aria-label="Stockfish">
-    {#if !full.phone}
-      <Segmented label="Edizione di Stockfish" options={EDITIONS} value={full.choice} onchange={chooseEdition} />
-    {/if}
-    <p class="about using" role="status" data-engine={engineState}>{engineSays}</p>
-    {#if engineState === 'problem'}<Retry quiet name="full" busy={full.loading} onclick={() => void fetchFull()} />{/if}
-    <span class="olds" title="Quando l’app è ferma Stockfish analizza qui, una alla volta, le ultime {LAST} partite che nessuno ha analizzato. Mai durante una partita."><Switch checked={old.on} onchange={setOld}>Analizza le partite vecchie</Switch></span>
   </div>
 
   <!-- My data: what this browser remembers of my training. Used rarely, said plainly. -->
@@ -634,17 +637,29 @@
     align-items: center;
     gap: 0.6rem 2.4rem;
   }
-  /* The engine: the choice, what it is doing in words, and at the far end the games of before. */
-  .row.motor {
-    gap: 0.4rem 1.6rem;
+  /* The engine: its choice, and the sentence that says what it is doing, which is also its label. */
+  .edition {
+    display: flex;
+    flex: 1 1 30rem;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+  .edition :global(.seg) {
+    flex: none;
+    width: 14.5rem;
   }
   .using {
+    flex: 1 1 12rem;
+    min-width: 0;
     margin: 0;
     color: var(--soft);
     font-variant-numeric: tabular-nums;
+    line-height: 1.25;
   }
-  .olds {
-    margin-left: auto;
+  /* A switch beside a heading keeps its hit area without making the heading taller. */
+  header :global(.switch) {
+    margin-block: -0.4rem;
   }
   .row.last {
     gap: 0 0.9rem;
@@ -776,6 +791,29 @@
     }
     .row.last {
       margin-top: -0.3rem;
+    }
+    /* The two choices share a line: the sentence under them says which one is the engine's. */
+    .row {
+      column-gap: 0.8rem;
+    }
+    .row > :global(.seg) {
+      flex: 3 1 14rem;
+      width: auto;
+    }
+    /* Here the sentence takes a line of its own, under the two choices. */
+    .edition {
+      display: contents;
+    }
+    .edition :global(.seg) {
+      flex: 2 1 10.5rem;
+      width: auto;
+    }
+    .using {
+      flex: 1 1 100%;
+    }
+    /* A long sentence of the engine takes its lines from the samples, not from the screen. */
+    .aspetto :global(.strip .tiles) {
+      min-height: 3.6rem;
     }
   }
 </style>

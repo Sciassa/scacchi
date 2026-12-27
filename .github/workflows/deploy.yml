@@ -30,7 +30,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-      - name: One engine, the small one, in its own files
+      - name: One engine in two editions, in its own files, never in the repository
         run: node tools/engine-check.mjs
       - name: Keep the build for the other jobs
         uses: actions/upload-artifact@v4

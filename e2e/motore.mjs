@@ -91,6 +91,8 @@ async function watch(page) {
     window.fetch = function (input, init) {
       const url = String(input?.url ?? input);
       if (/\/api\/board\/seek|\/api\/challenge\//.test(url)) order.push('seek');
+      // Every file of the engine this page asks the site for, to say which page asked.
+      if (/\/engine\//.test(url)) (window.__files ??= []).push(url.split('/').pop());
       // The download of the complete edition, when it is cut.
       if (/\/engine\/stockfish-19-single/.test(url)) init?.signal?.addEventListener('abort', () => order.push('cut'));
       return real.call(this, input, init);
@@ -247,6 +249,15 @@ await group('Fair play: during a game the engine does not exist', async () => {
   await sleep(2000);
   check('correspondence: no engine, none created, no file asked for', await none(since), `${engines(page)} ${(await order(page)).slice(since.marks).join(' ')}`);
   await page.screenshot({ path: `${SHOTS}/motore-corrispondenza.png` });
+  // The stream of events falls and opens again, four times. Each time Lichess says again which games go on, but a moment
+  // after it has answered: in that moment nothing is known yet, and the analysis that waits must go on waiting.
+  for (let i = 0; i < 4; i++) {
+    const opened = fake.calls(/GET \/api\/stream\/event/).length;
+    fake.cut('event');
+    await settles(() => fake.calls(/GET \/api\/stream\/event/).length > opened && fake.open('event').length === 1, 20_000);
+    await sleep(700);
+  }
+  check('correspondence, the stream of events opened again four times: never an engine, never a file', await none(since), `${engines(page)} ${(await order(page)).slice(since.marks).join(' ')} ${engineFiles(seen) - since.files}`);
   fake.finish(letters.id, 'resign', 'black');
   check('correspondence over: the analysis goes on', await settles(() => engines(page) >= 1, 20_000), String(engines(page)));
 
@@ -592,7 +603,7 @@ await group('After an error: what to play, how it is punished, another move, try
 await group('The games of before: analysed while the app is still, one engine, never during a game', async () => {
   const { page, seen } = await start();
   await sleep(3000);
-  check('with the switch off nothing starts by itself', engines(page) === 0 && (await order(page)).length === 0, `${engines(page)}`);
+  check('with the switch off nothing starts by itself', engines(page) === 0 && (await order(page)).length === 0, `${engines(page)} ${(await order(page)).join(' ')}`);
   await to(page, '#/aspetto');
   const toggle = page.getByRole('switch', { name: 'Analizza le partite vecchie' });
   await toggle.waitFor();
@@ -600,7 +611,7 @@ await group('The games of before: analysed while the app is still, one engine, n
   // What it should take first, as the archive is before anything is analysed.
   const wanted = (await stored(page, fake.account.id, 'games')).sort((a, b) => b.at - a.at).slice(0, 20).filter((row) => !row.analysis);
   await toggle.click();
-  check('switched on, and remembered', (await toggle.getAttribute('aria-checked')) === 'true' && (await page.evaluate(() => localStorage.getItem('scacchi:motore'))) === '{"old":true}');
+  check('switched on, and remembered', (await toggle.getAttribute('aria-checked')) === 'true' && (await page.evaluate(() => JSON.parse(localStorage.getItem('scacchi:motore') ?? '{}').old)) === true);
   check('not at once: only when the app has been still for a while', (await sleep(5000), engines(page) === 0), String(engines(page)));
   check('then one engine starts, by itself', await settles(() => engines(page) === 1, 30_000), String(engines(page)));
   let most = 0;
@@ -641,7 +652,7 @@ await group('The games of before: analysed while the app is still, one engine, n
 if (!FULL) await group('The complete edition: downloaded once, never during a game, the light one meanwhile', async () => {
   const WASM = /stockfish-19-single\.wasm/;
   const hits = (what) => app.hits.filter((path) => what.test(path)).length;
-  const using = (page) => page.locator('.row.motor .using').innerText().catch(() => '');
+  const using = (page) => page.locator('.using.motor').innerText().catch(() => '');
   const urls = (page) => page.workers().map((worker) => worker.url()).filter((url) => /stockfish/.test(url));
   const light = (url) => /stockfish-19-lite-single\.js/.test(url);
   const megabytes = async (page) => Number(/(\d+) di 99 MB/.exec(await using(page))?.[1] ?? -1);
@@ -778,9 +789,10 @@ if (!FULL) await group('The complete edition: downloaded once, never during a ga
   await sleep(1500);
   await to(third.page, '#/aspetto');
   const quiet = hits(/\/engine\//);
+  const mark = app.hits.length;
   await choose(third.page, 'Completo');
   await sleep(2500);
-  check('correspondence: Completo is chosen, nothing is downloaded, and it says when it will be', hits(/\/engine\//) === quiet && /Il completo si scarica a partita finita, mai durante\./.test(await using(third.page)), `${hits(/\/engine\//) - quiet} ${await using(third.page)}`);
+  check('correspondence: Completo is chosen, nothing is downloaded, and it says when it will be', hits(/\/engine\//) === quiet && /Il completo si scarica a partita finita, mai durante\./.test(await using(third.page)), `${app.hits.slice(mark).filter((path) => /\/engine\//.test(path)).join(' ')} | first page: ${(await page.evaluate(() => window.__files ?? [])).join(' ')} / ${await using(page)} | this page: ${(await third.page.evaluate(() => window.__files ?? [])).join(' ')} / ${await using(third.page)}`);
   fake.finish(letters.id, 'resign', 'black');
   check('correspondence over: it comes by itself', await settles(async () => (await kept(third.page)).some((file) => WASM.test(file)), 60_000));
   await third.context.close();
@@ -793,7 +805,25 @@ if (!FULL) await group('The complete edition: downloaded once, never during a ga
   check('no choice saved, on a computer: the complete edition is downloaded by itself', (await settles(async () => (await kept(fresh.page)).some((file) => WASM.test(file)), 60_000)) && hits(WASM) === was + 1 && /In uso: Stockfish 19 completo\./.test(await using(fresh.page)), await using(fresh.page));
   await fresh.context.close();
 
-  // 10. A phone: the light edition, no choice, and the complete one is never asked for, whatever was saved.
+  // 10. The site does not send it: it is said, with the way out, and «Riprova» is never a dead button.
+  const unlucky = await openPage(browser);
+  await unlucky.page.goto(`${BASE}?demo#/aspetto`);
+  await settles(async () => /In uso: Stockfish 19 leggero\./.test(await using(unlucky.page)));
+  app.refuse = /stockfish-19-single/;
+  await choose(unlucky.page, 'Completo');
+  const retry = unlucky.page.locator('.using.motor').getByRole('button', { name: /Riprov/ });
+  check('the site refuses the complete edition: it is said, and the light one stays', (await settles(async () => /Il sito non manda il motore completo \(errore 503\): resta il leggero\. Riprova tra poco\./.test(await using(unlucky.page)), 8000)) && (await retry.isVisible()), await using(unlucky.page));
+  await unlucky.page.screenshot({ path: `${SHOTS}/motore-completo-rifiutato.png` });
+  const refused = hits(/stockfish-19-single/);
+  await retry.click();
+  check('Riprova: it says it is trying, and the site is asked again', (await settles(async () => /Riprovo…/.test(await retry.innerText().catch(() => '')), 1500)) && (await settles(() => hits(/stockfish-19-single/) > refused, 5000)), String(hits(/stockfish-19-single/) - refused));
+  app.refuse = null;
+  await settles(async () => /^Riprova$/.test((await retry.innerText().catch(() => '')).trim()), 5000);
+  await retry.click();
+  check('Riprova, when the site answers: the complete edition arrives', await settles(async () => /In uso: Stockfish 19 completo\./.test(await using(unlucky.page)), 60_000), await using(unlucky.page));
+  await unlucky.context.close();
+
+  // 11. A phone: the light edition, no choice, and the complete one is never asked for, whatever was saved.
   const phone = await openPage(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await phone.context.addInitScript(() => localStorage.setItem('scacchi:motore', '{"old":false,"edition":"full"}'));
   const sofar = hits(/stockfish-19-single/);
@@ -843,6 +873,8 @@ await group('It stays fluid while the engine works', async () => {
   // The line of the advantage, while it is drawn.
   await openGame(page, id);
   await settles(() => engines(page) >= 1, 20_000);
+  // The complete engine takes a few seconds to be ready: the measure starts when the line has begun to be drawn.
+  await settles(async () => found(await recordOf(page, id)) >= 1, 30_000);
   const drawing = await measure(3000);
   console.log(`      in Rivedi, engine at work: ${JSON.stringify(drawing)}`);
   check('the line is redrawn at most ten times a second', drawing.busiest >= 1 && drawing.busiest <= 10, String(drawing.busiest));
