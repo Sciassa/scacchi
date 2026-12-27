@@ -863,6 +863,7 @@ export async function startFakeLichess() {
 
     /* Games, puzzles, studies, broadcasts: the sample Lichess answers, after the permission is checked. */
     const live = req.method === 'GET' && /^\/api\/stream\/broadcast\/round\/(\w+)\.pgn$/.exec(path);
+    if (live && !fake.tokens.get(token).has('study:read')) return send(res, 403, { error: 'Missing scope: study:read' });
     if (live && live[1] === fake.sample.broadcast.roundId) {
       res.writeHead(200, { ...CORS, 'content-type': 'application/x-chess-pgn', 'cache-control': 'no-cache' });
       for (const board of fake.sample.broadcast.boards) res.write(`${fake.sample.broadcast.pgn(board)}\n\n`);

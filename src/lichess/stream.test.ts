@@ -181,4 +181,51 @@ describe('a stream that stays open', () => {
     expect(calls).toHaveLength(2);
     stream.close();
   });
+  it('reads something other than ndjson, with its own patience', async () => {
+    // A broadcast sends whole PGNs and may be silent for a long while between two moves.
+    const got: unknown[] = [];
+    const read = async (body: ReadableStream<Uint8Array>, onMessage: (value: unknown) => void, onBeat: () => void): Promise<void> => {
+      const reader = body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        onBeat();
+        onMessage(new TextDecoder().decode(value));
+      }
+    };
+    const stream = openStream('/api/stream/broadcast/round/abcdefgh.pgn', { message: (v) => got.push(v) }, { accept: 'application/x-chess-pgn', read, silence: 120_000 });
+    expect((vi.mocked(fetch).mock.calls[0]![1] as { headers: Record<string, string> }).headers.Accept).toBe('application/x-chess-pgn');
+    const body = calls[0]!.accept();
+    await tick(0);
+    body.enqueue(new TextEncoder().encode('1. e4 *'));
+    await tick(0);
+    expect(got).toEqual(['1. e4 *']);
+    // A minute and a half without a move: still the same connection.
+    await tick(90_000);
+    expect(calls).toHaveLength(1);
+    await tick(31_000);
+    expect(calls[0]!.signal.aborted).toBe(true);
+    stream.close();
+  });
+
+  it('asks the gate before every connection, and stops for good when it says no', async () => {
+    let allowed = true;
+    const refused = vi.fn();
+    const stream = openStream('/api/stream/broadcast/round/abcdefgh.pgn', { message: () => {}, refused }, { gate: () => allowed });
+    expect(calls).toHaveLength(1);
+    calls[0]!.fail();
+    await tick(0);
+    // A game began meanwhile: the stream is not opened again.
+    allowed = false;
+    await tick(1000);
+    expect(calls).toHaveLength(1);
+    expect(refused).toHaveBeenCalledWith(0);
+    await tick(60_000);
+    expect(calls).toHaveLength(1);
+    stream.close();
+
+    const never = openStream('/api/stream/broadcast/round/abcdefgh.pgn', { message: () => {}, refused }, { gate: () => false });
+    expect(calls).toHaveLength(1);
+    never.close();
+  });
 });

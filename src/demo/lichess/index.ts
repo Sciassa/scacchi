@@ -38,6 +38,8 @@ export function scopeFor(request: SampleRequest): string | null {
   if (path.startsWith('/api/puzzle/dashboard/')) return 'puzzle:read';
   if (path === '/api/study' || /^\/api\/study\/\w{8}\/(import-pgn|\w{8}\/moves|\w{8})$/.test(path)) return method === 'GET' ? 'study:read' : 'study:write';
   if (path.startsWith('/api/study/')) return 'study:read';
+  // A round and its moves are given like a Study; the list of broadcasts is for everyone.
+  if (/^\/api\/(stream\/)?broadcast\/round\/\w+\.pgn$/.test(path) || /^\/api\/broadcast\/[^/]+\/[^/]+\/\w+$/.test(path)) return 'study:read';
   return null;
 }
 
@@ -61,7 +63,7 @@ export class SampleLichess {
     this.puzzles = new SamplePuzzles(this.state);
     this.openings = new SampleOpenings(this.me, () => this.games.all());
     this.studies = new SampleStudies(this.me, this.state);
-    this.broadcast = new SampleBroadcast();
+    this.broadcast = new SampleBroadcast(this.now);
   }
 
   /** `GET /api/account`: who the sample player is. */

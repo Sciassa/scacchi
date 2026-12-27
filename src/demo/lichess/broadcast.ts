@@ -18,13 +18,32 @@ interface RecordedGame {
   name: string;
   players?: { name?: string; title?: string; rating?: number; fideId?: number; fed?: string; clock?: number }[];
 }
-const DATA = recorded as unknown as { top: unknown; round: { round: { id: string; [key: string]: unknown }; games: RecordedGame[]; [key: string]: unknown }; pgn: string[] };
+interface RecordedRound {
+  id: string;
+  startsAt?: number;
+  finishedAt?: number;
+  finished?: boolean;
+  ongoing?: boolean;
+  [key: string]: unknown;
+}
+interface RecordedEntry {
+  tour: { id: string; [key: string]: unknown };
+  round: RecordedRound;
+  group?: string;
+}
+const DATA = recorded as unknown as {
+  top: { active: RecordedEntry[]; upcoming?: RecordedEntry[]; past: { currentPageResults: RecordedEntry[]; [key: string]: unknown } };
+  round: { round: RecordedRound; tour: { id: string; [key: string]: unknown }; games: RecordedGame[]; [key: string]: unknown };
+  pgn: string[];
+};
+/** The moment the list was recorded: the round kept here had just ended. Every time of the list is told from "now" by the same distance. */
+const RECORDED_AT = DATA.round.round.finishedAt ?? DATA.round.round.startsAt ?? 0;
 
 interface Board {
   readonly id: string;
   readonly tags: [string, string][];
   readonly result: string;
-  readonly moves: { san: string; clock?: string }[];
+  readonly moves: { san: string; clock?: string; eval?: string }[];
   /** How many moves have been "played" so far. */
   ply: number;
 }
@@ -36,8 +55,11 @@ function read(text: string): Board | null {
   const url = game.headers.get('GameURL') ?? game.headers.get('Site') ?? '';
   const moves: Board['moves'] = [];
   for (const node of game.moves.mainline()) {
-    const clock = /\[%clk ([\d:.]+)\]/.exec((node.comments ?? []).join(' '))?.[1];
-    moves.push({ san: node.san, ...(clock ? { clock } : {}) });
+    const comment = (node.comments ?? []).join(' ');
+    const clock = /\[%clk ([\d:.]+)\]/.exec(comment)?.[1];
+    // Lichess's own evaluation, where the recorded PGN carries it: it is passed on as it is.
+    const evaluation = /\[%eval ([^\]]+)\]/.exec(comment)?.[1];
+    moves.push({ san: node.san, ...(clock ? { clock } : {}), ...(evaluation ? { eval: evaluation } : {}) });
   }
   return { id: url.split('/').pop() ?? '', tags, result: game.headers.get('Result') ?? '*', moves, ply: 0 };
 }
@@ -52,7 +74,7 @@ export class SampleBroadcast {
   readonly boards: Board[];
   private turn = 0;
 
-  constructor() {
+  constructor(private readonly now: () => number = () => Date.now()) {
     this.boards = DATA.pgn.map(read).filter((board): board is Board => board !== null && board.moves.length > 0);
     this.reset();
   }
@@ -80,7 +102,8 @@ export class SampleBroadcast {
     const tags = board.tags.map(([name, value]) => `[${name} "${name === 'Result' ? result : value}"]`).join('\n');
     let text = '';
     board.moves.slice(0, board.ply).forEach((move, i) => {
-      text += `${i % 2 === 0 ? `${i / 2 + 1}. ` : ''}${move.san} ${move.clock ? `{ [%clk ${move.clock}] } ` : ''}`;
+      const notes = [move.eval ? `[%eval ${move.eval}]` : '', move.clock ? `[%clk ${move.clock}]` : ''].filter(Boolean).join(' ');
+      text += `${i % 2 === 0 ? `${i / 2 + 1}. ` : `${(i - 1) / 2 + 1}... `}${move.san} ${notes ? `{ ${notes} } ` : ''}`;
     });
     return `${tags}\n\n${text}${result}\n`;
   }
@@ -96,9 +119,37 @@ export class SampleBroadcast {
     return null;
   }
 
-  /** `GET /api/broadcast/top` */
+  /** The recorded round as it is "now": being played until its last move, then over. Its times keep their distance from the present. */
+  private roundInfo(): RecordedRound {
+    const shift = this.now() - RECORDED_AT;
+    const { finished: _finished, finishedAt: _finishedAt, ongoing: _ongoing, ...round } = DATA.round.round;
+    const startsAt = round.startsAt === undefined ? {} : { startsAt: round.startsAt + shift };
+    return this.live ? { ...round, ...startsAt, ongoing: true } : { ...round, ...startsAt, finished: true, finishedAt: this.now() };
+  }
+
+  /**
+   * `GET /api/broadcast/top`: the list as it was recorded, with two changes.
+   * The tournament kept here shows the round that can be opened, and every
+   * time is moved by the same amount, so that what was about to begin still is.
+   */
   top(): SampleAnswer {
-    return json(DATA.top);
+    const shift = this.now() - RECORDED_AT;
+    const moved = (entry: RecordedEntry): RecordedEntry => ({
+      ...entry,
+      round: {
+        ...entry.round,
+        ...(entry.round.startsAt === undefined ? {} : { startsAt: entry.round.startsAt + shift }),
+        ...(entry.round.finishedAt === undefined ? {} : { finishedAt: entry.round.finishedAt + shift }),
+      },
+    });
+    const here = (entry: RecordedEntry): boolean => entry.tour.id === DATA.round.tour.id;
+    const listed = DATA.top.active.find(here);
+    const mine: RecordedEntry = { ...(listed?.group ? { group: listed.group } : {}), tour: listed?.tour ?? DATA.round.tour, round: this.roundInfo() };
+    return json({
+      ...DATA.top,
+      active: [mine, ...DATA.top.active.filter((entry) => !here(entry)).map(moved)],
+      past: { ...DATA.top.past, currentPageResults: DATA.top.past.currentPageResults.filter((entry) => !here(entry)).map(moved) },
+    });
   }
 
   /** `GET /api/broadcast/{tour}/{round}/{roundId}` */
@@ -138,7 +189,7 @@ export class SampleBroadcast {
         status: over ? board.result.replace('1/2-1/2', '½-½') : '*',
       };
     });
-    return json({ ...DATA.round, round: { ...DATA.round.round, ongoing: this.live, ...(this.live ? {} : { finished: true }) }, games });
+    return json({ ...DATA.round, round: this.roundInfo(), games });
   }
 
   /** `GET /api/broadcast/round/{roundId}.pgn` */

@@ -182,16 +182,15 @@ try {
   const links = page.locator('nav').getByRole('link');
   check('opens on Gioca', (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Gioca');
   check('the bar lists the six sections', (await links.allTextContents()).map((t) => t.trim()).join() === 'Gioca,Rivedi,Allenati,Aperture,Osserva,Aspetto');
-  check('sections not built yet are switched off', (await page.locator('nav [aria-disabled=true]').allTextContents()).map((t) => t.trim()).join() === 'Osserva');
+  check('every section is switched on', (await page.locator('nav [aria-disabled=true]').count()) === 0);
   check('the whole app uses Mona Sans', await page.evaluate(() => document.fonts.check('16px "Mona Sans"') && getComputedStyle(document.body).fontFamily.includes('Mona Sans')));
   await page.screenshot({ path: join(SHOTS, 'gioca.png') });
 
   await page.keyboard.press('5');
-  await sleep(200);
-  check('the key of a switched-off section does nothing', page.url() === HOME || page.url().endsWith('#/gioca'), page.url());
-  await page.goto(`${HOME}#/osserva`);
-  check('the address of a switched-off section leads to Gioca', await settles(async () => (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Gioca' && (await page.locator('main h2').count()) === 2));
+  check('key 5 leads to Osserva, the last section to be built', await settles(async () => (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Osserva' && page.url().endsWith('#/osserva')), page.url());
   check('no page of things to come', (await page.getByText(/Arriva con la fase/).count()) === 0);
+  await page.keyboard.press('1');
+  check('key 1 leads back to Gioca', await settles(async () => (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Gioca' && (await page.locator('main h2').count()) === 2));
 
   await page.keyboard.press('?');
   const closed = () => settles(async () => (await page.locator('dialog[open]').count()) === 0);

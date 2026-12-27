@@ -96,6 +96,8 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 
 ### Osserva
 - **Parete delle partite** (21:9): un turno di un torneo trasmesso da Lichess, una partita grande e le altre in una griglia che riempie la larghezza. Un clic le scambia, con un solo movimento.
+- Prima della parete, l'elenco: i turni in diretta, i prossimi con l'orario locale, quelli finiti da poco.
+- Le scacchiere piccole fanno solo il movimento del pezzo, senza effetti. Una valutazione compare solo se arriva con i dati di Lichess. Da una partita finita si aprono le tre vie sulla sua apertura.
 
 ### Aspetto
 - Come nel mockup: colori della scacchiera (predefiniti e liberi), set di pezzi, intensità delle animazioni, coordinate, suoni.

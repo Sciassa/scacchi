@@ -23,6 +23,7 @@ Un solo modulo decide cosa è permesso: `play/assistance.svelte.ts`, con `allowe
 - **Lo chiede la coda delle richieste, non le viste.** Ogni richiesta che non serve a giocare dichiara il suo scopo (`purpose`), e `lichess/http.svelte.ts` interroga il blocco prima di metterla in attesa e di nuovo prima di spedirla. Una richiesta vietata fallisce con `forbidden` senza lasciare il browser.
 - Quando una partita comincia, `gameStarted` chiama `dropForbidden`: ciò che aspettava non parte, ciò che era in volo viene interrotto.
 - Con una partita dal vivo in corso, anche aperta in un'altra scheda o iniziata sul sito di Lichess, Rivedi, Allenati, Aperture e Osserva mostrano una schermata tranquilla, «Torna disponibile a fine partita» (`ui/Closed.svelte`), e la partita prende lo schermo.
+- Anche uno stream fuori dalla coda chiede a `assistance` prima di ogni connessione (`gate` di `openStream`): lo stream di una trasmissione si chiude quando comincia una partita e non si riapre finché dura.
 - Con sole partite per corrispondenza in corso le aperture restano attive. Tablebase e valutazioni sono chiuse **per ogni posizione**, non solo per quelle di quelle partite: l'app non segue ogni mossa di ogni partita e non saprebbe distinguerle con certezza. È più severo del necessario, di proposito.
 - Se lo stato non è noto, per esempio senza rete, vale la regola più severa.
 - Contro il computer di Lichess gli aiuti sarebbero ammessi, ma il client li tiene spenti lo stesso: semplifica e allena meglio.

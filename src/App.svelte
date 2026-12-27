@@ -18,6 +18,7 @@
   import Stage from './ui/Stage.svelte';
   import Allenati from './views/allenati/Allenati.svelte';
   import Aperture from './views/aperture/Aperture.svelte';
+  import Osserva from './views/osserva/Osserva.svelte';
   import Aspetto from './views/aspetto/Aspetto.svelte';
   import Crediti from './views/crediti/Crediti.svelte';
   import Gioca from './views/gioca/Gioca.svelte';
@@ -135,6 +136,8 @@
     <Allenati />
   {:else if view === 'aperture'}
     <Aperture />
+  {:else if view === 'osserva'}
+    <Osserva />
   {:else if view === 'aspetto'}
     <Aspetto />
   {:else if view === 'crediti'}

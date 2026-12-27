@@ -7,6 +7,8 @@
 import { createNdjsonParser } from '../lichess/ndjson';
 import { readGame, type StoredGame } from '../review/game';
 import { timeReport, type TimeReport } from '../train/time';
+import { readPgnStream } from '../watch/pgnStream';
+import { readGame as readWallGame, type WallGame } from '../watch/round';
 
 export interface GamesArgs {
   readonly body: ReadableStream<Uint8Array>;
@@ -52,6 +54,29 @@ export const JOBS = {
       throw error;
     }
     return { lines, kept };
+  },
+
+  /**
+   * A stream of PGNs (a broadcast round): each game replayed and handed over as soon as it is whole.
+   * Reports after every piece that arrives, even an empty one: it is also the sign that the stream is alive.
+   */
+  async wall({ body }: { readonly body: ReadableStream<Uint8Array> }, report: (games: WallGame[]) => void): Promise<number> {
+    let batch: WallGame[] = [];
+    let count = 0;
+    await readPgnStream(
+      body,
+      (pgn) => {
+        const game = readWallGame(pgn);
+        if (!game) return;
+        count++;
+        batch.push(game);
+      },
+      () => {
+        report(batch);
+        batch = [];
+      },
+    );
+    return count;
   },
 
   /** Where the time goes, counted over every stored game. */
