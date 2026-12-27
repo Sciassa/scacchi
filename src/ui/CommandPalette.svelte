@@ -82,7 +82,7 @@
       <input
         type="text"
         role="combobox"
-        aria-label="Cerca un comando"
+        aria-label="Cerca"
         aria-expanded="true"
         aria-controls="palette-list"
         aria-autocomplete="list"

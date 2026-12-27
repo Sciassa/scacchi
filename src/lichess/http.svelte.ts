@@ -157,6 +157,15 @@ export const pauseLeft = (): number => Math.max(0, resumeAt - performance.now())
 export function startPause(ms = RATE_LIMIT_PAUSE): void {
   resumeAt = Math.max(resumeAt, performance.now() + ms);
   traffic.pausedUntil = Date.now() + pauseLeft();
+  // What was waiting for its turn is told at once, so that whoever asked can say why and ask
+  // again later, instead of waiting a minute without a word. A move or an action of a game
+  // stays in the queue and leaves when the minute is over.
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const job = queue[i]!;
+    if (job.rank <= RANK.game) continue;
+    queue.splice(i, 1);
+    job.reject(new LichessError('rate', 429));
+  }
 }
 
 const encode = (fields: Fields): URLSearchParams =>

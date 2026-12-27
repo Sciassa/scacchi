@@ -124,6 +124,23 @@ describe('the queue of requests to Lichess', () => {
     await later;
   });
 
+  it('a 429 tells at once whoever was waiting for its turn, but keeps a move for later', async () => {
+    // A POST is never cut short by a move: its answer is the 429.
+    const first = request('/api/puzzle/batch/mix', { method: 'POST' });
+    const waiting = request('/api/puzzle/dashboard/30');
+    const move = request('/api/board/game/g/move/e2e4', { method: 'POST', priority: 'move' });
+    const told = expect(waiting).rejects.toMatchObject({ kind: 'rate', status: 429 });
+    calls[0]!.answer(429, { error: 'Too many requests' });
+    await expect(first).rejects.toMatchObject({ kind: 'rate' });
+    await told;
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(60_100);
+    expect(calls).toHaveLength(2);
+    expect(path(calls[1]!)).toBe('/api/board/game/g/move/e2e4');
+    calls[1]!.answer(200);
+    await move;
+  });
+
   it('tells apart a refusal, an expired token and a network that is down', async () => {
     const unauthorized = vi.fn();
     connectSession({ token: () => 'lio_test', unauthorized });

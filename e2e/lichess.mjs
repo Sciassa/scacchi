@@ -6,7 +6,7 @@
  *   npm run build && npm run e2e
  */
 import { BASE_SCOPES, startFakeLichess } from './fake-lichess.mjs';
-import { check, failed, launch, openPage, problems, says, settles, startApp } from './harness.mjs';
+import { check, failed, launch, openPage, problems, says, settles, sleep, startApp } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4175);
@@ -25,6 +25,13 @@ async function group(name, run) {
 }
 
 const mainButton = (page) => page.locator('.go .b.main');
+/** Waits until nothing new has reached Lichess for a while. */
+async function quiet(ms = 700) {
+  for (let seen = -1; seen !== fake.log.length; ) {
+    seen = fake.log.length;
+    await sleep(ms);
+  }
+}
 const stored = (page) => page.evaluate(() => localStorage.getItem('scacchi:lichess'));
 /** Everything a secret could hide in: what was printed, and every address asked or shown. */
 const leaks = (seen, secrets) => {
@@ -96,9 +103,12 @@ await group('Login, refusal, logout, expired token', async () => {
   // The token stops working: no refresh exists, so everything is forgotten.
   await login(page);
   const third = JSON.parse(await stored(page)).token;
+  // The games that arrive by themselves after a login must have finished: a token that dies
+  // while they are arriving is another story (the message would come before the reload).
+  await quiet();
   fake.tokens.clear();
   await page.reload();
-  check('expired token: asked to log in again', await says(page, 'Accedi di nuovo'));
+  check('expired token: asked to log in again', await says(page, 'Accedi di nuovo'), `${(await page.locator('.go').innerText().catch(() => 'no .go')).replace(/\s+/g, ' ')} | ${fake.log.slice(-5).map((e) => `${e.method} ${e.path} ${e.status ?? ''}`).join(', ')}`);
   check('expired token: forgotten', await settles(async () => (await stored(page)) === null && !(await page.locator('nav .account').count())));
 
   // The code is no longer good when it comes back.
