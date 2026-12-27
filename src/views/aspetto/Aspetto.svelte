@@ -3,7 +3,7 @@
    * How the board looks and moves. Two strips of large samples (boards,
    * pieces), the effects to try with a click, and one row of controls.
    * Everything changes the board beside it at once. What is used rarely
-   * (own colours, music, turning the board, defaults) stays in the margins,
+   * (own colours, turning the board, defaults) stays in the margins,
    * as quiet text.
    */
   import type { Color, NormalMove } from 'chessops/types';
@@ -21,12 +21,11 @@
   import { DEMO_GAME } from '../../demo/game';
   import { replay } from '../../board/replay';
   import { LAST, old, setOld } from '../../engine/old.svelte';
-  import { BOARD_THEMES, cleanMusicUrl } from '../../store/prefs';
+  import { BOARD_THEMES } from '../../store/prefs';
   import { DEMO_OWNER, deleteMine, exportMine, importMine } from '../../store/mine.svelte';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
   import { inDemo, who } from '../../lichess/who.svelte';
   import { notify } from '../../ui/notice.svelte';
-  import { openMusic } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
@@ -62,13 +61,6 @@
   /** False during a live game: no trial effects, and the preview cannot be played on. */
   const free = $derived(allowed('effects'));
   let orientation: Color = $state('white');
-  let musicDraft = $state(prefs.musicUrl);
-  let musicError = $state('');
-  // The field follows the saved link when it changes elsewhere: defaults, another tab.
-  $effect(() => {
-    musicDraft = prefs.musicUrl;
-    musicError = '';
-  });
   let stopLight = (): void => {};
 
   // Side by side the samples read as a strip of board: light and dark alternate.
@@ -181,16 +173,6 @@
     prefs.dark = picked.dark;
   }
 
-  function saveMusic(): void {
-    const clean = cleanMusicUrl(musicDraft);
-    if (musicDraft.trim() !== '' && clean === '') {
-      musicError = 'Il link non è valido. Deve cominciare con https://';
-      return;
-    }
-    musicError = '';
-    prefs.musicUrl = clean;
-    musicDraft = clean;
-  }
   /* ---------- my data ---------- */
   let picker = $state<HTMLInputElement | undefined>();
   // Deleting takes two presses, like resigning: the first one only asks.
@@ -317,35 +299,6 @@
   </div>
 
   <div class="row last">
-    <form
-      class="music"
-      onsubmit={(e) => {
-        e.preventDefault();
-        saveMusic();
-      }}
-    >
-      <Icon name="music-notes" />
-      <input
-        type="url"
-        aria-label="Link della tua musica"
-        aria-invalid={musicError !== ''}
-        aria-describedby={musicError ? 'music-error' : undefined}
-        placeholder="Link della tua playlist, https://…"
-        autocomplete="off"
-        spellcheck="false"
-        bind:value={musicDraft}
-      />
-      <!-- There is something to save only when the field differs from the saved link. -->
-      {#if musicDraft.trim() !== prefs.musicUrl}
-        <button type="submit" class="b">Salva</button>
-      {/if}
-      {#if prefs.musicUrl}
-        <button type="button" class="quiet" onclick={() => openMusic(prefs.musicUrl)}>
-          <Icon name="arrow-up-right" />Apri la mia musica
-        </button>
-      {/if}
-      {#if musicError}<p class="error" id="music-error" role="alert">{musicError}</p>{/if}
-    </form>
     <button type="button" class="quiet" onclick={resetPrefs}>
       <Icon name="arrow-counter-clockwise" />Torna ai valori iniziali
     </button>
@@ -550,14 +503,6 @@
     flex: 1 1 14rem;
     font-size: var(--small);
   }
-  /* The form lays its parts out in the row itself, beside the last action. */
-  .music {
-    display: contents;
-  }
-  .music input {
-    flex: 0 1 19rem;
-    min-width: 12rem;
-  }
   .row.last {
     column-gap: 1.6rem;
   }
@@ -571,16 +516,6 @@
   }
   .sure {
     color: var(--ink);
-  }
-  /* Only the note beside the field: the icons of the buttons keep their own space. */
-  .music > :global(.icon) {
-    margin-right: -0.7rem;
-  }
-  .error {
-    order: 1;
-    flex-basis: 100%;
-    color: var(--danger-text);
-    font-size: var(--small);
   }
 
   /* One column: fixed heights, in the flow of the page. */
@@ -630,9 +565,6 @@
     }
     header {
       min-height: 0;
-    }
-    .music input {
-      flex: 1 1 12rem;
     }
     .row.last {
       margin-top: -0.3rem;

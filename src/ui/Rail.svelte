@@ -7,7 +7,7 @@
   import { allowed } from '../play/assistance.svelte';
   import { play } from '../play/session.svelte';
   import { prefs } from '../store/prefs.svelte';
-  import { openMusic, toggleFullscreen } from './actions';
+  import { toggleFullscreen } from './actions';
   import Icon from './Icon.svelte';
   import { hrefFor } from './route';
   import { route } from './router.svelte';
@@ -94,12 +94,6 @@
       <Icon name="magnifying-glass" />
       Cerca
     </button>
-    {#if prefs.musicUrl}
-      <button type="button" onclick={() => openMusic(prefs.musicUrl)} aria-label="Apri la mia musica">
-        <Icon name="music-notes" />
-        Musica
-      </button>
-    {/if}
     <button type="button" onclick={toggleFullscreen} aria-keyshortcuts="F" aria-pressed={fullscreen}>
       <Icon name={fullscreen ? 'corners-in' : 'corners-out'} />
       Schermo intero

@@ -22,7 +22,6 @@ import flag from '@phosphor-icons/core/assets/regular/flag.svg?raw';
 import handshake from '@phosphor-icons/core/assets/regular/handshake.svg?raw';
 import lightbulb from '@phosphor-icons/core/assets/regular/lightbulb.svg?raw';
 import magnifyingGlass from '@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw';
-import musicNotes from '@phosphor-icons/core/assets/regular/music-notes.svg?raw';
 import paletteFill from '@phosphor-icons/core/assets/fill/palette-fill.svg?raw';
 import palette from '@phosphor-icons/core/assets/regular/palette.svg?raw';
 import playFill from '@phosphor-icons/core/assets/fill/play-fill.svg?raw';
@@ -93,7 +92,6 @@ const SOURCES = {
   handshake,
   lightbulb,
   'magnifying-glass': magnifyingGlass,
-  'music-notes': musicNotes,
   palette,
   'palette-fill': paletteFill,
   'play-fill': playFill,

@@ -109,7 +109,7 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 - **Suoni di concentrazione** generati nel browser: pioggia, rumore marrone, volume separato. Niente file esterni.
 - **I miei dati:** esercizi e progressi stanno solo nel browser, e l'app lo dice. Si esportano in un file, si importano da un file dello stesso account, si cancellano con due pressioni. Nulla di tutto questo tocca Lichess.
 
-**Niente Spotify.** Le sue regole per sviluppatori vietano i giochi e la sovrapposizione con altri suoni. Non integrarlo, nemmeno con il lettore incorporato. Al suo posto: un comando "Apri la mia musica", che apre in un'altra finestra il link di una playlist salvato da me in Aspetto, e un'app che resta perfetta quando le affianco quella finestra. Vedi "Finestra affiancata" nella skill `layout-21-9`.
+**Niente musica nell'app.** Né Spotify (le sue regole per sviluppatori vietano i giochi e la sovrapposizione con altri suoni), né un lettore incorporato, né un link o un comando che la apra. La musica sta in un'altra finestra, che apro io: l'app deve restare perfetta quando gliela affianco. Vedi "Finestra affiancata" nella skill `layout-21-9`.
 
 ## 4. Estetica
 

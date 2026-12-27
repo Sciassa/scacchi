@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cleanMusicUrl, DEFAULT_PREFS, parsePrefs, sanitizePrefs } from './prefs';
+import { DEFAULT_PREFS, parsePrefs, sanitizePrefs } from './prefs';
 
 describe('sanitizePrefs', () => {
   it('returns the defaults for anything that is not an object', () => {
@@ -16,7 +16,6 @@ describe('sanitizePrefs', () => {
       coords: false,
       sounds: false,
       volume: 0.25,
-      musicUrl: 'https://example.com/playlist',
     };
     expect(sanitizePrefs(custom)).toEqual(custom);
   });
@@ -38,16 +37,5 @@ describe('parsePrefs', () => {
   it('survives missing or corrupted storage', () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('{not json')).toEqual(DEFAULT_PREFS);
-  });
-});
-
-describe('cleanMusicUrl', () => {
-  it('accepts only https links', () => {
-    expect(cleanMusicUrl(' https://example.com/a?b=1 ')).toBe('https://example.com/a?b=1');
-    expect(cleanMusicUrl('http://example.com')).toBe('');
-    expect(cleanMusicUrl('javascript:alert(1)')).toBe('');
-    expect(cleanMusicUrl('file:///etc/passwd')).toBe('');
-    expect(cleanMusicUrl('not a link')).toBe('');
-    expect(cleanMusicUrl(42)).toBe('');
   });
 });

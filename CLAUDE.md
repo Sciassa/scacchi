@@ -11,7 +11,7 @@ Client personale per Lichess, ottimizzato per monitor 21:9, pubblicato su GitHub
 5. **Tutto funziona in modalità demo** (`?demo`), senza login.
 6. **Interfaccia in italiano**, notazione C A T D R. Codice e commit in inglese.
 7. **Niente** personaggi, pixel art, scenografie, fumetto, legno realistico, pezzi 3D, emoji.
-8. **Niente Spotify** dentro l'app: solo un link che si apre fuori.
+8. **Niente musica** dentro l'app: né Spotify, né un lettore, né un link che la apra.
 9. **Non dichiarare verificato** ciò che non hai visto funzionare.
 10. **I dati li dà Lichess, l'analisi si fa qui.** Partite, puzzle, aperture, finali, tornei e repertorio vengono da Lichess. Una partita che Lichess non ha analizzato la analizza Stockfish nel browser, **solo a partita finita**, con le formule di Lichess; se Lichess l'ha analizzata vale la sua. Niente intelligenza inventata da noi: nessun testo generato, nessuna causa o intenzione, e ogni frase dice di chi è il giudizio («Lichess giocava…», «Stockfish giocava…»). Nessuna azione principale porta fuori dall'app, tranne l'accesso. Vedi le skill `analisi`, `allenatore` e `fair-play`.
 11. **Durante una partita il motore non esiste.** Nessun worker, nessuna richiesta del suo file: con una partita dal vivo, anche iniziata altrove, con lo stato sconosciuto, durante una ricerca e con la corrispondenza. Decide solo `assistance` (`engine`).
@@ -53,7 +53,6 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - Il carattere è Mona Sans variabile, in `src/ui/fonts/` con la sua licenza. Tre larghezze: `.wide` (125%) per orologi, tempi e giudizi, normale per testi e pulsanti, `.narrow` (88%) per la notazione.
 - I colori dei giudizi sono i token `--k-*` di `src/ui/tokens.css`; i nomi e i simboli stanno in `src/board/kinds.ts`.
 - Preferenze in `localStorage` alla chiave `scacchi:aspetto`, sempre ripulite da `sanitizePrefs`.
-- Il link della musica accetta solo `https:` e si apre con `window.open` in una finestra separata.
 - `e2e/run.mjs` verifica in browser che ogni animazione tocchi solo `transform` e `opacity`: tenerlo aggiornato quando si aggiunge un effetto.
 - Le sei sezioni sono tutte accese. Una sezione non ancora costruita resterebbe nella barra, spenta (`ready: false` in `sections.ts`): niente pagine "Arriva con la fase N".
 - Tempi ed effetti seguono la skill `animazioni`, griglie e misure la skill `layout-21-9`; il riferimento visivo è `riferimento/nuovo-stile/`.
@@ -83,7 +82,7 @@ Annota qui, in una riga ciascuna, le scelte prese durante il lavoro che un'altra
 - Aspetto sta tutta nello schermo a 21:9 senza scorrere, anche in finestra affiancata; scorre solo su portatile e telefono. Lo verifica `e2e/run.mjs`.
 - In `e2e/run.mjs` ogni controllo che segue un tasto o un clic aspetta lo stato con `settles` (o `says`, `openSearch`): mai leggere indirizzo, DOM o `localStorage` subito dopo un gesto.
 - Il tempo che passa si prova in browser con l'orologio finto di Playwright (`page.clock`): le animazioni WAAPI però restano in tempo reale.
-- «Torna ai valori iniziali» non tocca il link della musica: non fa parte dell'aspetto.
+- Il link della musica non esiste più: `sanitizePrefs` lascia cadere la vecchia chiave `musicUrl` di chi l'aveva salvata, senza errori.
 - Con Lichess parla solo `src/lichess/`: `http.svelte.ts` è la coda (una richiesta alla volta su tutti e tre gli host, priorità mossa, azioni di partita, resto, sottofondo; dopo un 429 tutto aspetta 60 secondi), `stream.ts` apre gli stream ndjson fuori dalla coda (silenzio di 15 s, poi riapre dopo 1, 2, 4, 8 e 10 s), `events.svelte.ts` tiene l'unico stream degli eventi dietro il Web Lock `scacchi:lichess-events`.
 - Accesso OAuth con PKCE in `lichess/pkce.ts` e `auth.svelte.ts`, `client_id` in `config.ts`. Il token sta in `localStorage` alla chiave `scacchi:lichess`, il passaggio di andata e ritorno in `sessionStorage` (`scacchi:oauth`), le scelte di Gioca in `scacchi:gioca`. Il token non compare mai in indirizzi, log, errori o test.
 - Con `?demo` non parte nessuna richiesta verso Lichess, nemmeno se in quel browser c'è un account.

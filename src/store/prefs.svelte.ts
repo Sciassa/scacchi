@@ -21,8 +21,7 @@ export const prefs: Prefs = $state(read());
 export const system = $state({ reducedMotion: false });
 
 export function resetPrefs(): void {
-  // The music link is not part of the look: "back to defaults" keeps it.
-  Object.assign(prefs, DEFAULT_PREFS, { musicUrl: prefs.musicUrl });
+  Object.assign(prefs, DEFAULT_PREFS);
 }
 
 /** Call once at startup: applies preferences now and whenever they change. */

@@ -655,16 +655,24 @@ try {
   check('preferences survive a reload', look.dark === '#b58863' && look.coords && look.pieces === 'kosal', JSON.stringify(look));
   check('and the samples show them', await settles(async () => (await page.getByRole('radio', { name: 'Noce', checked: true }).count()) === 1 && (await page.getByRole('radio', { name: 'Kosal', checked: true }).count()) === 1 && (await page.getByRole('switch', { name: 'Coordinate' }).getAttribute('aria-checked')) === 'false'));
 
-  check('nothing to save until the link changes', (await page.getByRole('button', { name: 'Salva' }).count()) === 0);
-  await page.locator('input[type=url]').fill('javascript:alert(1)');
-  await page.getByRole('button', { name: 'Salva' }).click();
-  check('a link that is not https is refused', await settles(() => page.getByRole('alert').isVisible()));
-  await page.locator('input[type=url]').fill('https://example.com/playlist');
-  await page.keyboard.press('Enter');
-  check('a saved link adds the music command to the menu', await settles(() => page.locator('nav').getByRole('button', { name: 'Apri la mia musica' }).isVisible()));
-  check('and beside the field, with nothing left to save', await settles(async () => (await page.locator('.zone.aspetto').getByRole('button', { name: 'Apri la mia musica' }).isVisible()) && (await page.getByRole('button', { name: 'Salva' }).count()) === 0 && (await page.getByRole('alert').count()) === 0));
-  const stillFits = await fits();
-  check('Aspetto still fits with a link saved', stillFits.zone && stillFits.page && stillFits.last, JSON.stringify(stillFits));
+  // The music link is gone. A browser that still has one saved shows no trace
+  // of it, raises no error, and loses the old key at the next change.
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('scacchi:aspetto') ?? '{}');
+    localStorage.setItem('scacchi:aspetto', JSON.stringify({ ...saved, musicUrl: 'https://example.com/playlist' }));
+  });
+  const before = problems.length;
+  await page.reload();
+  await page.waitForSelector('.zone.aspetto');
+  check('an old music link: the look is kept', await settles(async () => (await page.getByRole('radio', { name: 'Kosal', checked: true }).count()) === 1));
+  check('an old music link: nothing in the rail, nothing in Aspetto', (await page.getByRole('button', { name: /musica/i }).count()) === 0 && (await page.locator('input[type=url]').count()) === 0);
+  await openSearch(page);
+  await page.keyboard.type('apri la mia');
+  check('an old music link: no command in Cerca', await settles(() => page.locator('dialog[open] .empty').isVisible()) && (await page.locator('dialog[open] [role=option]').filter({ hasText: /musica/i }).count()) === 0);
+  await page.keyboard.press('Escape');
+  await settles(async () => (await page.locator('dialog[open]').count()) === 0);
+  check('an old music link: no error', problems.length === before, problems.slice(before).join(' | '));
+  check('an old music link: the key is not saved again', await settles(async () => !('musicUrl' in (await stored(page)))));
 
   await page.evaluate(() => document.activeElement?.blur());
   await openSearch(page);
@@ -674,8 +682,6 @@ try {
   check('Ctrl+K changes a preference', await settles(async () => (await stored(page)).motion === 'sobria' && (await page.getByRole('radio', { name: 'Sobrie', checked: true }).count()) === 1));
   await page.getByRole('button', { name: 'Torna ai valori iniziali' }).click();
   check('back to defaults', await settles(async () => (await boardDark(page)) === '#739552' && (await stored(page)).pieces === 'merida' && (await page.getByRole('radio', { name: 'Piene', checked: true }).count()) === 1 ));
-  // The music link is not part of the look: it stays.
-  check('the music link is kept', (await page.locator('.zone.aspetto input[type=url]').inputValue()) === 'https://example.com/playlist');
 
   /* ---------- other pages, other sizes ---------- */
   await page.goto(`${HOME}#/crediti`);

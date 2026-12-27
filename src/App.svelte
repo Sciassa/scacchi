@@ -7,7 +7,7 @@
   import { tabState } from './play/tab';
   import { gameById, shown } from './review/archive.svelte';
   import { prefs } from './store/prefs.svelte';
-  import { isTyping, openMusic, toggleFullscreen } from './ui/actions';
+  import { isTyping, toggleFullscreen } from './ui/actions';
   import CommandPalette from './ui/CommandPalette.svelte';
   import type { Command, Shelf } from './ui/commands';
   import { foundGames, foundOpenings, foundOpponents, type Found } from './ui/finder';
@@ -99,9 +99,6 @@
       ),
       { id: 'go-crediti', title: 'Crediti e licenze', group: 'Sezioni', run: () => go('crediti') },
       { id: 'fullscreen', title: 'Schermo intero', group: 'Finestra', keys: 'F', run: () => void toggleFullscreen() },
-      ...(prefs.musicUrl
-        ? [{ id: 'music', title: 'Apri la mia musica', group: 'Finestra', run: () => openMusic(prefs.musicUrl) }]
-        : []),
       {
         id: 'sounds',
         title: prefs.sounds ? 'Spegni i suoni' : 'Accendi i suoni',

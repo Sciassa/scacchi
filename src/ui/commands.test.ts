@@ -6,7 +6,7 @@ const list = [
   { title: 'Vai a Gioca', group: 'Sezioni' },
   { title: 'Animazioni: sobrie', group: 'Aspetto' },
   { title: 'Schermo intero', group: 'Finestra' },
-  { title: 'Apri la mia musica', group: 'Finestra' },
+  { title: 'Scorciatoie', group: 'Finestra' },
 ];
 
 describe('filterCommands', () => {

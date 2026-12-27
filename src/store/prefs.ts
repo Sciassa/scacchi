@@ -13,8 +13,6 @@ export interface Prefs {
   sounds: boolean;
   /** 0 to 1. */
   volume: number;
-  /** Link opened by "Apri la mia musica". Empty: the command is hidden. */
-  musicUrl: string;
 }
 
 export const DEFAULT_PREFS: Readonly<Prefs> = {
@@ -25,7 +23,6 @@ export const DEFAULT_PREFS: Readonly<Prefs> = {
   coords: true,
   sounds: true,
   volume: 0.7,
-  musicUrl: '',
 };
 
 export interface BoardTheme {
@@ -51,20 +48,9 @@ const MOTION: readonly MotionLevel[] = ['piena', 'sobria', 'spente'];
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && HEX.test(v);
 
 /**
- * Accepts only an https link, so the command can never run a script or open a
- * local file. Returns the normalised link, or an empty string.
+ * Builds valid preferences from whatever was stored. Unknown values fall back
+ * to defaults; keys of an older version (the music link) are simply left out.
  */
-export function cleanMusicUrl(value: unknown): string {
-  if (typeof value !== 'string' || value.trim() === '') return '';
-  try {
-    const url = new URL(value.trim());
-    return url.protocol === 'https:' ? url.href : '';
-  } catch {
-    return '';
-  }
-}
-
-/** Builds valid preferences from whatever was stored. Unknown values fall back to defaults. */
 export function sanitizePrefs(raw: unknown): Prefs {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const colorsOk = isHexColor(r.light) && isHexColor(r.dark);
@@ -79,7 +65,6 @@ export function sanitizePrefs(raw: unknown): Prefs {
       typeof r.volume === 'number' && Number.isFinite(r.volume)
         ? Math.min(1, Math.max(0, r.volume))
         : DEFAULT_PREFS.volume,
-    musicUrl: cleanMusicUrl(r.musicUrl),
   };
 }
 
