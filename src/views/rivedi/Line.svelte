@@ -24,6 +24,8 @@
     readonly fen: string;
     readonly ply: number;
     readonly sans: readonly string[];
+    /** Whose line it is, when the name does not say. */
+    readonly by?: string;
   }
 
   interface Props {
@@ -124,7 +126,7 @@
     <SideBoard {fen} move={current?.move} before={current?.fenBefore} {orientation} label="Scacchiera della linea: {caption || 'posizione prima della mossa'}" />
   </div>
   <p class="caption" aria-live="polite">{caption || ' '}</p>
-  <ol class="moves narrow" aria-label={segment.name}>
+  <ol class="moves narrow" aria-label={segment.by ? `${segment.name}, secondo ${segment.by}` : segment.name}>
     {#each steps as step, i (i)}
       <li>
         <button type="button" class={{ on: i === shown - 1 }} aria-current={i === shown - 1 ? 'step' : undefined} onclick={() => pick(i + 1)}>

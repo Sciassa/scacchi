@@ -67,6 +67,6 @@ describe('where my time goes', () => {
     expect(said.flag).toContain(String(report.lost.length));
     // With nothing to count, nothing is claimed.
     const empty = timeSentences({ games: 20, missing: 0, phases: report.phases.map((phase) => ({ ...phase, spent: 0, errors: [] })), quick: [], slow: [], lost: [], lostOnTime: [] });
-    expect(empty).toEqual({ phases: 'Lichess non ha i tempi di queste partite.', pace: 'Lichess non segna errori con un tempo misurabile.', flag: 'In queste partite non hai mai perso.' });
+    expect(empty).toEqual({ phases: 'Lichess non ha i tempi di queste partite.', pace: 'L’analisi non segna errori con un tempo misurabile.', flag: 'In queste partite non hai mai perso.' });
   });
 });

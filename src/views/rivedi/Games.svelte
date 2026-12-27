@@ -194,7 +194,7 @@
               <span class="open soft" title={game.opening || undefined}>{game.opening || 'Apertura non indicata'}</span>
               <span class="meta soft">
                 <span class="wide">{game.time}</span> · {when(game.at)} ·
-                {#if game.accuracy !== undefined}<span title="Precisione secondo Lichess">{percent(game.accuracy)}</span>{:else if game.analysed}analizzata{:else}da analizzare{/if}
+                {#if game.accuracy !== undefined}<span title={game.by === 'stockfish' ? 'Precisione: la formula di Lichess sulle valutazioni di Stockfish' : 'Precisione secondo Lichess'}>{percent(game.accuracy)}</span>{:else if game.analysed}analizzata{:else}da analizzare{/if}
               </span>
             </a>
           {/each}
@@ -223,7 +223,7 @@
           {#if theirs.accuracy !== undefined}<div><dt>La sua</dt><dd class="wide dim">{percent(theirs.accuracy)}</dd></div>{/if}
         </dl>
       {:else if !detail.analysis}
-        <p class="soft pending">Lichess non l’ha ancora analizzata: si chiede da dentro la partita.</p>
+        <p class="soft pending">Non ancora analizzata: l’analisi parte da sola quando la apri.</p>
       {/if}
       {#if sketch?.line}
         <figure>
@@ -232,7 +232,7 @@
             <path class="edge" d={sketch.line} />
           </svg>
           <i class="level"></i>
-          <figcaption class="soft">Il vantaggio del Bianco lungo la partita, secondo Lichess.</figcaption>
+          <figcaption class="soft">Il vantaggio del Bianco lungo la partita, secondo {detail.by === 'stockfish' ? 'Stockfish' : 'Lichess'}.</figcaption>
         </figure>
       {/if}
       <a class="b primary main" href={hrefFor('rivedi', detail.id)} tabindex="-1">Rivedi</a>

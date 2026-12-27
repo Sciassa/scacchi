@@ -6,6 +6,8 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import { unlockSoundOnGesture } from './board/sound';
 import { demoTransport } from './demo/start';
+import { startEngine } from './engine/analysis.svelte';
+import { startOld } from './engine/old.svelte';
 import { auth, loggedIn, onSessionChange, startSession } from './lichess/auth.svelte';
 import { startEvents, stopEvents } from './lichess/events.svelte';
 import { useTransport } from './lichess/http.svelte';
@@ -41,6 +43,10 @@ onSessionChange(followSession);
 followSession();
 // My games are brought here by themselves, whatever section is open.
 startImport();
+// A finished game is analysed here, by the engine, when no game is going on.
+startEngine();
+// And, while the app is still, the last games nobody has analysed.
+startOld();
 initRouter();
 unlockSoundOnGesture();
 

@@ -1,16 +1,22 @@
 <script lang="ts">
   /*
-   * One game, looked at again. On the left what Lichess says of the move on
-   * the board, in words; in the middle the board; on the right a second
-   * board that plays the line of Lichess; below, as wide as the window, the
-   * whole game on one line. Every judgment, number and line shown here is
-   * the one Lichess computed: see the skill `analisi`.
+   * One game, looked at again. On the left what the analysis says of the
+   * move on the board, in words; in the middle the board; on the right a
+   * second board that plays the line of the analysis; below, as wide as the
+   * window, the whole game on one line.
+   *
+   * The analysis is the one of Lichess when it has made one, and otherwise
+   * the one Stockfish makes in this browser, judged with the rules of
+   * Lichess (`engine/judge.ts`): it starts by itself, the line of the
+   * advantage grows as it goes, and every sentence says whose it is. See
+   * the skill `analisi`.
    */
   import { Chess } from 'chessops/chess';
-  import { INITIAL_FEN, parseFen } from 'chessops/fen';
-  import { parseSan } from 'chessops/san';
+  import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
+  import { makeSan, parseSan } from 'chessops/san';
   import type { NormalMove } from 'chessops/types';
   import { isNormal } from 'chessops/types';
+  import { makeUci } from 'chessops/util';
   import { untrack } from 'svelte';
 
   import { attachInput } from '../../board/input';
@@ -19,17 +25,19 @@
   import { moveNumber, toItalian } from '../../board/notation';
   import { replay, type Step } from '../../board/replay';
   import { LichessError } from '../../lichess/http.svelte';
-  import { inDemo } from '../../lichess/who.svelte';
   import { endingOf, verdict } from '../../play/outcome';
+  import { analyse, engine, needsAnalysis, needsEngine, replyTo, withAnalysis } from '../../engine/analysis.svelte';
+  import { opinionOf, probe } from '../../engine/probe';
+  import { sanLine, wholeGame } from '../../engine/record';
+  import type { Found } from '../../engine/uci';
   import { fetchGame, gameById } from '../../review/archive.svelte';
   import { judgeAttempt, type Attempt } from '../../review/find';
-  import { mySide, opponentOf, timeLabel, type Phase, type StoredGame } from '../../review/game';
+  import { mySide, opponentOf, timeLabel, type Entry, type Phase, type Praise, type StoredGame } from '../../review/game';
   import { chartHeight, clockAfter, colorAt, evalAfter, evalBefore, evalText, judgmentAt, moments, timeSpent, type Judgment } from '../../review/reading';
-  import { sentenceFor, SEVERITY_LABEL } from '../../review/sentence';
+  import { praiseSentence, sentenceFor, SEVERITY_LABEL } from '../../review/sentence';
   import { clockText, thinkText, timelineOf, valueAt } from '../../review/timeline';
   import { errorsOf } from '../../train/run.svelte';
   import { training } from '../../train/store.svelte';
-  import { awaitAnalysis, onAnalysis, checkAgain, lichessGameUrl, stopWaiting, waiting } from '../../review/waiting.svelte';
   import { isTyping } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
   import { pathOf, restOf } from '../../openings/route';
@@ -37,7 +45,6 @@
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
-  import { notify } from '../../ui/notice.svelte';
   import { hrefFor } from '../../ui/route';
   import { remember } from '../../ui/router.svelte';
   import SideBoard from '../../ui/SideBoard.svelte';
@@ -53,7 +60,8 @@
   }
   let { id, start }: Props = $props();
 
-  let game = $state.raw<StoredGame | null>(null);
+  /** The game as the archive has it; `game`, below, is the same with what the engine has found so far. */
+  let base = $state.raw<StoredGame | null>(null);
   let load = $state<'loading' | 'ready' | 'missing' | 'offline'>('loading');
   /** The move on the board; -1 is the summary, before the first move. */
   let ply = $state(-1);
@@ -62,25 +70,27 @@
   function open(wanted: string): () => void {
     let current = true;
     load = 'loading';
-    game = null;
-    // An analysis asked for this game is still awaited: this screen listens again.
-    if (waiting.id === wanted) onAnalysis(arrivedHere);
-    else stopWaiting();
+    base = null;
     gameById(wanted).then(
       (found) => {
         if (!current) return;
         if (!found) return void (load = 'missing');
-        game = found;
+        base = found;
         load = 'ready';
         ply = start !== undefined && Number.isInteger(start) ? Math.max(-1, Math.min(found.sans.length - 1, start - 1)) : -1;
-        // Kept from an earlier visit without analysis: Lichess may have made it since.
-        if (!found.analysis)
-          fetchGame(wanted).then(
-            (fresh) => {
-              if (current && fresh?.analysis) game = fresh;
-            },
-            () => {},
-          );
+        // No analysis yet: the engine starts at once, here. Nothing to press, nowhere to go. A game
+        // Lichess analysed keeps its judgments: the engine only looks for the labels Lichess has not.
+        if (needsEngine(found)) analyse(found);
+        // Analysed by Lichess: nothing more to ask it.
+        if (found.analysis && !found.by) return;
+        // Lichess may know more of the game by now: the clocks, the opening, or an analysis of its
+        // own, which takes the place of the engine's.
+        fetchGame(wanted).then(
+          (fresh) => {
+            if (current && fresh && (needsAnalysis(found) || (fresh.analysis && !fresh.by))) base = fresh;
+          },
+          () => {},
+        );
       },
       (error: unknown) => {
         if (!current) return;
@@ -95,8 +105,6 @@
     void attempts;
     return untrack(() => open(wanted));
   });
-  // Leaving does not stop the waiting: it only stops telling this screen.
-  $effect(() => () => onAnalysis(null));
   // The address names another move of the same game: go there.
   $effect(() => {
     const wanted = start;
@@ -104,6 +112,56 @@
       if (game && wanted !== undefined && Number.isInteger(wanted) && wanted - 1 !== ply) go(wanted - 1);
     });
   });
+
+  /* ---------- the analysis, while it arrives ---------- */
+  /** What the engine is doing with this game, if it was asked. */
+  const work = $derived(engine.jobs[id]);
+  const latest = $derived(base ? withAnalysis(base) : null);
+  /**
+   * What is being looked at does not change under the eyes. The second pass
+   * may judge a move differently: the move on the board keeps the judgment it
+   * had when it was reached, and the summary the numbers it first showed,
+   * until the player moves on.
+   */
+  let held: { at: number; entry?: Entry; whole?: StoredGame; praise?: Praise | null } | null = null;
+  const sameEntry = (a: Entry, b: Entry): boolean => a.cp === b.cp && a.mate === b.mate && a.judgment === b.judgment && a.best === b.best;
+  const game = $derived.by((): StoredGame | null => {
+    const now = latest;
+    const at = ply;
+    if (!now || !now.analysis) return now;
+    if (held?.at !== at) held = { at };
+    if (at < 0) {
+      if (now.by !== 'stockfish' || !wholeGame(now)) return now;
+      held.whole ??= now;
+      // The numbers stay; a label found meanwhile is one more thing to go and see.
+      return held.whole.labels === now.labels ? held.whole : { ...held.whole, labels: now.labels };
+    }
+    let shown = now;
+    const entry = now.analysis[at];
+    if (now.by === 'stockfish' && entry) {
+      held.entry ??= entry;
+      if (!sameEntry(held.entry, entry)) {
+        const analysis = [...now.analysis];
+        analysis[at] = held.entry;
+        shown = { ...shown, analysis };
+      }
+    }
+    // The same for a label: one that arrives while its move is on the board waits for the next visit.
+    const praise = now.labels?.[at] ?? null;
+    if (held.praise === undefined) held.praise = praise;
+    if (praise && !held.praise) {
+      const labels = { ...now.labels };
+      delete labels[at];
+      shown = { ...shown, labels };
+    }
+    return shown;
+  });
+  /** Whose judgments these are: every sentence names it. */
+  const source = $derived(game?.by === 'stockfish' ? 'Stockfish' : 'Lichess');
+  /** The whole game has been looked at: the summary and the moments can be shown. */
+  const whole = $derived(game !== null && wholeGame(game));
+  /** The first pass is still on its way through the game. */
+  const analysing = $derived(base !== null && needsAnalysis(base) && !whole && work !== undefined && (work.stage === 'first' || (work.stage === 'waiting' && allowed('engine'))));
 
   /* ---------- the game, read ---------- */
   const steps = $derived.by((): Step[] => {
@@ -116,10 +174,9 @@
   });
   const last = $derived(steps.length - 1);
   const line = $derived(game ? timelineOf(game) : null);
-  const key = $derived(game ? moments(game) : []);
+  const key = $derived(game && whole ? moments(game) : []);
   /** My errors of this game that became exercises and are not learned yet. */
   const toTrain = $derived(game ? errorsOf(game.id, training.list).length : 0);
-  const analysed = $derived(game?.analysis !== undefined);
   /** The moments with the position each one left on the board. */
   const pictures = $derived(key.flatMap((moment) => (steps[moment.ply] ? [{ moment, step: steps[moment.ply]! }] : [])));
   const mine = $derived(game ? mySide(game) : null);
@@ -130,13 +187,27 @@
     if (!game || at < 0) return 'good';
     const judged = judgmentAt(game, at);
     if (judged) return judged.severity;
-    return at === last && game.status === 'mate' ? 'mate' : 'good';
+    if (at === last && game.status === 'mate') return 'mate';
+    // Geniale and Grande mossa with their whole effect; La migliore with its one quiet ring.
+    return game.labels?.[at]?.kind ?? 'good';
   }
+  /** La migliore is said without stopping: no light, no pause, no large word. */
+  const loud = (shown: MoveKind): boolean => hasLabel(shown) && shown !== 'best';
   const label = (at: number): string => `${moveNumber(at + 1)}${toItalian(game?.sans[at] ?? '')}`;
 
   const judgment = $derived(game && ply >= 0 ? judgmentAt(game, ply) : null);
   const kind = $derived(kindAt(ply));
-  const sentence = $derived(judgment && game ? sentenceFor(judgment, game.me) : null);
+  const sentence = $derived(judgment && game ? sentenceFor(judgment, game.me, source) : null);
+  /** A label Lichess does not give: always the engine's, and its sentence says so. */
+  const praise = $derived(game && ply >= 0 && !judgment && kind !== 'mate' ? (game.labels?.[ply] ?? null) : null);
+  /** My moves the engine marked Geniale or Grande mossa: worth going back to. */
+  const praised = $derived(
+    game
+      ? Object.entries(game.labels ?? {})
+          .map(([at, found]) => ({ ply: Number(at), kind: found.kind }))
+          .filter((found) => found.kind !== 'best' && colorAt(found.ply) === game.me)
+      : [],
+  );
   const myMove = $derived(game !== null && ply >= 0 && colorAt(ply) === game.me);
   const upcoming = $derived(key.find((moment) => moment.ply > ply));
 
@@ -156,13 +227,14 @@
       return;
     }
     board.setPosition(step.fen, step.move, shown);
-    showLight(hasLabel(shown) ? { type: 'judgement', kind: shown, level: 'rest' } : { type: 'ambient' });
+    showLight(loud(shown) ? { type: 'judgement', kind: shown, level: 'rest' } : { type: 'ambient' });
   }
 
   function go(target: number, keepPlaying = false): void {
     if (!game) return;
     if (!keepPlaying) stopPlay();
     find = null;
+    trial = null;
     const from = ply;
     const next = Math.max(-1, Math.min(last, target));
     ply = next;
@@ -174,7 +246,8 @@
       stopLight();
       const shown = kindAt(next);
       void board.play(step.move, shown);
-      stopLight = playLight(lightCues(shown, motion.calm, 'judgement'));
+      if (loud(shown)) stopLight = playLight(lightCues(shown, motion.calm, 'judgement'));
+      else showLight({ type: 'ambient' });
     } else place(next);
   }
 
@@ -211,7 +284,7 @@
         go(ply + 1, true);
         schedule();
       },
-      ply >= 0 && hasLabel(kindAt(ply)) ? 2400 : 1000,
+      ply >= 0 && loud(kindAt(ply)) ? (kindAt(ply) === 'brilliant' ? 3200 : 2400) : 1000,
     );
   }
   function togglePlay(): void {
@@ -223,14 +296,23 @@
   }
 
   /* ---------- find the move ---------- */
-  let find = $state<{ ply: number; outcome: Attempt | null; revealed: boolean } | null>(null);
-  const solved = $derived(find !== null && (find.outcome === 'best' || find.outcome === 'mate'));
+  /**
+   * `fine`: another move, which the engine puts within 2 points of its own
+   * choice: as good. `better`: another move, and the engine has better; its
+   * answer to it goes on the second board.
+   */
+  type Tried = Attempt | 'fine' | 'better';
+  let find = $state.raw<{ ply: number; outcome: Tried | null; revealed: boolean; looking?: boolean; answer?: { fen: string; sans: readonly string[] } } | null>(null);
+  const solved = $derived(find !== null && (find.outcome === 'best' || find.outcome === 'mate' || find.outcome === 'fine'));
+  let asked = 0;
 
   function startFind(): void {
     const board = stage.board;
     if (!board || !judgment) return;
     stopPlay();
     stopLight();
+    trial = null;
+    asked++;
     find = { ply, outcome: null, revealed: false };
     board.setPosition(steps[ply]!.fenBefore, steps[ply - 1]?.move, 'good');
     showLight({ type: 'ambient' });
@@ -242,15 +324,36 @@
     if (!board || !step || !find) return;
     const pos = Chess.fromSetup(parseFen(step.fenBefore).unwrap()).unwrap();
     const outcome = judgeAttempt(pos, move, judged.bestSan, judged.san);
-    find = { ...find, outcome };
+    const back = (): void => {
+      board.setPosition(step.fenBefore, steps[judged.ply - 1]?.move, 'good');
+      board.wrong(move);
+    };
     if (outcome === 'best' || outcome === 'mate') {
-      // Earned here, where it has a certain meaning: it is the move Lichess gave.
+      find = { ply: find.ply, outcome, revealed: false };
+      // Earned here, where it has a certain meaning: it is the move that was given as best.
       const earned: MoveKind = outcome === 'mate' ? 'mate' : 'best';
       void board.play(move, earned, meta);
       stopLight = playLight(lightCues(earned, motion.calm, 'judgement'));
+    } else if (outcome === 'other' && allowed('engine')) {
+      // Another move: the engine looks at it, here, while it stays on the board.
+      const mine = ++asked;
+      const at = find.ply;
+      find = { ply: at, outcome: null, revealed: false, looking: true };
+      void board.play(move, 'good', meta);
+      void opinionOf(step.fenBefore, makeUci(move)).then((opinion) => {
+        if (mine !== asked || find?.ply !== at) return;
+        if (!opinion) {
+          // No engine after all: what could be said before it existed.
+          find = { ply: at, outcome: 'other', revealed: false };
+          return back();
+        }
+        if (opinion.fine) return void (find = { ply: at, outcome: 'fine', revealed: false });
+        find = { ply: at, outcome: 'better', revealed: false, ...(opinion.reply.length > 0 ? { answer: { fen: opinion.fen, sans: opinion.reply } } : {}) };
+        back();
+      });
     } else {
-      board.setPosition(step.fenBefore, steps[judged.ply - 1]?.move, 'good');
-      board.wrong(move);
+      find = { ply: find.ply, outcome, revealed: false };
+      back();
     }
   }
 
@@ -261,7 +364,8 @@
     if (!board || !judged || !step || !find) return;
     const pos = Chess.fromSetup(parseFen(step.fenBefore).unwrap()).unwrap();
     const best = parseSan(pos, judged.bestSan);
-    find = { ...find, revealed: true };
+    asked++;
+    find = { ply: find.ply, outcome: find.outcome, revealed: true };
     board.setPosition(step.fenBefore, steps[judged.ply - 1]?.move, 'good');
     if (best && isNormal(best)) void board.play(best, 'good');
   }
@@ -269,32 +373,122 @@
   // The board answers to the hand only while a move is being looked for.
   $effect(() => {
     const board = stage.board;
-    const looking = find !== null && !find.revealed && !solved ? find.ply : null;
+    const looking = find !== null && !find.revealed && !solved && !find.looking ? find.ply : null;
     const judged = looking !== null && game ? judgmentAt(game, looking) : null;
     if (!board || !judged) return;
     return attachInput(board, { movable: () => judged.color, onMove: (move, meta) => attempt(judged, move, meta) });
   });
 
-  /* ---------- the analysis, when Lichess has not made it yet ---------- */
-  function arrivedHere(fresh: StoredGame): void {
-    game = fresh;
-    ply = -1;
-    remember('rivedi', id);
-    notify('L’analisi di Lichess è arrivata.');
+  /* ---------- try here ---------- */
+  /**
+   * From any position of the game the pieces can be moved freely, for both
+   * sides, and the engine says what it thinks of each position reached. One
+   * gesture goes back to the game: the button, Esc, or any move of the line.
+   */
+  let trial = $state.raw<{ from: number; fen: string; last?: NormalMove; sans: readonly string[]; found: Found | null; thinking: boolean; over: string } | null>(null);
+
+  /** What the rules say of a position where the game is over; empty otherwise. */
+  function overAt(fen: string): string {
+    const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+    if (pos.isCheckmate()) return 'Scacco matto.';
+    if (pos.isStalemate()) return 'Stallo: patta.';
+    return pos.isInsufficientMaterial() ? 'Patta: nessuno può dare matto.' : '';
   }
-  function askAnalysis(): void {
-    if (game) awaitAnalysis(game, arrivedHere);
+  function look(fen: string): void {
+    const mine = ++asked;
+    void probe(fen).then((found) => {
+      if (mine === asked && trial?.fen === fen) trial = { ...trial, found, thinking: false };
+    });
   }
+  function startTrial(): void {
+    const board = stage.board;
+    if (!board || !game) return;
+    stopPlay();
+    stopLight();
+    find = null;
+    const fen = steps[ply]?.fen ?? INITIAL_FEN;
+    const over = overAt(fen);
+    trial = { from: ply, fen, sans: [], found: null, thinking: over === '', over };
+    place(ply);
+    showLight({ type: 'ambient' });
+    if (!over) look(fen);
+  }
+  function tryMove(move: NormalMove, meta: { dropped: boolean }): void {
+    const board = stage.board;
+    if (!board || !trial) return;
+    const pos = Chess.fromSetup(parseFen(trial.fen).unwrap()).unwrap();
+    const san = makeSan(pos, move);
+    pos.play(move);
+    const fen = makeFen(pos.toSetup());
+    const over = overAt(fen);
+    void board.play(move, 'good', meta);
+    trial = { from: trial.from, fen, last: move, sans: [...trial.sans, san], found: trial.found, thinking: over === '', over };
+    if (!over) look(fen);
+    else asked++;
+  }
+  /** Where the trial stands for White, from the engine or from the rules. */
+  const trialValue = $derived.by(() => {
+    if (!trial) return null;
+    if (trial.over) return trial.over.startsWith('Scacco') ? { mate: trial.fen.split(' ')[1] === 'w' ? -0.0001 : 0.0001 } : { cp: 0 };
+    return trial.thinking ? null : (trial.found?.eval ?? null);
+  });
+  /** The moves tried, numbered from where the game was left. */
+  const trialMoves = $derived(trial ? trial.sans.map((san, i) => `${i === 0 || (trial!.from + 1 + i) % 2 === 0 ? moveNumber(trial!.from + 2 + i) : ''}${toItalian(san)}`).join(' ') : '');
+
+  $effect(() => {
+    const board = stage.board;
+    const fen = trial && !trial.over ? trial.fen : null;
+    if (!board || fen === null) return;
+    return attachInput(board, { movable: () => (fen.split(' ')[1] === 'b' ? 'black' : 'white'), onMove: tryMove });
+  });
 
   /* ---------- the second board ---------- */
   let tour = $state(0);
+  /** How the other side answers the judged move on the board, according to the engine. */
+  let reply = $state.raw<{ ply: number; sans: readonly string[] } | null>(null);
+  const judged = $derived(judgment !== null);
+  $effect(() => {
+    const at = ply;
+    const step = steps[at];
+    const wanted = judged && !find && !trial && step !== undefined && allowed('engine');
+    // While the engine is going through this very game the answer comes with its work: no engine more for it.
+    const coming = work !== undefined && work.stage !== 'done' && work.stage !== 'failed';
+    void work?.done;
+    let current = true;
+    untrack(() => {
+      if (!wanted) return void (reply = null);
+      if (reply?.ply === at) return;
+      reply = null;
+      const show = (found: Found | null): void => {
+        const sans = current && found ? sanLine(step.fen, found.line, 6) : [];
+        if (sans.length > 0) reply = { ply: at, sans };
+      };
+      // The engine has been there already if it is analysing this game; otherwise that one position is asked.
+      const known = replyTo(id, at);
+      if (known) show(known);
+      else if (!coming) void probe(step.fen).then(show);
+    });
+    return () => (current = false);
+  });
+
+  let lastSegments: { key: string; list: Segment[] } = { key: '', list: [] };
   const segments = $derived.by((): Segment[] => {
     const step = steps[ply];
-    if (!judgment || !step || !game) return [];
-    return [
-      { id: 'lichess', name: 'Lichess giocava', fen: step.fenBefore, ply, sans: judgment.line },
-      { id: 'game', name: 'In partita', fen: step.fenBefore, ply, sans: game.sans.slice(ply, ply + 6) },
-    ];
+    let list: Segment[] = [];
+    if (trial) {
+      const sans = trial.found && !trial.thinking ? sanLine(trial.fen, trial.found.line, 6) : [];
+      if (sans.length > 0) list = [{ id: 'trial', name: 'Stockfish giocherebbe', fen: trial.fen, ply: trial.from + 1 + trial.sans.length, sans }];
+    } else if (find) {
+      const at = find.ply;
+      if (find.outcome === 'better' && find.answer && !find.revealed) list = [{ id: 'answer', name: 'Come risponde Stockfish', fen: find.answer.fen, ply: at + 1, sans: find.answer.sans }];
+    } else if (judgment && step && game) {
+      list = [{ id: 'best', name: 'Cosa giocare', by: source, fen: step.fenBefore, ply, sans: judgment.line }];
+      if (reply?.ply === ply) list.push({ id: 'reply', name: myMove ? 'Come ti punisce' : 'Come punirla', by: 'Stockfish', fen: step.fen, ply: ply + 1, sans: reply.sans });
+    }
+    // The same lines are the same list: the second board does not start again while the engine goes on.
+    const key = JSON.stringify(list);
+    if (key !== lastSegments.key) lastSegments = { key, list };
+    return lastSegments.list;
   });
 
   /* ---------- words ---------- */
@@ -314,10 +508,13 @@
     const spent = timeSpent(game, ply);
     const left = clockAfter(game, ply);
     if (spent !== null && left !== null) list.push(`Pensata ${thinkText(spent)}, restavano ${clockText(left)}`);
+    // Two lines beside the board, and only one is of Lichess: say whose the other is.
+    if (source === 'Lichess' && reply?.ply === ply) list.push(`«${myMove ? 'Come ti punisce' : 'Come punirla'}» è la linea di Stockfish.`);
     return list;
   });
   /** How much of the bar on the edge of the board is White's, from 0 to 1. */
   const share = $derived.by(() => {
+    if (trial) return trialValue ? (chartHeight(trialValue) + 1) / 2 : null;
     if (!game || ply < 0) return 0.5;
     const value = valueAt(game, ply);
     return value ? (chartHeight(value) + 1) / 2 : null;
@@ -330,6 +527,7 @@
       if (e.key === 'Escape') go(find.ply);
       return;
     }
+    if (trial && e.key === 'Escape') return go(trial.from);
     if (target?.closest('[role=radiogroup]')) return;
     const space = e.key === ' ' && !target?.closest('button, a');
     const to = e.key === 'ArrowRight' ? ply + 1 : e.key === 'ArrowLeft' ? ply - 1 : e.key === 'Home' ? -1 : e.key === 'End' ? last : null;
@@ -354,23 +552,46 @@
     <button type="button" class="b" onclick={() => attempts++}><Icon name="arrow-clockwise" />Riprova</button>
   {:else if game && said && mine && theirs}
     <div class="words" aria-live="polite">
-      {#if find}
-        {#if solved}
+      {#if trial}
+        <h2 class={['wide value', { dim: trial.thinking }]} data-trial={trial.sans.length}>{trial.over ? (trial.over.startsWith('Scacco') ? '#' : '0,0') : trialValue ? evalText(trialValue) : '…'}</h2>
+        <p class="say" role="status">
+          {#if trial.over}
+            {trial.over}
+          {:else if trial.thinking}
+            Stockfish guarda la posizione.
+          {:else if trialValue}
+            Vantaggio del Bianco secondo Stockfish.
+          {:else}
+            Il motore non risponde: la valutazione non c’è.
+          {/if}
+        </p>
+        {#if trialMoves}<p class="move narrow alone tried">{trialMoves}</p>{:else}<p class="soft fact">Muovi i pezzi, per tutti e due: da {ply < 0 ? 'inizio partita' : label(ply)}.</p>{/if}
+      {:else if find}
+        {#if find.outcome === 'fine'}
+          <h2 class="headline">Va bene anche questa</h2>
+          <p class="say">Per Stockfish vale quanto la sua scelta, entro 2 punti di probabilità di vittoria. {source} giocava {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.</p>
+        {:else if solved}
           <div class="judged"><KindGlyph kind={find.outcome === 'mate' ? 'mate' : 'best'} /><h2 class="wide">{find.outcome === 'mate' ? 'Scacco matto' : 'La migliore'}</h2></div>
           <p class="say">
-            {#if find.outcome === 'best'}È la mossa di Lichess: {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.{:else}Lichess ne indicava un’altra, ma questo è matto: di meglio non c’è.{/if}
+            {#if find.outcome === 'best'}È la mossa di {source}: {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.{:else}{source} ne indicava un’altra, ma questo è matto: di meglio non c’è.{/if}
           </p>
+        {:else if find.looking}
+          <h2 class="headline">Trova la mossa</h2>
+          <p class="say" role="status">Stockfish guarda la tua mossa.</p>
+        {:else if find.outcome === 'better' && !find.revealed}
+          <h2 class="headline">C’è di meglio</h2>
+          <p class="say">Per Stockfish questa mossa perde più di 2 punti di probabilità di vittoria rispetto alla sua scelta. {find.answer ? 'Accanto, come risponde. ' : ''}Riprova, oppure fattela mostrare.</p>
         {:else}
           <h2 class="headline">Trova la mossa</h2>
           <p class="say">
             {#if find.revealed}
-              Lichess giocava {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.
+              {source} giocava {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.
             {:else if find.outcome === 'played'}
-              È la mossa che hai giocato in partita. Lichess ne preferisce un’altra.
+              È la mossa che hai giocato in partita. {source} ne preferisce un’altra.
             {:else if find.outcome === 'other'}
-              Lichess preferisce un’altra mossa. Riprova, oppure fattela mostrare.
+              {source} preferisce un’altra mossa. Riprova, oppure fattela mostrare.
             {:else}
-              Muove il {colorAt(find.ply) === 'white' ? 'Bianco' : 'Nero'}. Qui Lichess non giocava {label(find.ply)}: che cosa, allora?
+              Muove il {colorAt(find.ply) === 'white' ? 'Bianco' : 'Nero'}. Qui {source} non giocava {label(find.ply)}: che cosa, allora?
             {/if}
           </p>
         {/if}
@@ -385,10 +606,10 @@
             {#if allowed('openings')}<a class="quiet" href={hrefFor('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)))}><Icon name="tree-structure" />Rivedi l’apertura</a>{/if}
           </p>
         {/if}
-        {#if analysed}
+        {#if whole}
           {#if mine.accuracy !== undefined}
             <dl class="numbers">
-              <div><dt>La tua precisione</dt><dd class="wide">{percent(mine.accuracy)}</dd></div>
+              <div><dt title={game.by === 'stockfish' ? 'Con la formula di Lichess, sulle valutazioni di Stockfish' : 'Secondo Lichess'}>La tua precisione</dt><dd class="wide">{percent(mine.accuracy)}</dd></div>
               {#if theirs.accuracy !== undefined}<div><dt>La sua</dt><dd class="wide dim">{percent(theirs.accuracy)}</dd></div>{/if}
             </dl>
             {#if mine.phases}
@@ -399,47 +620,56 @@
           {/if}
           <p class="say after">
             {#if key.length === 0}
-              Lichess non segnala errori tuoi in questa partita.
+              {source} non segnala errori tuoi in questa partita.
             {:else if key.length === 1}
               Un momento da rivedere.
             {:else}
-              {key.length} momenti da rivedere: i tuoi errori più pesanti secondo Lichess.
+              {key.length} momenti da rivedere: i tuoi errori più pesanti secondo {source}.
             {/if}
           </p>
-        {:else if waiting.id === game.id && waiting.state === 'asking'}
-          <p class="say after" role="status">
-            {#if inDemo()}
-              Nella demo l’analisi arriva da sola, tra pochi secondi.
-            {:else}
-              Su Lichess, sotto la scacchiera, apri «Analisi del computer» e premi «Richiedi un’analisi del computer». Appena è pronta, parte da sola qui.
-            {/if}
-            {#if waiting.offline}<span class="soft"> Lichess ora non risponde: riprovo tra poco.</span>{/if}
-          </p>
-        {:else if waiting.id === game.id && waiting.state === 'late'}
-          <p class="say after" role="status">Non è ancora arrivata. Lichess analizza una partita alla volta e ha un limite al giorno: può volerci di più.</p>
-        {:else}
-          <p class="say after">
-            Lichess non ha ancora analizzato questa partita. L’analisi si chiede sul suo sito, che si apre qui accanto: sotto la scacchiera, «Analisi del computer», poi «Richiedi un’analisi del computer».
-          </p>
+          {#if praised.length > 0}
+            <p class="soft praised">
+              <span>Secondo Stockfish</span>
+              {#each praised as found (found.ply)}
+                <button type="button" class="quiet" onclick={() => go(found.ply)}><KindGlyph kind={found.kind} /><span class="narrow">{label(found.ply)}</span><span class="sr-only">, {KINDS[found.kind].label}</span></button>
+              {/each}
+            </p>
+          {/if}
+        {:else if analysing && work}
+          <p class="say after" role="status">Stockfish analizza la partita, qui. Intanto puoi scorrerla.</p>
+          <!-- The count changes many times a second: for the eyes only, not read aloud each time. -->
+          <p class="soft progress" aria-hidden="true"><span class="wide">{work.done}</span> posizioni su <span class="wide">{work.total}</span></p>
+        {:else if work?.stage === 'failed'}
+          <p class="say after" role="status">Il motore non è partito: la prima volta va scaricato, e serve la rete.</p>
+        {:else if base && needsAnalysis(base) && !allowed('engine')}
+          <p class="say after" role="status">Con una partita per corrispondenza in corso il motore resta spento: l’analisi parte da sola quando è finita.</p>
+        {:else if game.sans.length < 2}
+          <p class="say after">Troppo breve per un’analisi.</p>
         {/if}
       {:else}
-        {#if hasLabel(kind)}
+        {#if loud(kind)}
           <div class="judged"><KindGlyph {kind} /><h2 class="wide">{judgment ? SEVERITY_LABEL[judgment.severity] : KINDS[kind].label}</h2></div>
         {/if}
-        <p class={['move narrow', { alone: !hasLabel(kind) }]}>
+        <p class={['move narrow', { alone: !loud(kind) }]}>
           {label(ply)}{#if !myMove}<span class="soft whose">mossa di {theirs.name}</span>{/if}
         </p>
         {#if sentence}
           <p class="say">{sentence.change} {sentence.instead}</p>
         {:else if kind === 'mate'}
           <p class="say">{myMove ? 'Hai dato scacco matto.' : 'Hai subito scacco matto.'}</p>
+        {:else if praise && praise.kind !== 'best'}
+          <p class="say">{praiseSentence(praise, game.sans[ply] ?? '')}</p>
+        {:else if praise}
+          <p class="soft best"><KindGlyph kind="best" />La migliore: è la prima scelta di Stockfish.</p>
         {/if}
         {#each facts as fact (fact)}<p class="soft fact">{fact}</p>{/each}
       {/if}
     </div>
 
     <div class="actions">
-      {#if find}
+      {#if trial}
+        <button type="button" class="b primary main" onclick={() => trial && go(trial.from)}><Icon name="arrow-u-up-left" />Torna alla partita</button>
+      {:else if find}
         {#if solved || find.revealed}
           {#if upcoming}
             <button type="button" class="b primary main" onclick={() => go(upcoming.ply)}>Prossimo momento</button>
@@ -447,23 +677,14 @@
             <button type="button" class="b primary main" onclick={() => find && go(find.ply)}>Torna alla partita</button>
           {/if}
         {:else}
-          <button type="button" class="b main" onclick={reveal}><Icon name="eye" />Mostrala</button>
+          <button type="button" class="b main" disabled={find.looking} onclick={reveal}><Icon name="eye" />Mostrala</button>
         {/if}
         {#if upcoming || !(solved || find.revealed)}
           <button type="button" class="quiet" onclick={() => find && go(find.ply)}><Icon name="arrow-u-up-left" />Torna alla partita</button>
         {/if}
       {:else}
-        {#if !analysed}
-          {#if waiting.id === game.id && waiting.state === 'late'}
-            <button type="button" class="b primary main" onclick={() => void checkAgain()}>Controlla di nuovo</button>
-          {:else if waiting.id === game.id && waiting.state === 'asking'}
-            <button type="button" class="b main" onclick={stopWaiting}>Smetti di aspettare</button>
-          {:else if ply < 0}
-            <button type="button" class="b primary main" onclick={askAnalysis}>Analizza su Lichess</button>
-          {/if}
-          {#if !inDemo() && waiting.id === game.id}
-            <a class="quiet" href={lichessGameUrl(game)} target="scacchi-lichess" rel="noreferrer"><Icon name="arrow-up-right" />Riapri su Lichess</a>
-          {/if}
+        {#if work?.stage === 'failed' && ply < 0}
+          <button type="button" class="b primary main" onclick={() => base && analyse(base)}><Icon name="arrow-clockwise" />Riprova</button>
         {:else if upcoming}
           <button type="button" class="b primary main" onclick={() => go(upcoming.ply)}>{ply < 0 ? (key.length === 1 ? 'Vai al momento' : 'Primo momento') : 'Prossimo momento'}</button>
         {:else if ply < 0}
@@ -482,17 +703,18 @@
             </button>
             <button type="button" class="b icon" aria-label="Mossa successiva" title="Mossa successiva (→)" disabled={ply >= last} onclick={() => go(ply + 1)}><Icon name="caret-right" /></button>
           </div>
-          {#if judgment}
+          {#if judgment || allowed('engine')}
             <div class="more">
-              {#if myMove}<button type="button" class="quiet" onclick={startFind}><Icon name="crosshair" />Trova la mossa</button>{/if}
-              <button type="button" class="quiet" onclick={() => tour++}><Icon name="eye" />Mostrami perché</button>
+              {#if judgment && myMove}<button type="button" class="quiet" onclick={startFind}><Icon name="crosshair" />Trova la mossa</button>{/if}
+              {#if judgment}<button type="button" class="quiet" onclick={() => tour++}><Icon name="eye" />Mostrami perché</button>{/if}
+              {#if allowed('engine')}<button type="button" class="quiet" onclick={startTrial}><Icon name="hand-pointing" />Prova qui</button>{/if}
             </div>
           {/if}
         </div>
       {/if}
     </div>
 
-    {#if analysed && ply >= 0 && !find && share !== null}
+    {#if (trial || (game.analysis && ply >= 0 && !find)) && share !== null}
       <div class={['bar', { flipped: game.me === 'black' }]} aria-hidden="true"><i style:transform="scaleY({share})"></i></div>
     {/if}
   {/if}
@@ -500,10 +722,12 @@
 
 <section class="zone right review" aria-label="Il seguito" in:zoneIn out:zoneOut>
   {#if game && load === 'ready'}
-    {#if find && !(solved || find.revealed)}
-      <p class="soft hidden-line">La linea di Lichess resta nascosta finché cerchi la mossa.</p>
-    {:else if segments.length > 0}
+    {#if segments.length > 0}
       <Line {segments} orientation={game.me} {tour} />
+    {:else if trial}
+      <p class="soft hidden-line">{trial.over ? 'La partita qui è finita.' : 'Qui compare la linea di Stockfish per ogni posizione che provi.'}</p>
+    {:else if find && !(solved || find.revealed)}
+      <p class="soft hidden-line">La linea di {source} resta nascosta finché cerchi la mossa.</p>
     {:else if pictures.length > 0}
       <h3>I momenti</h3>
       <ol class="moments">
@@ -522,7 +746,7 @@
 
 <div class="strip" in:zoneIn out:zoneOut>
   {#if game && line && load === 'ready'}
-    <Timeline {line} {ply} {label} onpick={(at) => go(at)} veiled={find !== null && !(solved || find.revealed)} />
+    <Timeline {line} {ply} {label} onpick={(at) => go(at)} veiled={find !== null && !(solved || find.revealed)} waiting={analysing} />
   {/if}
 </div>
 
@@ -614,7 +838,43 @@
   dd.dim {
     color: var(--soft);
   }
+  .progress {
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+  }
   .fact {
+    font-size: 1rem;
+  }
+  /* Try here: the evaluation is the large thing, and it dims while the engine looks again. */
+  .value {
+    font-size: clamp(3rem, 100cqw / 5, 5.6rem);
+    font-weight: 700;
+    line-height: 1;
+  }
+  .value.dim {
+    opacity: 0.45;
+  }
+  /* The moves tried: a line to read, not the move of the game. */
+  .move.tried {
+    max-width: 34ch;
+    max-height: 4.6em;
+    overflow: hidden;
+    font-size: 1.25rem;
+    line-height: 1.5;
+  }
+  /* La migliore: said beside the move, as quiet as its ring on the board. */
+  .best {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    font-size: 1rem;
+  }
+  /* My moves the engine marked: a row of quiet ways back to them. */
+  .praised {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s3);
     font-size: 1rem;
   }
   .actions {

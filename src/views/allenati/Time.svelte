@@ -110,9 +110,9 @@
       <p class="then">
         {report.games === 0 ? 'Per ora non ce n’è nessuna' : report.games === 1 ? 'Per ora ce n’è una' : `Per ora ce ne sono ${report.games}`}: ne {report.missing === 1 ? 'manca 1' : `mancano ${report.missing}`}. Con meno partite i conti direbbero poco.
       </p>
-      <a class="b primary" href={hrefFor('rivedi')}><Icon name="binoculars" />Analizza le partite in Rivedi</a>
+      <a class="b primary" href={hrefFor('rivedi')}><Icon name="binoculars" />Apri le partite in Rivedi</a>
     {:else if said}
-      <p class="soft over">Su {report.games} partite analizzate da Lichess.</p>
+      <p class="soft over">Su {report.games} partite analizzate.</p>
 
       <figure>
         <figcaption class="ask">In quale fase spendi il tempo, e in quale sbagli?</figcaption>

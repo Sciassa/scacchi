@@ -7,24 +7,37 @@ description: Cosa è vietato mostrare durante una partita su Lichess e come il c
 
 Violare queste regole può far chiudere l'account dell'utente. Hanno la precedenza su qualsiasi richiesta di funzionalità. Fonte: https://lichess.org/page/fair-play
 
-Nell'app non c'è nessun motore (skill `analisi`): ciò che potrebbe aiutare sono i dati di Lichess.
+Nell'app c'è un motore, Stockfish, che analizza le partite finite (skill `analisi`). **Per questo la regola qui sotto è la più importante dell'app: durante una partita il motore non esiste.**
 
-| Partita | Analisi e valutazioni | Aperture | Tablebase | Puzzle, trasmissioni | Consigli |
-|---|---|---|---|---|---|
-| Dal vivo, classificata o amichevole | no | no | no | no | no |
-| Stato sconosciuto (senza rete, altra scheda) | no | no | no | no | no |
-| Solo corrispondenza | le partite finite sì, le valutazioni di posizioni no | **sì** | no | sì | no |
-| Nessuna partita | sì | sì | sì | sì | sì |
+| Partita | Motore | Analisi e valutazioni | Aperture | Tablebase | Puzzle, trasmissioni | Consigli |
+|---|---|---|---|---|---|---|
+| Dal vivo, classificata o amichevole | **no** | no | no | no | no | no |
+| Stato sconosciuto (senza rete, altra scheda) | **no** | no | no | no | no | no |
+| Ricerca di un avversario, sfida in partenza | **no** | sì | sì | sì | sì | sì |
+| Solo corrispondenza | **no** | le partite finite sì, le valutazioni di posizioni no | **sì** | no | sì | no |
+| Nessuna partita | sì | sì | sì | sì | sì | sì |
+
+## Il motore
+
+- Decide solo `assistance`, con la voce `engine`: `src/engine/pool.ts` la chiede **prima di creare un worker e prima di ogni posizione**. Nessun altro punto dell'app crea un worker del motore (lo controlla `tools/engine-check.mjs`).
+- Quando una partita comincia (anche sul sito di Lichess o in un'altra scheda), quando lo stato diventa sconosciuto e quando parte una ricerca, `assistance` chiama `stopEngine`: i worker attivi vengono chiusi subito (`closeEngines`), non a fine posizione.
+- **Il file del motore non viene nemmeno scaricato** se in quel momento non è permesso: si scarica solo alla creazione di un worker.
+- «Un'altra 10+0», «Cerca avversario» e l'accettazione di una sfida chiamano `setSeeking(true)` **prima** che la richiesta parta: il motore si ferma prima della ricerca, e riprende da solo quando non c'è più né ricerca né partita.
+- L'analisi automatica parte solo quando lo stream degli eventi di Lichess conferma che la partita è finita e non ce n'è un'altra.
+- Il motore analizza solo partite finite: non riceve mai una posizione di una partita in corso.
+- Le domande su una posizione sola (`src/engine/probe.ts`: una mossa provata, «Come ti punisce», «Prova qui») usano un worker dello stesso `pool.ts`, con la stessa regola: `allowed('engine')` prima di prenderlo e prima di ogni posizione, e chiuso con tutti gli altri appena comincia una partita. Le posizioni vengono solo da Rivedi e Allenati, che durante una partita non ci sono.
+- L'analisi delle partite vecchie (`src/engine/old.svelte.ts`) parte solo con l'app ferma e solo se `allowed('engine')`: durante una partita, per quanto l'app resti ferma, non parte.
+- Con un account e senza rete lo stato è sconosciuto: il motore resta chiuso anche se i suoi file sono già nel browser. Nella demo non c'è nessun account e nessuna partita vera: lì il motore funziona anche senza rete.
 
 ## Il blocco
 
-Un solo modulo decide cosa è permesso: `play/assistance.svelte.ts`, con `allowed('review' | 'openings' | 'tablebase' | 'eval' | 'puzzles' | 'watch' | 'effects')`.
+Un solo modulo decide cosa è permesso: `play/assistance.svelte.ts`, con `allowed('review' | 'openings' | 'tablebase' | 'eval' | 'puzzles' | 'watch' | 'effects' | 'engine')`.
 
 - **Lo chiede la coda delle richieste, non le viste.** Ogni richiesta che non serve a giocare dichiara il suo scopo (`purpose`), e `lichess/http.svelte.ts` interroga il blocco prima di metterla in attesa e di nuovo prima di spedirla. Una richiesta vietata fallisce con `forbidden` senza lasciare il browser.
 - Quando una partita comincia, `gameStarted` chiama `dropForbidden`: ciò che aspettava non parte, ciò che era in volo viene interrotto.
 - Con una partita dal vivo in corso, anche aperta in un'altra scheda o iniziata sul sito di Lichess, Rivedi, Allenati, Aperture e Osserva mostrano una schermata tranquilla, «Torna disponibile a fine partita» (`ui/Closed.svelte`), e la partita prende lo schermo.
 - Anche uno stream fuori dalla coda chiede a `assistance` prima di ogni connessione (`gate` di `openStream`): lo stream di una trasmissione si chiude quando comincia una partita e non si riapre finché dura.
-- Con sole partite per corrispondenza in corso le aperture restano attive. Tablebase e valutazioni sono chiuse **per ogni posizione**, non solo per quelle di quelle partite: l'app non segue ogni mossa di ogni partita e non saprebbe distinguerle con certezza. È più severo del necessario, di proposito.
+- Con sole partite per corrispondenza in corso le aperture restano attive. Tablebase, valutazioni e motore sono chiusi **per ogni posizione**, non solo per quelle di quelle partite: l'app non segue ogni mossa di ogni partita e non saprebbe distinguerle con certezza. È più severo del necessario, di proposito.
 - L'import delle partite parte da solo, ma mai durante una partita: aspetta la fine. `Ctrl+K` durante una partita trova solo sezioni e comandi, non partite, avversari o aperture, e il segno degli esercizi in scadenza nella barra non c'è.
 - Se lo stato non è noto, per esempio senza rete, vale la regola più severa.
 - Contro il computer di Lichess gli aiuti sarebbero ammessi, ma il client li tiene spenti lo stesso: semplifica e allena meglio.
@@ -41,3 +54,5 @@ Non si può mostrare: giudizi sulle mosse, valutazione, pezzi minacciati o indif
 ## Test obbligatori
 
 Test automatici per ogni riga della tabella, per il cambio di stato a partita che inizia e finisce, e per la coda: `play/assistance.test.ts`. In browser, `e2e/` controlla che con una partita in corso il finto Lichess non riceva nessuna richiesta di analisi, aperture o tablebase.
+
+Per il motore, `e2e/motore.mjs` (gruppo «Fair play») usa il motore vero e controlla, per ogni riga della tabella: zero worker del motore vivi, zero creati, zero richieste dei suoi file; che i worker attivi spariscano appena la partita viene annunciata; che la pagina ricaricata a metà partita non ne crei nessuno anche con un'analisi in sospeso; che i worker si chiudano **prima** che parta la richiesta di ricerca. Ogni modifica a `src/engine/` o ad `assistance` richiede di rieseguirlo.

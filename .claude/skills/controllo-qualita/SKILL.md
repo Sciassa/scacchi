@@ -26,7 +26,7 @@ Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò ch
 - Registra una traccia delle prestazioni durante Geniale, Scacco matto, avanzamento della coda e trascinamento.
 - Obiettivi: nessuna attività lunga sul thread principale durante gli effetti, lavoro per fotogramma sotto 4 ms, nessun ricalcolo di layout forzato, nessuno spostamento di layout.
 - Premi freccia destra venti volte in fretta: la posizione finale è giusta e non resta nessun velo o etichetta.
-- Lascia l'app aperta con un'analisi in corso: l'interfaccia resta pronta e la memoria non cresce senza fine.
+- Lascia l'app aperta con un'analisi in corso: l'interfaccia resta pronta e la memoria non cresce senza fine. `e2e/motore.mjs` misura fotogrammi e attività lunghe durante Geniale con il motore al lavoro, e conta i worker dopo venti partite: a lavoro finito devono essere zero.
 - In un ambiente senza schermo veloce non puoi certificare i 240 Hz. Dichiaralo, e lascia una vista diagnostica (`?fps`) con cui l'utente li misura sul suo monitor.
 
 ## 4. È accessibile
@@ -38,5 +38,8 @@ Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò ch
 - La build funziona sotto `/scacchi/`, anche ricaricando la pagina.
 - Nessun token o dato personale nella repo e nella cronologia.
 - Nessuna richiesta a domini diversi da quello dell'app e da `lichess.org` con i suoi sottodomini.
-- I test della skill `fair-play` passano.
+- I test della skill `fair-play` passano, compreso il gruppo «Fair play» di `e2e/motore.mjs`: durante una partita nessun worker del motore e nessuna richiesta dei suoi file.
+- `npm run verify` passa: comprende `tools/engine-check.mjs` (un solo motore, la versione piccola, fuori dal codice dell'app, creato in un solo punto).
+- Se hai toccato `src/engine/`: `npm run test:engine` (motore vero, alcuni minuti) conferma l'accordo con Lichess, rilegge Morphy ed elenca Geniali e Grandi mosse di venti partite d'esempio. **Leggi quell'elenco**: se i Geniali crescono o uno non lo è, la regola è peggiorata.
+- Le etichette positive in Rivedi, «Va bene anche questa», «Come ti punisce», «Prova qui» e le partite vecchie hanno i loro gruppi in `e2e/motore.mjs`, con il motore vero.
 - Crediti e licenze aggiornati.

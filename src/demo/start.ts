@@ -42,9 +42,6 @@ function load(): NonNullable<typeof loading> {
   return loading;
 }
 
-/** The sample Lichess of this browser, for what is not a request: the analysis that "arrives", the reset. */
-export const demoLichess = async (): Promise<SampleLichess> => (await load()).sample;
-
 /**
  * The transport of the demo. With `fallback`, what the sample does not know
  * (the login itself) goes on to the network; without, nothing ever leaves.

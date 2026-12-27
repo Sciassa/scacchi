@@ -972,15 +972,37 @@ await group('Ten games in a row without reloading', async () => {
   const { context, page, seen } = await start({ init: spy });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
+  // What the page holds: the nodes of its document, and the nodes taken out of it that something still
+  // keeps. The browser's own count (`Nodes`) is for the whole process and also counts the document behind
+  // each SVG image: once the service worker that keeps the engine takes the page, the browser loads the
+  // twelve pieces a second time (98 nodes for Merida), which is not the page growing. It is written beside.
+  await cdp.send('DOM.enable');
+  const sizeOf = (node) => 1 + (node.children ?? []).reduce((sum, child) => sum + sizeOf(child), 0);
   const measure = async () => {
     await cdp.send('HeapProfiler.collectGarbage');
     await sleep(300);
     await cdp.send('HeapProfiler.collectGarbage');
     const { metrics } = await cdp.send('Performance.getMetrics');
     const of = (name) => metrics.find((m) => m.name === name).value;
-    return { heap: of('JSHeapUsedSize'), nodes: of('Nodes'), listeners: of('JSEventListeners'), timers: await page.evaluate(() => window.__timers()) };
+    const detached = (await cdp.send('DOM.getDetachedDomNodes')).detachedNodes.reduce((sum, entry) => sum + sizeOf(entry.treeNode), 0);
+    const live = await page.evaluate(() => {
+      let count = 0;
+      for (const walker = document.createTreeWalker(document, NodeFilter.SHOW_ALL); walker.nextNode(); ) count++;
+      return count;
+    });
+    return { heap: of('JSHeapUsedSize'), live, detached, process: `${of('Nodes')} nodes in ${of('Documents')} documents`, listeners: of('JSEventListeners'), timers: await page.evaluate(() => window.__timers()) };
   };
   const marks = [];
+  /** No engine for two seconds on end: between two passes there is a moment without one. */
+  const atRest = async () => {
+    let since = Date.now();
+    for (const began = Date.now(); Date.now() - began < 240_000; ) {
+      if (page.workers().some((worker) => /stockfish/.test(worker.url()))) since = Date.now();
+      else if (Date.now() - since >= 2000) return true;
+      await sleep(100);
+    }
+    return false;
+  };
   for (let i = 1; i <= 10; i++) {
     if (i === 1) await seekButton(page).click();
     else await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
@@ -1000,16 +1022,21 @@ await group('Ten games in a row without reloading', async () => {
       // A seek that Lichess closed waits 2.5 s to see whether the game arrives: after a short game that wait
       // is still running. It is not left behind, so it is let finish before the timers are counted.
       await sleep(2600);
+      // The games just played are being analysed: an engine that starts has a timer of its own. The page is
+      // measured when that work is over, which is also when anything left behind would show.
+      if (!(await atRest())) throw new Error(`game ${i}: the engine never came to rest`);
       marks.push(await measure());
     }
   }
   const [early, late] = marks;
   check('ten games: all played and ended', fake.games.size === 10 && [...fake.games.values()].every((g) => g.status === 'resign'));
   check('ten games: one stream of events for all of them, never opened again', fake.calls(/GET \/api\/stream\/event/).length === 1 && fake.open('event').length === 1);
+  check('ten games: no engine is left at work', !page.workers().some((worker) => /stockfish/.test(worker.url())));
   check('ten games: no stream of a game or seek is left open', fake.open('game').length === 0 && fake.open('seek').length === 0 && fake.seeks.size === 0);
   check('ten games: one stream per game', fake.calls(/GET \/api\/board\/game\/stream/).length === 10);
   check('ten games: no timer is left behind', late.timers <= early.timers, `${early.timers} -> ${late.timers} ${JSON.stringify(await page.evaluate(() => window.__pending()))}`);
-  check('ten games: the page does not grow', late.nodes <= early.nodes * 1.05 && late.listeners <= early.listeners + 5, `nodes ${early.nodes} -> ${late.nodes}, listeners ${early.listeners} -> ${late.listeners}`);
+  console.log(`      the page: ${early.live} -> ${late.live} nodes, ${early.detached} -> ${late.detached} kept outside it, ${early.listeners} -> ${late.listeners} listeners; the whole process: ${early.process} -> ${late.process}`);
+  check('ten games: the page does not grow', late.live <= early.live * 1.05 && late.detached <= early.detached * 1.05 + 10 && late.listeners <= early.listeners + 5, `nodes ${early.live} -> ${late.live}, kept outside the page ${early.detached} -> ${late.detached}, listeners ${early.listeners} -> ${late.listeners}`);
   check('ten games: memory is stable', late.heap - early.heap < 2_500_000, `${Math.round(early.heap / 1024)} kB -> ${Math.round(late.heap / 1024)} kB`);
   check('ten games: one request at a time', fake.overlaps === 0);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
@@ -1131,6 +1158,8 @@ await group('Fair play: nothing helps during a game', async () => {
   await gioca();
   check('back in Gioca: the board is the game again', await agrees(page, g));
   await mine(page, 'd7d5', { g });
+  // The screen that left let go of the board after the game had taken it: the board is still the game's.
+  check('back in Gioca: the board stays playable by hand and by keyboard once Aspetto is gone', await settles(async () => (await page.locator('.zone.aspetto').count()) === 0 && (await page.locator('.stage .cb.cb-live-input[tabindex="0"][role="application"]').count()) === 1), await page.locator('.stage .cb').evaluate((el) => `${el.className} ${el.getAttribute('tabindex')} ${el.getAttribute('role')}`));
 
   // Without the stream of events what goes on is not known: the strict rule holds.
   await aspetto();

@@ -67,6 +67,12 @@ async function playUci(page, uci) {
 }
 
 /** A legal move that is not the one asked for, gives no mate and needs no choice of piece. */
+/** A move that is refused for certain, whatever the engine thinks: the one I played in the game. */
+function refused(exercise) {
+  const uci = makeUci(parseSan(Chess.fromSetup(parseFen(exercise.fen).unwrap()).unwrap(), exercise.played));
+  return uci.length === 4 ? uci : otherMove(exercise.fen, [exercise.best]);
+}
+
 function otherMove(fen, not) {
   const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
   for (const [from, dests] of pos.allDests()) {
@@ -142,7 +148,7 @@ await group('I play, I review, I train, I play again', async () => {
 
   await review.click();
   check('one gesture: the game is in Rivedi', (await settles(async () => (await hash(page)) === `#/rivedi/${g.id}`)) && (await settles(() => page.locator(`[data-review="${g.id}"][data-ready="true"]`).isVisible(), 9000)));
-  check('it has no analysis yet: the main action asks Lichess for it', await settles(async () => (await page.locator('.zone.left.review .actions .main').innerText().catch(() => '')).trim() === 'Analizza su Lichess'));
+  check('it is analysed here, by itself: nothing to press, no other window', (await settles(async () => /Stockfish analizza la partita|La tua precisione|Troppo breve/.test(await page.locator('.zone.left.review .words').innerText().catch(() => '')), 20_000)) && page.context().pages().length === 1 && (await page.getByText('Analizza su Lichess').count()) === 0, await page.locator('.zone.left.review .words').innerText().catch(() => ''));
   check('the game just played reached the archive by itself', await settles(async () => (await stored(page, fake.account.id, 'games')).some((game) => game.id === g.id), 9000));
 
   // A game Lichess has analysed, with errors of mine: the end of its review leads to training them.
@@ -343,8 +349,8 @@ await group('The bar says when exercises are due', async () => {
   await thinking(page);
   const item = (await itemOf(page)).slice(2);
   const exercise = (await stored(page, fake.account.id, 'exercises')).find((candidate) => candidate.id === item);
-  await playUci(page, otherMove(exercise.fen, [exercise.best]));
-  await settles(async () => (await phase(page)) === 'wrong');
+  await playUci(page, refused(exercise));
+  await settles(async () => (await phase(page)) === 'wrong', 30_000);
   await playUci(page, exercise.best);
   await settles(async () => (await phase(page)) === 'solved');
   await forward(page).click();
@@ -384,8 +390,8 @@ await group('My data: to a file, deleted, back from the file', async () => {
   await thinking(page);
   const item = (await itemOf(page)).slice(2);
   const exercise = (await stored(page, me, 'exercises')).find((candidate) => candidate.id === item);
-  await playUci(page, otherMove(exercise.fen, [exercise.best]));
-  await settles(async () => (await phase(page)) === 'wrong');
+  await playUci(page, refused(exercise));
+  await settles(async () => (await phase(page)) === 'wrong', 30_000);
   await playUci(page, exercise.best);
   await settles(async () => (await phase(page)) === 'solved');
   await forward(page).click();

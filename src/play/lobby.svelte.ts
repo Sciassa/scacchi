@@ -9,7 +9,7 @@ import { hub, onEvent, onLost, onStatus, whenLive } from '../lichess/events.svel
 import { LichessError, longPost, LongPostRefused, pauseLeft, request, type LongPost } from '../lichess/http.svelte';
 import { notify } from '../ui/notice.svelte';
 import { go, route } from '../ui/router.svelte';
-import { gameFinished, gameStarted, setKnown } from './assistance.svelte';
+import { gameFinished, gameStarted, setKnown, setSeeking } from './assistance.svelte';
 import { closeGame, liveGameId, onGameOver, openGame, setRatingDiff } from './live.svelte';
 import { controlById, isUsername, type TimeControl } from './options';
 import { leaveGame, play } from './session.svelte';
@@ -65,13 +65,21 @@ function explain(status: number, reason: string, what: string): string {
 
 function fail(problem: string): void {
   waiting = null;
-  lobby.phase = 'idle';
+  rest();
   lobby.problem = problem;
+}
+
+/** Nothing is being looked for: what waits for that (the engine) may go on. */
+function rest(): void {
+  lobby.phase = 'idle';
+  setSeeking(false);
 }
 
 function begin(phase: 'seeking' | 'challenging' | 'starting'): number {
   waiting?.cancel();
   waiting = null;
+  // Before anything leaves for Lichess: a game may come of this at any moment.
+  setSeeking(true);
   lobby.phase = phase;
   lobby.since = Date.now();
   lobby.problem = '';
@@ -216,7 +224,7 @@ export function cancelWait(): void {
     request(`/api/challenge/${challengeId}/cancel`, { method: 'POST', priority: 'game' }).catch(() => {});
   }
   challengeId = '';
-  lobby.phase = 'idle';
+  rest();
   lobby.problem = '';
 }
 
@@ -245,10 +253,20 @@ const drop = (id: string): void => {
 export function acceptChallenge(id: string): void {
   if (liveGameId()) return;
   primeSound();
+  // A game is about to start: the engine ends before the answer leaves.
+  setSeeking(true);
+  const settle = (): void => {
+    if (lobby.phase === 'idle') setSeeking(false);
+  };
   request(`/api/challenge/${id}/accept`, { method: 'POST', priority: 'game' }).then(
-    () => drop(id),
+    () => {
+      drop(id);
+      // The game arrives on the stream of events and closes everything by itself.
+      setTimeout(settle, 10_000);
+    },
     (error: unknown) => {
       drop(id);
+      settle();
       const refused = error instanceof LichessError ? error : new LichessError('network', 0);
       lobby.problem = refused.status === 404 ? 'Quella sfida non c’è più.' : explain(refused.kind === 'rate' ? 429 : refused.status, refused.reason, 'la sfida');
     },
@@ -270,7 +288,7 @@ function found(id: string): void {
   waiting?.cancel();
   waiting = null;
   challengeId = '';
-  lobby.phase = 'idle';
+  rest();
   lobby.problem = '';
   lobby.incoming = [];
   // The demo, or a game already over, leaves the board.
@@ -288,7 +306,7 @@ export function startLobby(): void {
   started = true;
 
   onGameOver(() => {
-    lobby.phase = 'idle';
+    rest();
   });
 
   onEvent((event) => {
@@ -352,7 +370,7 @@ export function startLobby(): void {
     epoch++;
     waiting?.cancel();
     waiting = null;
-    lobby.phase = 'idle';
+    rest();
     lobby.incoming = [];
     if (play.game?.id) {
       closeGame();
@@ -380,7 +398,7 @@ export function sessionChanged(on: boolean): void {
   epoch++;
   waiting?.cancel();
   waiting = null;
-  lobby.phase = 'idle';
+  rest();
   if (play.game?.id) {
     closeGame();
     leaveGame();

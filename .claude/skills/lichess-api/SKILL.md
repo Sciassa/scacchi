@@ -78,8 +78,8 @@ Formato ndjson: un oggetto JSON per riga, righe vuote ogni 7 secondi circa per t
 |---|---|---|
 | Partite in corso | `GET /api/account/playing` | le più urgenti per prime |
 | Le mie partite | `GET /api/games/user/{me}` | `Accept: application/x-ndjson`, `perfType=rapid,classical`, `max`, `since`, `until`, `clocks=true&evals=true&accuracy=true&opening=true&division=true`. Le più recenti per prime, fino a 60 al secondo per le proprie |
-| Una partita | `GET /game/export/{id}` | stessi parametri, `Accept: application/json`. Serve per vedere se l'analisi è arrivata |
-| Analisi | campo `analysis` | solo se la partita è già stata analizzata su Lichess. **Non esiste un endpoint per chiederla:** si apre la partita sul sito. Come leggerla: skill `analisi` |
+| Una partita | `POST /api/games/export/_ids` | corpo `text/plain` con l'id, stessi parametri, `Accept: application/x-ndjson`. **Mai `GET /game/export/{id}` dal browser:** con `Authorization` parte prima una richiesta `OPTIONS`, e lila (`HttpRequestHandler`, `isApiOrApp`) risponde 404 a ogni percorso che non comincia con `/api/` e non finisce con `.pgn`. Vale per ogni richiesta nuova: solo percorsi `/api/` |
+| Analisi | campo `analysis` | solo se la partita è già stata analizzata su Lichess. Non esiste un endpoint per chiederla: quando manca la partita la analizza Stockfish nel browser (skill `analisi`), senza chiedere nulla a Lichess |
 | Precisione | `players.{colore}.analysis.accuracy` e `.phases` | con `accuracy=true`; `phases` ha `opening`, `middlegame`, `endgame`, solo per le fasi giocate |
 | Orologi | campo `clocks` | centesimi di secondo; può avere una voce in più delle mosse |
 | Puzzle | `GET /api/puzzle/batch/{tema}` | `nb` da 1 a 50 (15 di norma), `difficulty`. Con login, solo puzzle mai visti. Risponde `puzzles` e `glicko` |
@@ -107,7 +107,8 @@ Verificato sulla specifica ufficiale (`doc/specs`) per le aperture e gli Studi:
 
 - **CORS:** `lichess.org` ammette `Authorization` e `Content-Type` (quindi anche il POST in JSON dei puzzle); `explorer.lichess.org` ammette `Authorization`, solo GET; `tablebase.lichess.org` non ammette `Authorization`.
 - **Esploratore:** `masters` risponde a chiunque; `lichess` e `player` rispondono **401 senza token**, con una pagina HTML di nginx e non con JSON: un 401 dell'esploratore non significa che il token sia morto e non deve far uscire l'utente.
-- **Senza token** rispondono: `puzzle/batch`, `puzzle/daily`, `cloud-eval`, `broadcast/top`, la tablebase, `game/export/{id}`.
+- **Senza token** rispondono: `puzzle/batch`, `puzzle/daily`, `cloud-eval`, `broadcast/top`, la tablebase.
+- Il finto Lichess delle prove fa come lila: un `OPTIONS` fuori da `/api/` riceve 404 e finisce in `fake.refusedPreflights`, che deve restare vuoto.
 - `/api/games/user/{utente}` da un centro dati e senza token ha risposto 404: con il token dell'utente non è stato possibile provarlo.
 - Un lotto di puzzle chiesto senza token è lo stesso per un po' di tempo, qualunque sia `nb`.
 - `clocks` ha spesso una voce in più delle mosse; `analysis` una in meno quando la partita finisce con il matto; una mossa che porta al matto forzato ha `mate` al posto di `eval` e il commento «Checkmate is now unavoidable».

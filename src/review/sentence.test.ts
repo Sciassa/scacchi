@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import recorded from '../demo/sample/games.json';
 import { readGame } from './game';
 import { judgments } from './reading';
-import { change, describeMove, pawnsInWords, sentenceFor, standing } from './sentence';
+import { change, describeMove, pawnsInWords, praiseSentence, sentenceFor, standing } from './sentence';
 
 const RAW = (recorded as unknown as Record<string, unknown>[]).map((game) => JSON.parse(JSON.stringify(game).replaceAll('@me', 'tu')) as { analysis: { eval?: number; mate?: number; best?: string; judgment?: { name: string } }[]; moves: string });
 const GAMES = RAW.map((raw) => readGame(raw, 'tu')!);
@@ -93,6 +93,8 @@ describe('the sentence for a judged move', () => {
     const judgment = { ply: 20, color: 'black' as const, severity: 'blunder' as const, san: 'Qd7', best: 'f8e7', bestSan: 'Be7', line: ['Be7'], before: { cp: -110 }, after: { cp: 420 } };
     expect(sentenceFor(judgment, 'black').text).toBe('Errore grave. Eri in vantaggio di circa un pedone, ora sei sotto di quattro. Lichess giocava Ae7.');
     expect(sentenceFor(judgment, 'white').text).toBe('Errore grave dell’avversario. Eri sotto di circa un pedone, ora sei in vantaggio di quattro. Lichess giocava Ae7.');
+    // The same judgment made by the engine in this browser says so.
+    expect(sentenceFor(judgment, 'black', 'Stockfish').instead).toBe('Stockfish giocava Ae7.');
   });
 
   it('covers every pair of standings', () => {
@@ -161,5 +163,17 @@ describe('what a move does', () => {
         pos.play(move);
       }
     }
+  });
+});
+
+describe('the labels Lichess does not give', () => {
+  it('says what is offered and where, and whose first choice it is', () => {
+    expect(praiseSentence({ kind: 'brilliant', first: true }, 'Nxb5')).toBe('Offre il Cavallo in b5. È la prima scelta di Stockfish.');
+    expect(praiseSentence({ kind: 'brilliant', first: true }, 'Qb8+')).toBe('Offre la Donna in b8. È la prima scelta di Stockfish.');
+    expect(praiseSentence({ kind: 'brilliant', first: false }, 'Rxd7')).toBe('Offre la Torre in d7. Per Stockfish è a meno di 2 punti dalla sua prima scelta.');
+  });
+  it('says how far the second choice was, in the notation of the app', () => {
+    expect(praiseSentence({ kind: 'great', first: true, second: 'Nf3', gap: 14 }, 'Bg5')).toBe('È la prima scelta di Stockfish. La seconda, Cf3, vale 14 punti di probabilità di vittoria in meno.');
+    expect(praiseSentence({ kind: 'best', first: true }, 'e4')).toBe('È la prima scelta di Stockfish.');
   });
 });

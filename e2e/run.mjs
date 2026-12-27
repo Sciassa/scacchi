@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
 
-import { animatedProps, measureLayout } from './harness.mjs';
+import { animatedProps, measureLayout, quietly } from './harness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = join(ROOT, 'e2e', 'shots');
@@ -157,10 +157,10 @@ try {
 }
 const server = await startServer();
 // No proxy and no way out: these checks never leave this machine.
-const browser = await chromium.launch({
+const browser = quietly(await chromium.launch({
   env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/proxy/i.test(name))),
   args: ['--no-proxy-server'],
-});
+}));
 
 try {
   const context = await browser.newContext({ viewport: { width: 2560, height: 1080 } });

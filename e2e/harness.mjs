@@ -49,6 +49,7 @@ const TYPES = {
   '.png': 'image/png',
   '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm',
 };
 
 /** Serves dist/ under /scacchi/ and nothing else, like GitHub Pages does. */
@@ -75,12 +76,35 @@ export function startApp(port) {
  * would resolve the name itself and reach the real site. Nothing here may
  * leave this machine.
  */
-export function launch(fake) {
+export async function launch(fake) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/proxy/i.test(name)));
-  return chromium.launch({
+  const browser = await chromium.launch({
     env,
     args: ['--no-proxy-server', `--host-resolver-rules=MAP lichess.org 127.0.0.1:${fake.port}, MAP explorer.lichess.org 127.0.0.1:${fake.port}, MAP tablebase.lichess.org 127.0.0.1:${fake.port}, MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1`],
   });
+  return quietly(browser);
+}
+
+/**
+ * In the tests the switch «Analizza le partite vecchie» starts off: with it
+ * on, twenty seconds without a gesture start an analysis that no test asked
+ * for, and every count of engines and every measure of time would depend on
+ * it. The test of that switch turns it on, like a person would.
+ */
+export function quietly(browser) {
+  const make = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await make(options);
+    await context.addInitScript(() => {
+      try {
+        if (localStorage.getItem('scacchi:motore') === null) localStorage.setItem('scacchi:motore', '{"old":false}');
+      } catch {
+        // No storage on this page.
+      }
+    });
+    return context;
+  };
+  return browser;
 }
 
 /**
@@ -116,11 +140,19 @@ export const says = (page, text) =>
 export async function point(page, square) {
   const board = page.locator('.stage .cb');
   // The board travels between two arrangements: a square is where it will be only once the board is still.
+  // Two equal measures are not enough: on a busy machine no frame may pass between them, and the board
+  // looks still at the place it is about to leave. What carries it is asked for by name.
+  const carried = () =>
+    page.evaluate(() => {
+      const cb = document.querySelector('.stage .cb');
+      return document.getAnimations().some((a) => (a.playState === 'running' || a.pending) && a.effect?.target?.contains?.(cb));
+    });
   let box = await board.boundingBox();
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60; i++) {
     await sleep(40);
+    const moving = await carried();
     const next = await board.boundingBox();
-    const still = Math.abs(next.x - box.x) < 0.5 && Math.abs(next.y - box.y) < 0.5 && Math.abs(next.width - box.width) < 0.5;
+    const still = !moving && Math.abs(next.x - box.x) < 0.5 && Math.abs(next.y - box.y) < 0.5 && Math.abs(next.width - box.width) < 0.5;
     box = next;
     if (still) break;
   }

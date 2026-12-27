@@ -72,13 +72,26 @@ const tellStored = (): void => {
   for (const listener of [...onStored]) listener();
 };
 
+/**
+ * The engine in this browser may have analysed a game Lichess has not: whoever
+ * runs it says here how to put that analysis back on a game that arrives
+ * from Lichess without one.
+ */
+let enrich: (batch: readonly StoredGame[]) => Promise<readonly StoredGame[]> = (batch) => Promise.resolve(batch);
+export function setEnricher(with_: typeof enrich): void {
+  enrich = with_;
+}
+
 function merge(batch: readonly StoredGame[]): number {
   const byId: Record<string, GameSummary> = {};
   for (const summary of archive.list) byId[summary.id] = summary;
   let fresh = 0;
   for (const game of batch) {
-    if (!(game.id in byId)) fresh++;
-    byId[game.id] = summaryOf(game);
+    const had = byId[game.id];
+    if (!had) fresh++;
+    const summary = summaryOf(game);
+    // Analysed here and not by Lichess: the list goes on saying so while the analysis is put back.
+    byId[game.id] = !summary.analysed && had?.by ? { ...summary, analysed: true, accuracy: had.accuracy, by: had.by } : summary;
   }
   archive.list = Object.values(byId).sort((a, b) => b.at - a.at);
   return fresh;
@@ -88,12 +101,19 @@ function merge(batch: readonly StoredGame[]): number {
 function keep(batch: readonly StoredGame[]): { fresh: number; stored: Promise<void> } {
   const fresh = merge(batch);
   const list = $state.snapshot(archive.list);
-  const stored = games()
-    .then((store) => store.putAll(batch))
+  const stored = Promise.all([games(), enrich(batch)])
+    .then(([store, whole]) => store.putAll(whole))
     .then(() => remember(LIST, list))
     .then(tellStored);
+  // The list already shows these games: who reads them from the archive waits for them to be there.
+  const mine = (storing = Promise.all([storing, stored.catch(() => {})]).then(() => {
+    if (storing === mine) storing = Promise.resolve();
+  }));
   return { fresh, stored };
 }
+
+/** What is being written right now, all of it. */
+let storing: Promise<void> = Promise.resolve();
 
 /** The reading of what this browser already has: the last one asked for. Null until the first. */
 let reading: Promise<void> | null = null;
@@ -331,7 +351,26 @@ export async function gameById(id: string): Promise<StoredGame | null> {
   }
 }
 
+/** A game as this browser has it, without asking anybody. */
+export const storedGame = async (id: string): Promise<StoredGame | null> => {
+  await storing;
+  return (await (await games()).get(id)) ?? null;
+};
+
+/**
+ * A game that does not come from the download: the one just played, or one
+ * the engine has finished analysing. `ifNew` leaves alone a game that is
+ * already here, which can only know more.
+ */
+export async function storeGame(game: StoredGame, ifNew = false): Promise<void> {
+  if (ifNew && (await storedGame(game.id))) return;
+  await keep([game]).stored;
+}
+
 /** Every stored game, whole: for what looks at all of them (exercises, time, openings). */
-export const allGames = async (): Promise<StoredGame[]> => (await games()).all();
+export const allGames = async (): Promise<StoredGame[]> => {
+  await storing;
+  return (await games()).all();
+};
 
 onDatabaseChange(() => void openArchive());

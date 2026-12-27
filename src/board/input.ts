@@ -43,6 +43,9 @@ const PROMOTION_ROLES: readonly { role: Role; char: string; name: string }[] = [
 ];
 
 /** Enables input on a board. Returns a function that removes it. */
+/** How many screens hold each board, and the role it had before the first of them. */
+const holders = new WeakMap<HTMLElement, { count: number; role: string | null }>();
+
 export function attachInput(board: Board, options: InputOptions): () => void {
   const host = board.host;
   let selected: Square | null = null;
@@ -333,10 +336,12 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     });
   });
 
-  const role = host.getAttribute('role');
   host.addEventListener('pointerdown', onPointerDown);
   host.addEventListener('keydown', onKeyDown);
   host.addEventListener('contextmenu', onContextMenu);
+  const hold = holders.get(host) ?? { count: 0, role: host.getAttribute('role') };
+  hold.count += 1;
+  holders.set(host, hold);
   host.classList.add('cb-live-input');
   // Arrow keys belong to the board while it has focus, also for screen readers.
   host.setAttribute('role', 'application');
@@ -353,9 +358,14 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('keydown', onKeyDown);
     host.removeEventListener('contextmenu', onContextMenu);
-    host.classList.remove('cb-live-input');
-    if (role) host.setAttribute('role', role);
-    host.removeAttribute('tabindex');
     ring.remove();
+    // The screen that leaves lets go after the one that arrives has taken the
+    // board: what makes the board playable goes only with its last holder.
+    hold.count -= 1;
+    if (hold.count > 0) return;
+    holders.delete(host);
+    host.classList.remove('cb-live-input');
+    if (hold.role) host.setAttribute('role', hold.role);
+    host.removeAttribute('tabindex');
   };
 }

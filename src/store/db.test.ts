@@ -10,7 +10,7 @@ describe('the archive in this browser', () => {
     const factory = new IDBFactory();
     const db = await openDatabase('scacchi-test', factory);
     expect(db.kind).toBe('disk');
-    for (const name of ['games', 'exercises', 'cache', 'meta', 'outbox'] as const) expect(await db.table(name).count()).toBe(0);
+    for (const name of ['games', 'exercises', 'cache', 'meta', 'outbox', 'engine'] as const) expect(await db.table(name).count()).toBe(0);
     expect((await factory.databases())[0]).toMatchObject({ name: 'scacchi-test', version: VERSION });
     db.close();
   });
@@ -48,6 +48,20 @@ describe('the archive in this browser', () => {
     const again = await openDatabase('scacchi-test', factory);
     expect((await again.table('games').all()).map((g) => g.id)).toEqual(['a']);
     again.close();
+  });
+
+  it('brings an archive of the first version to this one, with its games, and a place for the engine', async () => {
+    const factory = new IDBFactory();
+    const old = await openDatabase('scacchi-test', factory, MIGRATIONS.slice(0, 1));
+    await old.table('games').put(game('kept'));
+    old.close();
+
+    const db = await openDatabase('scacchi-test', factory);
+    expect(db.kind).toBe('disk');
+    expect(await db.table('games').get('kept')).toEqual(game('kept'));
+    await db.table('engine').put({ id: 'kept', at: 1 });
+    expect(await db.table('engine').count()).toBe(1);
+    db.close();
   });
 
   it('migrates step by step from any older version, keeping the data', async () => {

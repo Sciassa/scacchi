@@ -22,11 +22,18 @@
       link: 'https://github.com/niklasf/chessops',
       note: 'Regole, FEN, PGN e notazione.',
     },
+    {
+      what: 'Stockfish 19',
+      who: 'Autori di Stockfish, Nathan Rugg e Chess.com',
+      license: 'GPL 3.0',
+      link: 'https://github.com/nmrugg/stockfish.js',
+      note: 'Analizza le partite finite, qui. Senza modifiche: il link porta al codice sorgente.',
+    },
     { what: 'Svelte', who: 'Autori di Svelte', license: 'MIT', link: 'https://svelte.dev', note: 'Interfaccia.' },
     {
       what: 'Mona Sans',
       who: 'The Mona Sans Project Authors',
-      license: 'SIL Open Font License 1.1',
+      license: 'SIL OFL 1.1',
       link: 'https://github.com/github/mona-sans',
       note: 'Il carattere di tutta l’app, in tre larghezze.',
     },
@@ -98,9 +105,9 @@
   <div class="group data">
     <h3>Dati</h3>
     <p class="soft text">
-      Valutazioni, giudizi, puzzle, aperture, finali e trasmissioni sono di Lichess: qui non c’è nessun motore e
-      niente è calcolato da noi. Il token di accesso resta in questo browser e va solo a Lichess. I file dei pezzi
-      vengono dalla repository di Lichess, che ne elenca le licenze.
+      Partite, puzzle, aperture, finali e trasmissioni sono di Lichess. L’analisi di una partita è quella di
+      Lichess quando c’è; altrimenti la fa Stockfish nel tuo browser, a partita finita, con le formule di Lichess. Il token di accesso resta in questo browser e va solo a Lichess. I file dei
+      pezzi vengono dalla repository di Lichess, che ne elenca le licenze.
     </p>
     <p class="soft text">
       La demo usa risposte vere di Lichess, registrate una volta: partite e puzzle dal suo database aperto (CC0) con i
@@ -113,7 +120,7 @@
 
 <style>
   .credits {
-    gap: 2.6rem;
+    gap: 2.3rem;
     padding-left: calc(var(--gutter-right) * 1.3);
     overflow-y: auto;
     scrollbar-width: none;
@@ -150,7 +157,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.1rem 1.4rem;
-    padding: 0.75rem 0;
+    padding: 0.65rem 0;
     border-top: 1px solid var(--line);
   }
   li:last-child {
@@ -173,10 +180,7 @@
   /* Sized on the zone, not on the window: the board beside it never shrinks. */
   @container (min-width: 30rem) {
     li {
-      grid-template-columns: 9.5rem minmax(0, 1fr);
-    }
-    li .soft {
-      grid-column: 2;
+      grid-template-columns: 11.5rem minmax(0, 1fr);
     }
   }
   @container (min-width: 66rem) {
