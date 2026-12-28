@@ -29,20 +29,6 @@
       link: 'https://github.com/nmrugg/stockfish.js',
       note: 'Analizza le partite finite, qui. Senza modifiche: il link porta al codice sorgente.',
     },
-    {
-      what: 'chess-openings',
-      who: 'Lichess',
-      license: 'CC0 1.0',
-      link: 'https://github.com/lichess-org/chess-openings',
-      note: 'Nomi e linee del catalogo delle aperture.',
-    },
-    {
-      what: 'Chess Opening Theory',
-      who: 'Wikibooks e Wikipedia',
-      license: 'CC BY-SA 4.0',
-      link: 'https://en.wikibooks.org/wiki/Chess_Opening_Theory',
-      note: 'Le fonti delle idee delle aperture, riscritte in italiano.',
-    },
     { what: 'Svelte', who: 'Autori di Svelte', license: 'MIT', link: 'https://svelte.dev', note: 'Interfaccia.' },
     {
       what: 'Mona Sans',
@@ -120,14 +106,17 @@
     <h3>Dati</h3>
     <p class="soft text">
       Partite, puzzle, aperture, finali e trasmissioni sono di Lichess. L’analisi di una partita è quella di
-      Lichess quando c’è; altrimenti la fa Stockfish nel tuo browser, a partita finita, con le formule di Lichess. Il token di accesso resta in questo browser e va solo a Lichess. I file dei
-      pezzi vengono dalla repository di Lichess, che ne elenca le licenze; fa eccezione la serie Novecento, disegnata per questo progetto.
+      Lichess quando c’è; altrimenti la fa Stockfish nel tuo browser, a partita finita, con le formule di Lichess. Il token di
+      accesso resta in questo browser e va solo a Lichess. I pezzi vengono dalla repository di Lichess, tranne Novecento. Il
+      catalogo delle aperture è <a href="https://github.com/lichess-org/chess-openings" rel="noreferrer">chess-openings</a> di
+      Lichess (CC0).
     </p>
     <p class="soft text">
       La demo usa risposte vere di Lichess, registrate una volta: partite e puzzle dal suo database aperto (CC0) con i
-      nomi sostituiti, aperture dei maestri, finali della tablebase, un turno di una trasmissione. Sono d’esempio solo
-      i numeri di «il mio livello» e il riepilogo dei puzzle. La partita di prova è Morphy contro il duca di
-      Brunswick, Parigi 1858.
+      nomi sostituiti, aperture dei maestri, finali, un turno di una trasmissione. D’esempio sono solo i numeri di «il mio
+      livello» e il riepilogo dei puzzle. La partita di prova è Morphy, Parigi 1858. Le idee delle aperture sono riscritte da
+      <a href="https://en.wikibooks.org/wiki/Chess_Opening_Theory" rel="noreferrer">Chess Opening Theory</a> di Wikibooks e da
+      Wikipedia (CC BY-SA 4.0).
     </p>
   </div>
 </section>
