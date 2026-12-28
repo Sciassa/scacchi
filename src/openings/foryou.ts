@@ -11,6 +11,10 @@ import { percent } from './explorer';
 
 /** Below this many games no conclusion is drawn. */
 export const FEW = 3;
+/** «Rendi meno» is said only from this many games with the opening, and as many without… */
+export const WEAK_GAMES = 5;
+/** …and from this many points of distance, out of a hundred. Below, only the count is said. */
+export const WEAK_GAP = 10;
 /** At most this many openings for each rule. */
 export const EACH = 3;
 /** A move is "popular at my level" from this share of the games. */
@@ -37,6 +41,8 @@ export interface Record3 {
 
 export interface Mine extends Record3 {
   readonly family: string;
+  /** The side that chooses this opening. */
+  readonly side: Color;
   /** The games, the most recent first. */
   readonly ids: readonly string[];
   /** The ones I played with the side that chooses this opening, and the others. */
@@ -55,17 +61,17 @@ function add(to: { games: number; wins: number; draws: number; losses: number },
 
 /** My games by opening. `sideOf` says whose choice an opening is; a family the catalogue does not know is left out. */
 export function tally(games: readonly Played[], sideOf: (family: string) => Color | null): Map<string, Mine> {
-  const out = new Map<string, { family: string; ids: string[]; all: ReturnType<typeof none>; chosen: ReturnType<typeof none>; met: ReturnType<typeof none> }>();
+  const out = new Map<string, { family: string; side: Color; ids: string[]; all: ReturnType<typeof none>; chosen: ReturnType<typeof none>; met: ReturnType<typeof none> }>();
   for (const game of [...games].sort((a, b) => b.at - a.at)) {
     const side = sideOf(game.family);
     if (side === null) continue;
     let row = out.get(game.family);
-    if (!row) out.set(game.family, (row = { family: game.family, ids: [], all: none(), chosen: none(), met: none() }));
+    if (!row) out.set(game.family, (row = { family: game.family, side, ids: [], all: none(), chosen: none(), met: none() }));
     row.ids.push(game.id);
     add(row.all, game);
     add(side === game.me ? row.chosen : row.met, game);
   }
-  return new Map([...out].map(([family, row]) => [family, { family, ids: row.ids, ...row.all, chosen: row.chosen, met: row.met }]));
+  return new Map([...out].map(([family, row]) => [family, { family, side: row.side, ids: row.ids, ...row.all, chosen: row.chosen, met: row.met }]));
 }
 
 /** Points made, out of a hundred: a win is one, a draw is half. */
@@ -88,6 +94,7 @@ export function mineSentence(record: Record3 | undefined): string {
   return `Nelle tue partite: ${record.games}. ${capital(wld(record))}.`;
 }
 
+const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export type Why = 'weak' | 'against' | 'near';
@@ -95,14 +102,17 @@ export type Why = 'weak' | 'against' | 'near';
 export interface Pick {
   readonly family: string;
   readonly why: Why;
+  /** The side of mine the reason is about: the card opens from there. */
+  readonly color: Color;
   /** The reason, with its numbers. */
   readonly text: string;
 }
 
 /**
- * Rule 1. The openings I choose often and score worse with: at least three
- * games of mine with the side that chooses them, and fewer points there than
- * in all my other games together. The widest gap first.
+ * Rule 1. The openings I choose often and score worse with: at least five
+ * games of mine with the side that chooses them, as many without, and at
+ * least ten points fewer there than in all my other games together. The
+ * widest gap first. Below that nothing is concluded: the card says the count.
  */
 export function weakOnes(mine: ReadonlyMap<string, Mine>): Pick[] {
   const all = [...mine.values()];
@@ -110,15 +120,15 @@ export function weakOnes(mine: ReadonlyMap<string, Mine>): Pick[] {
   const picks: { pick: Pick; gap: number; games: number }[] = [];
   for (const row of all) {
     const here = row.chosen;
-    if (here.games < FEW) continue;
+    if (here.games < WEAK_GAMES) continue;
     const rest: Record3 = { games: total.games - here.games, wins: total.wins - here.wins, draws: total.draws - here.draws, losses: total.losses - here.losses };
-    if (rest.games < FEW) continue;
+    if (rest.games < WEAK_GAMES) continue;
     const gap = points(rest) - points(here);
-    if (gap <= 0) continue;
+    if (gap < WEAK_GAP) continue;
     picks.push({
       gap,
       games: here.games,
-      pick: { family: row.family, why: 'weak', text: `La scegli spesso e rendi meno: ${gamesWord(here.games)}, ${wld(here)}, il ${points(here)}% dei punti. Nelle altre tue ${rest.games} partite: il ${points(rest)}%.` },
+      pick: { family: row.family, why: 'weak', color: row.side, text: `La scegli spesso e rendi meno: ${gamesWord(here.games)}, ${wld(here)}, il ${points(here)}% dei punti. Nelle altre tue ${rest.games} partite: il ${points(rest)}%.` },
     });
   }
   return picks
@@ -137,7 +147,7 @@ export function againstOnes(mine: ReadonlyMap<string, Mine>, studied: (family: s
     .filter((row) => row.met.games >= FEW && !studied(row.family))
     .sort((a, b) => b.met.games - a.met.games || (a.family < b.family ? -1 : 1))
     .slice(0, EACH)
-    .map((row) => ({ family: row.family, why: 'against' as const, text: `Te l’hanno giocata contro in ${gamesWord(row.met.games)}: ${wld(row.met)}. Non l’hai ancora studiata.` }));
+    .map((row) => ({ family: row.family, why: 'against' as const, color: other(row.side), text: `Te l’hanno giocata contro in ${gamesWord(row.met.games)}: ${wld(row.met)}. Non l’hai ancora studiata.` }));
 }
 
 /** A place I reach often where it is my move: where to ask what my level plays. */
@@ -183,6 +193,7 @@ export function nearOnes(places: readonly { at: Crossroads; total: number; moves
         pick: {
           family: move.family,
           why: 'near',
+          color: at.color,
           text: `Comincia come la tua ${italian(at.family)}: dopo ${said}, al tuo livello il ${percent(move.games, total)}% gioca ${moveNumber(at.sans.length + 1)}${toItalian(move.san)}. Tu sei arrivato lì in ${gamesWord(at.games)} e non l’hai mai giocata.`,
         },
       });

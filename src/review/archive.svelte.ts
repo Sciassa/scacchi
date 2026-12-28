@@ -32,6 +32,11 @@ interface Progress {
   count: number;
   /** Nothing older is left to ask for: the limit was reached, or the games ended. */
   complete: boolean;
+  /**
+   * Games newer than the ones I have that a download, cut in the middle, has not read yet:
+   * those created from `since` to `until`. The next run reads them before anything else.
+   */
+  behind?: { since: number; until: number };
 }
 
 function storedFast(): boolean {
@@ -153,7 +158,15 @@ function save(kind: Kind, state: Progress, mine: number, after: Promise<unknown>
   return saving;
 }
 
-async function download(kind: Kind, query: Record<string, string | number>, priority: Priority, state: Progress, mine: number): Promise<number> {
+/** What one request brought before it ended or was cut: how many games, and the oldest of them. */
+interface Tally {
+  games: number;
+  low: number;
+  /** Called after each group of games, before the state is saved. */
+  each?: () => void;
+}
+
+async function download(kind: Kind, query: Record<string, string | number>, priority: Priority, state: Progress, mine: number, tally: Tally = { games: 0, low: Infinity }): Promise<number> {
   const me = who().id;
   const { lines } = await requestBody(
     `/api/games/user/${me}`,
@@ -169,7 +182,10 @@ async function download(kind: Kind, query: Record<string, string | number>, prio
             for (const game of batch) {
               state.newest = Math.max(state.newest, game.at);
               state.oldest = state.oldest === 0 ? game.at : Math.min(state.oldest, game.at);
+              tally.low = Math.min(tally.low, game.at);
             }
+            tally.games += batch.length;
+            tally.each?.();
             const { fresh, stored } = keep(batch);
             state.count += fresh;
             // Saved as it goes, once the games themselves are: an interruption starts again from here.
@@ -182,16 +198,77 @@ async function download(kind: Kind, query: Record<string, string | number>, prio
   return lines;
 }
 
+/**
+ * After something else needed the queue, the download waits a moment before
+ * asking again: Lichess must have seen the request that was cut go away, or
+ * it would count two at once.
+ */
+const RESUME_AFTER = 2500;
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * A download that gives way and goes on. The games download by themselves,
+ * so what I am looking at (and a game being played) passes before them: the
+ * request is cut, what had arrived is saved, and after a moment the rest is
+ * asked. Lichess sends the most recent first, so the rest is always what is
+ * older than the oldest game that arrived: `ask` gets that moment (Infinity
+ * before anything came) and how many games arrived so far.
+ * Returns how many lines Lichess sent in all.
+ */
+async function patiently(kind: Kind, ask: (below: number, got: number) => Record<string, string | number> | null, state: Progress, mine: number, each?: (below: number) => void): Promise<number> {
+  let got = 0;
+  let below = Infinity;
+  for (;;) {
+    const query = ask(below, got);
+    if (!query) return got;
+    const tally: Tally = { games: 0, low: below, each: () => each?.(tally.low) };
+    try {
+      return got + (await download(kind, query, 'background', state, mine, tally));
+    } catch (error) {
+      if (!(error instanceof LichessError && error.kind === 'interrupted') || mine !== epoch) throw error;
+      // Nothing arrived yet at all: nothing to write down, the first download is still to be done.
+      if (state.newest > 0) await save(kind, state, mine);
+      await pause(RESUME_AFTER);
+      if (mine !== epoch) throw error;
+      // Read after the wait: whatever was still on its way from the worker has arrived by now.
+      got += tally.games;
+      below = tally.low;
+    }
+  }
+}
+
+/**
+ * The games played since `since`, down to `until` when a run before this one
+ * was cut there. While it lasts the state says what is still unread
+ * (`behind`), so that a page closed in the middle leaves no hole: the next
+ * run finishes it first.
+ */
+async function catchUp(kind: Kind, since: number, until: number, state: Progress, mine: number): Promise<void> {
+  state.behind = { since, until };
+  await patiently(
+    kind,
+    (below) => ({ since, ...(Math.min(below - 1, until) < Infinity ? { until: Math.min(below - 1, until) } : {}) }),
+    state,
+    mine,
+    (below) => (state.behind = { since, until: Math.min(below - 1, until) }),
+  );
+  delete state.behind;
+}
+
 async function pull(kind: Kind, mine: number): Promise<void> {
   await saving;
   const saved = await recall<Progress>(`games:import:${kind}`);
   const state: Progress = saved ?? { newest: 0, oldest: 0, count: 0, complete: false };
   if (!saved) {
-    const lines = await download(kind, { max: FIRST }, 'rest', state, mine);
+    // The first ones, the most recent. Cut by something more urgent, it goes on below the oldest that arrived.
+    const lines = await patiently(kind, (below, got) => (got >= FIRST ? null : below === Infinity ? { max: FIRST } : { until: below - 1, max: FIRST - got }), state, mine);
     if (lines < FIRST) state.complete = true;
   } else {
-    // Only what was played since the last time.
-    await download(kind, { since: state.newest + 1 }, 'rest', state, mine);
+    // What a run that was cut left unread, then only what was played since the last time.
+    const newest = state.newest;
+    if (state.behind) await catchUp(kind, state.behind.since, state.behind.until, state, mine);
+    if (mine !== epoch) return;
+    await catchUp(kind, newest + 1, Infinity, state, mine);
   }
   if (mine !== epoch) return;
   await save(kind, state, mine);
@@ -199,12 +276,9 @@ async function pull(kind: Kind, mine: number): Promise<void> {
   while (!state.complete && state.count < LIMIT && mine === epoch) {
     const max = LIMIT - state.count;
     try {
-      const lines = await download(kind, { until: state.oldest - 1, max }, 'background', state, mine);
+      // `state.oldest` moves down as the games arrive: after a cut, the rest is below it.
+      const lines = await patiently(kind, (_below, got) => (got >= max ? null : { until: state.oldest - 1, max: max - got }), state, mine);
       if (lines < max || lines === 0) state.complete = true;
-    } catch (error) {
-      // A move was made in a game: the queue was needed. What arrived is kept; go on from there.
-      if (error instanceof LichessError && error.kind === 'interrupted') continue;
-      throw error;
     } finally {
       await save(kind, state, mine);
     }
@@ -333,7 +407,7 @@ export const shown = (): GameSummary[] => (archive.fast ? archive.list : archive
  * Lichess does not have the game.
  */
 export async function fetchGame(id: string): Promise<StoredGame | null> {
-  const raw = await request('/api/games/export/_ids', { method: 'POST', text: id, query: FIELDS, accept: 'ndjson', purpose: 'review' });
+  const raw = await request('/api/games/export/_ids', { method: 'POST', text: id, query: FIELDS, accept: 'ndjson', purpose: 'review', reads: true });
   const game = readGame(raw, who().id);
   if (game) await keep([game]).stored;
   return game;

@@ -15,6 +15,7 @@
   import { attachInput } from '../../board/input';
   import { inDemo } from '../../lichess/who.svelte';
   import { deepest, find, keysOfLine, linesText, movesText, openingById, rowText, type Family, type First, type Hit, type Side } from '../../openings/catalogue';
+  import { barShare, shortCount } from '../../openings/explorer';
   import { askLevel, askNear, browsing, countMine, familyBy, library, openCatalogue, picks, sideFor, type Popularity } from '../../openings/library.svelte';
   import { lineOf, type Color } from '../../openings/lines';
   import { cardRest, positionAt, uciOf } from '../../openings/route';
@@ -63,7 +64,12 @@
     return openingById(book, id) ?? deepest(book, keysOfLine(id.split('-')));
   });
   const family = $derived(selected ? familyBy(selected.family) : null);
-  const side = $derived<Color>(browsing.as ?? (family ? sideFor(family) : 'white'));
+  /* «Per te»: the openings my games point at, each with its reason and the side of mine the reason is about. */
+  const chosen = $derived(picks());
+  const reasons = $derived(new Map(chosen.map((pick) => [pick.family, pick.text])));
+  const reasonSides = $derived(new Map(chosen.map((pick) => [pick.family, pick.color])));
+  // The side I chose, or the one the reason on the card speaks of, or the one I play the opening with most.
+  const side = $derived<Color>(browsing.as ?? (family ? (reasonSides.get(family.name) ?? sideFor(family)) : 'white'));
   /** How many moves of the card's line are on the board. */
   const step = $derived(selected ? (browsing.stepOf === selected.id ? Math.min(browsing.step, selected.ucis.length) : selected.ucis.length) : 0);
 
@@ -141,8 +147,6 @@
   const fromBoard = $derived(position !== null);
   const handSans = $derived(lineOf(browsing.moves)?.sans ?? []);
   const searching = $derived(browsing.query.trim() !== '' || fromBoard);
-  const chosen = $derived(picks());
-  const reasons = $derived(new Map(chosen.map((pick) => [pick.family, pick.text])));
 
   const group = $derived(browsing.tab.startsWith('g:') ? (shelves.now.groups.find((entry) => `g:${entry.id}` === browsing.tab) ?? null) : null);
   // A group that is no longer there (deleted, or another account's): back to the whole list.
@@ -489,7 +493,8 @@
                   </span>
                   <span class="pop">
                     {#if games !== null && games > 0}
-                      <span class="bar" role="img" aria-label={barText(games)} title={barText(games)}><i style:transform={`scaleX(${Math.max(0.02, games / most)})`}></i></span>
+                      <span class="bar" role="img" aria-label={barText(games)} title={barText(games)}><i style:transform={`scaleX(${Math.max(0.02, barShare(games, most))})`}></i></span>
+                      <span class="soft count" aria-hidden="true">{shortCount(games)}</span>
                     {/if}
                   </span>
                   <span class="soft you" title={mine ? `Nelle tue partite: ${mine.wins} ${mine.wins === 1 ? 'vinta' : 'vinte'} su ${mine.games}` : undefined}>
@@ -769,7 +774,7 @@
   }
   .open {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 7.5rem 6.2rem;
+    grid-template-columns: minmax(0, 1fr) 11.4rem 6.2rem;
     gap: 1.1rem;
     align-items: center;
     height: 100%;
@@ -799,6 +804,32 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .pop {
+    display: grid;
+    grid-template-columns: 5.4rem minmax(0, 1fr);
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .count {
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* «Per te»: the name with its numbers on one line, and the reason under it, as wide as the row. */
+  .free .open {
+    row-gap: 0.25rem;
+  }
+  .free .text {
+    display: contents;
+  }
+  .free .nm {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .free .second {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .bar {
     display: block;

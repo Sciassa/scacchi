@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { connectSession, LichessError, longPost, LongPostRefused, pauseLeft, reasonOf, request, requestLines, resetQueue } from './http.svelte';
+import { connectSession, hiccups, inFlight, LichessError, longPost, LongPostRefused, pauseLeft, reasonOf, request, requestLines, resetQueue, SERVER_WAITS } from './http.svelte';
 
 interface Call {
   readonly url: string;
@@ -266,7 +266,7 @@ describe('more than one host, and requests that can be withdrawn', () => {
 
   it('reads a long answer line by line, and holds the queue until it ends', async () => {
     const seen: unknown[] = [];
-    const list = requestLines('/api/games/user/me', (value) => seen.push(value), { query: { max: 50 }, priority: 'background' });
+    const list = requestLines('/player', (value) => seen.push(value), { query: { max: 50 } });
     const next = request('/api/account');
     expect(new Headers(calls[0]!.init.headers).get('accept')).toBe('application/x-ndjson');
     const body = calls[0]!.open();
@@ -303,12 +303,180 @@ describe('more than one host, and requests that can be withdrawn', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('a long read of the background gives way to what I am looking at, and says it was interrupted', async () => {
+    const seen: unknown[] = [];
+    const games = requestLines('/api/games/user/me', (value) => seen.push(value), { priority: 'background' });
+    const body = calls[0]!.open();
+    body.enqueue(line({ id: 'a' }));
+    await flush();
+    expect(inFlight()).toMatchObject({ purpose: 'play', long: true, background: true });
+    const cut = expect(games).rejects.toMatchObject({ kind: 'interrupted' });
+    const top = request('/api/broadcast/top', { purpose: 'watch' });
+    await cut;
+    await flush();
+    // The list is asked at once, alone: still one request at a time.
+    expect(calls).toHaveLength(2);
+    expect(path(calls[1]!)).toBe('/api/broadcast/top');
+    expect(inFlight()).toMatchObject({ purpose: 'watch', long: false, background: false });
+    calls[1]!.answer(200, {});
+    await top;
+    // What had arrived is kept by whoever asked; nothing is asked again by the queue itself.
+    expect(seen).toEqual([{ id: 'a' }]);
+    await flush();
+    expect(calls).toHaveLength(2);
+    expect(inFlight()).toBeNull();
+  });
+
+  it('…also before Lichess has begun to answer it', async () => {
+    const games = requestLines('/api/games/user/me', () => {}, { priority: 'background' });
+    const cut = expect(games).rejects.toMatchObject({ kind: 'interrupted' });
+    const top = request('/api/broadcast/top');
+    await cut;
+    await flush();
+    expect(path(calls[1]!)).toBe('/api/broadcast/top');
+    calls[1]!.answer(200, {});
+    await top;
+  });
+
+  it('only that: a short request of the background, and a long read I am looking at, are waited for', async () => {
+    const order: string[] = [];
+    void request('/lichess', { host: 'explorer', priority: 'background' }).then(() => order.push('count'));
+    void request('/api/broadcast/top').then(() => order.push('top'));
+    await flush();
+    expect(calls).toHaveLength(1);
+    calls[0]!.answer(200, {});
+    await flush();
+    calls[1]!.answer(200, {});
+    await flush();
+    expect(order).toEqual(['count', 'top']);
+
+    const mine = requestLines('/player', () => {}, { host: 'explorer' });
+    const body = calls[2]!.open();
+    const next = request('/api/broadcast/top');
+    await flush();
+    expect(calls).toHaveLength(3);
+    body.close();
+    await mine;
+    await flush();
+    calls[3]!.answer(200, {});
+    await next;
+    // And the background never cuts the background.
+    const games = requestLines('/api/games/user/me', () => {}, { priority: 'background' });
+    const games2 = calls[4]!.open();
+    const count = request('/lichess', { host: 'explorer', priority: 'background' });
+    await flush();
+    expect(calls).toHaveLength(5);
+    games2.close();
+    await games;
+    await flush();
+    calls[5]!.answer(200, {});
+    await count;
+  });
+
   it('a long answer that goes silent is dropped', async () => {
     const list = requestLines('/api/games/user/me', () => {});
     calls[0]!.open();
     const failed = expect(list).rejects.toMatchObject({ kind: 'network' });
     await vi.advanceTimersByTimeAsync(25_100);
     await failed;
+  });
+});
+
+describe('an error of Lichess itself (5xx) on a read', () => {
+  it('is asked again by itself after 2 seconds, and meanwhile it is said', async () => {
+    expect(SERVER_WAITS).toEqual([2000, 5000, 15_000]);
+    const top = request('/api/broadcast/top', { purpose: 'watch' });
+    calls[0]!.answer(502, 'Bad Gateway');
+    await flush();
+    expect(hiccups.watch).toMatchObject({ status: 502, attempt: 1 });
+    expect(hiccups.watch!.again - Date.now()).toBe(2000);
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1990);
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(calls).toHaveLength(2);
+    expect(path(calls[1]!)).toBe('/api/broadcast/top');
+    expect(hiccups.watch).toBeUndefined();
+    calls[1]!.answer(200, { ok: 1 });
+    await expect(top).resolves.toEqual({ ok: 1 });
+  });
+
+  it('three times: after 2, 5 and 15 seconds; the fourth error goes to who asked', async () => {
+    const top = request('/api/broadcast/top', { purpose: 'watch' });
+    const failed = expect(top).rejects.toMatchObject({ kind: 'refused', status: 503 });
+    for (const [at, wait] of SERVER_WAITS.entries()) {
+      calls[at]!.answer(503, 'Unavailable');
+      await flush();
+      expect(hiccups.watch).toMatchObject({ status: 503, attempt: at + 1 });
+      await vi.advanceTimersByTimeAsync(wait - 10);
+      expect(calls).toHaveLength(at + 1);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(calls).toHaveLength(at + 2);
+    }
+    calls[3]!.answer(503, 'Unavailable');
+    await failed;
+    expect(hiccups.watch).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toHaveLength(4);
+  });
+
+  it('while it waits the queue goes on with the others, one at a time', async () => {
+    const top = request('/api/broadcast/top', { purpose: 'watch' });
+    calls[0]!.answer(502, '');
+    await flush();
+    const other = request('/api/account');
+    await flush();
+    expect(path(calls[1]!)).toBe('/api/account');
+    // The wait ends while the other one is in flight: it takes its turn, it does not overlap.
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(calls).toHaveLength(2);
+    calls[1]!.answer(200, {});
+    await other;
+    await flush();
+    expect(path(calls[2]!)).toBe('/api/broadcast/top');
+    calls[2]!.answer(200, {});
+    await top;
+  });
+
+  it('a move, an action of a game and anything that changes something are never asked twice', async () => {
+    const move = request('/api/board/game/g/move/e2e4', { method: 'POST', priority: 'move' });
+    calls[0]!.answer(502, '');
+    await expect(move).rejects.toMatchObject({ kind: 'refused', status: 502 });
+    await flush();
+    const result = request('/api/puzzle/batch/mix', { method: 'POST', json: { solutions: [] }, purpose: 'puzzles' });
+    calls[1]!.answer(500, '');
+    await expect(result).rejects.toMatchObject({ kind: 'refused', status: 500 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls).toHaveLength(2);
+    // A POST that only reads says so, and is asked again like a GET.
+    const game = request('/api/games/export/_ids', { method: 'POST', text: 'abcdefgh', purpose: 'review', reads: true });
+    calls[2]!.answer(502, '');
+    await flush();
+    expect(hiccups.review).toMatchObject({ status: 502 });
+    await vi.advanceTimersByTimeAsync(2010);
+    calls[3]!.answer(200, {});
+    await game;
+  });
+
+  it('withdrawn while it waits, it is never asked again', async () => {
+    const abort = new AbortController();
+    const top = request('/api/broadcast/top', { purpose: 'watch', signal: abort.signal });
+    calls[0]!.answer(502, '');
+    await flush();
+    const gone = expect(top).rejects.toMatchObject({ kind: 'cancelled' });
+    abort.abort();
+    await gone;
+    expect(hiccups.watch).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a 4xx is a refusal: told at once, never asked again', async () => {
+    const top = request('/api/broadcast/top', { purpose: 'watch' });
+    calls[0]!.answer(404, { error: 'Not found' });
+    await expect(top).rejects.toMatchObject({ kind: 'refused', status: 404 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls).toHaveLength(1);
   });
 });
 

@@ -9,6 +9,7 @@
 import { LichessError, pauseLeft, request, requestBody } from '../lichess/http.svelte';
 import { openStream, type LiveStream } from '../lichess/stream';
 import { allowed } from '../play/assistance.svelte';
+import { table } from '../store/db';
 import { work } from '../work/client';
 import { readTop, type Top } from './broadcasts';
 import { merge, readRound, sameGame, swapped, type RoundInfo, type WallGame } from './round';
@@ -21,7 +22,17 @@ export type Trouble = '' | 'rate' | 'offline' | 'failed' | 'missing' | 'forbidde
  */
 const ROUND = { purpose: 'watch', anonymous: true } as const;
 
-export const lobby: { status: 'idle' | 'loading' | 'ready'; trouble: Trouble; top: Top | null; at: number } = $state({ status: 'idle', trouble: '', top: null, at: 0 });
+export const lobby: {
+  status: 'idle' | 'loading' | 'ready';
+  trouble: Trouble;
+  top: Top | null;
+  /** When Lichess gave this list, as `Date.now()`. */
+  at: number;
+  /** The list on the screen is the one kept from the last visit, while the new one arrives. */
+  kept: boolean;
+  /** When the request that is waiting now was made; 0 when none is. */
+  since: number;
+} = $state({ status: 'idle', trouble: '', top: null, at: 0, kept: false, since: 0 });
 
 export const wall: {
   roundId: string;
@@ -37,7 +48,9 @@ export const wall: {
   moved: number;
   /** The half-move of the large game being looked at; null follows the game. */
   shown: number | null;
-} = $state({ roundId: '', status: 'idle', trouble: '', info: null, order: [], games: {}, stream: 'off', moved: 0, shown: null });
+  /** When the request that is waiting now was made; 0 when none is. */
+  since: number;
+} = $state({ roundId: '', status: 'idle', trouble: '', info: null, order: [], games: {}, stream: 'off', moved: 0, shown: null, since: 0 });
 
 /** A stream of PGNs sends nothing between two moves: longer than this without anything, and it is opened again. */
 const SILENCE = 90_000;
@@ -62,19 +75,76 @@ const silent = (error: unknown): boolean => error instanceof LichessError && (er
 let lobbyAbort: AbortController | null = null;
 let lobbyRetry: ReturnType<typeof setTimeout> | undefined;
 let lobbyMisses = 0;
+/** How many screens are showing the list. */
+let lobbyHolders = 0;
+let lobbyWatch: ReturnType<typeof setInterval> | undefined;
 
 function lobbyLater(trouble: Trouble): void {
   clearTimeout(lobbyRetry);
-  if (trouble === 'rate') lobbyRetry = setTimeout(() => void loadTop(true), pauseLeft() + 500);
-  else if (trouble === 'offline' && navigator.onLine) lobbyRetry = setTimeout(() => void loadTop(true), WAITS[Math.min(lobbyMisses++, WAITS.length - 1)]);
+  lobbyRetry = undefined;
+  const again = (): void => {
+    lobbyRetry = undefined;
+    void loadTop(true);
+  };
+  if (trouble === 'rate') lobbyRetry = setTimeout(again, pauseLeft() + 500);
+  else if (trouble === 'offline' && navigator.onLine) lobbyRetry = setTimeout(again, WAITS[Math.min(lobbyMisses++, WAITS.length - 1)]);
+}
+
+/* The last list seen stays in this browser: it is shown at once, with its hour, while the new one arrives. */
+const KEPT = 'watch:top';
+const kept = () => table<'cache', { key: string; at: number; raw: unknown }>('cache');
+const isTop = (value: unknown): value is Top =>
+  typeof value === 'object' && value !== null && ['live', 'upcoming', 'recent'].every((group) => Array.isArray((value as Record<string, unknown>)[group]));
+
+async function showKept(): Promise<void> {
+  const row = await kept()
+    .then((store) => store.get(KEPT))
+    .catch(() => undefined);
+  // The new list may have arrived first, or a game may have begun.
+  if (!row || lobby.top !== null || !isTop(row.raw) || !allowed('watch')) return;
+  lobby.top = row.raw;
+  lobby.at = row.at;
+  lobby.kept = true;
+  if (lobby.status === 'idle') lobby.status = 'ready';
+}
+
+/**
+ * A screen shows the list: it is asked for, and for as long as the screen is
+ * there it is never left unasked. A request that was withdrawn or refused
+ * under it (the section closed for a moment, the stream of events fell) is
+ * made again as soon as it may be. Returns what the screen calls when it goes.
+ */
+export function watchTop(): () => void {
+  lobbyHolders++;
+  if (lobby.top === null) void showKept();
+  void loadTop();
+  lobbyWatch ??= setInterval(() => {
+    // Nothing in flight, nothing planned, nothing that waits for me: then nobody is asking.
+    const unasked = !lobbyAbort && lobbyRetry === undefined && lobby.trouble === '' && (lobby.top === null || lobby.kept);
+    if (unasked && allowed('watch')) void loadTop(true);
+  }, 1000);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    if (--lobbyHolders > 0) return;
+    clearInterval(lobbyWatch);
+    lobbyWatch = undefined;
+  };
 }
 
 /** Asks Lichess which broadcasts there are; `force` asks even when the list is recent. */
 export async function loadTop(force = false): Promise<void> {
   if (!allowed('watch')) return;
-  if (lobbyAbort) return;
-  if (!force && lobby.top && Date.now() - lobby.at < FRESH) return;
+  if (lobbyAbort) {
+    // «Riprova» while a request waits: that one is withdrawn, and this one takes its place.
+    if (!force) return;
+    lobbyAbort.abort();
+    lobbyAbort = null;
+  }
+  if (!force && lobby.top && !lobby.kept && Date.now() - lobby.at < FRESH) return;
   clearTimeout(lobbyRetry);
+  lobbyRetry = undefined;
   if (pauseLeft() > 0) {
     lobby.trouble = 'rate';
     lobby.status = lobby.top ? 'ready' : 'idle';
@@ -83,22 +153,31 @@ export async function loadTop(force = false): Promise<void> {
   }
   const mine = (lobbyAbort = new AbortController());
   if (!lobby.top) lobby.status = 'loading';
+  lobby.since = Date.now();
   try {
     const raw = await request('/api/broadcast/top', { purpose: 'watch', signal: mine.signal });
     if (lobbyAbort !== mine) return;
     lobby.top = readTop(raw);
     lobby.at = Date.now();
+    lobby.kept = false;
     lobby.status = 'ready';
     lobby.trouble = '';
     lobbyMisses = 0;
+    void kept()
+      .then((store) => store.put({ key: KEPT, at: lobby.at, raw: $state.snapshot(lobby.top) }))
+      .catch(() => {});
   } catch (error) {
     if (lobbyAbort !== mine) return;
     lobby.status = lobby.top ? 'ready' : 'idle';
+    // Withdrawn or refused under a screen that is still there: `watchTop` asks again.
     if (silent(error)) return;
     lobby.trouble = troubleOf(error);
     lobbyLater(lobby.trouble);
   } finally {
-    if (lobbyAbort === mine) lobbyAbort = null;
+    if (lobbyAbort === mine) {
+      lobbyAbort = null;
+      lobby.since = 0;
+    }
   }
 }
 
@@ -194,7 +273,7 @@ function roundLater(id: string, trouble: Trouble): void {
 }
 
 async function load(id: string): Promise<void> {
-  if (!allowed('watch')) return;
+  if (!allowed('watch')) return roundAgain(id);
   roundAbort?.abort();
   clearTimeout(roundRetry);
   if (pauseLeft() > 0) {
@@ -207,6 +286,7 @@ async function load(id: string): Promise<void> {
   const here = (): boolean => roundAbort === mine && wall.roundId === id;
   wall.status = 'loading';
   wall.trouble = '';
+  wall.since = Date.now();
   try {
     const round = readRound(await request(`/api/broadcast/-/-/${id}`, { ...ROUND, signal: mine.signal }));
     if (!here()) return;
@@ -218,7 +298,9 @@ async function load(id: string): Promise<void> {
     wall.info = round.info;
     wall.order = round.games.map((game) => game.id);
     wall.games = Object.fromEntries(round.games.map((game) => [game.id, game]));
+    // The positions are here: the wall is shown now, and the moves fill in as they come.
     wall.status = 'ready';
+    wall.since = 0;
     roundMisses = 0;
     if (round.games.length === 0) return;
     if (round.info.finished && !round.info.ongoing) {
@@ -226,14 +308,31 @@ async function load(id: string): Promise<void> {
       await requestBody(`/api/broadcast/round/${id}.pgn`, (body, beat) => readInWorker(body, (games) => here() && take(games, false), beat), { ...ROUND, accept: 'pgn', signal: mine.signal });
     } else follow(id);
   } catch (error) {
-    if (!here() || silent(error)) return;
-    const trouble = troubleOf(error);
+    if (!here()) return;
+    wall.since = 0;
     // The positions are there: without the moves the wall is still a wall.
     if (wall.status === 'ready') return;
     wall.status = 'idle';
+    if (silent(error)) {
+      // Withdrawn or refused under a screen that is still there: asked again as soon as it may be.
+      roundAbort = null;
+      roundAgain(id);
+      return;
+    }
+    const trouble = troubleOf(error);
     wall.trouble = trouble;
     roundLater(id, trouble);
   }
+}
+
+/** A round that nobody is asking for while a screen shows it: asked again, once a second at most. */
+function roundAgain(id: string): void {
+  clearTimeout(roundRetry);
+  roundRetry = setTimeout(() => {
+    if (wall.roundId !== id || holders <= 0 || wall.status !== 'idle' || wall.trouble !== '') return;
+    if (allowed('watch')) void load(id);
+    else roundAgain(id);
+  }, 1000);
 }
 
 /** How many screens are showing the round: one that is leaving may still be there when the next one arrives. */
@@ -281,6 +380,7 @@ export function closeRound(): void {
   wall.stream = 'off';
   wall.moved = 0;
   wall.shown = null;
+  wall.since = 0;
 }
 
 /** The large game and a small one change places; nothing else on the wall moves. */
@@ -294,7 +394,11 @@ export function leaveWatch(): void {
   lobbyAbort?.abort();
   lobbyAbort = null;
   clearTimeout(lobbyRetry);
+  lobbyRetry = undefined;
+  lobby.since = 0;
   if (lobby.status === 'loading') lobby.status = 'idle';
+  // A trouble of before is not of the next visit: that one asks again.
+  lobby.trouble = '';
   closeRound();
 }
 

@@ -30,6 +30,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { navKey, stepTo } from '../../ui/keys';
   import { showLight } from '../../ui/light.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
   import { paced } from '../../ui/pace.svelte';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
@@ -312,6 +313,7 @@
         {/if}
 
         <p class="say" role="status">{sentence}</p>
+        {#if run?.phase === 'asking'}<Waiting purpose="openings" what="il seguito della linea" />{/if}
         {#if run.short && run.phase !== 'asking'}<p class="soft short">{run.short}</p>{/if}
 
         <div class="acts">

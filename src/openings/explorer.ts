@@ -212,3 +212,31 @@ export function detachmentSentence(found: Detachment, san: string): string {
   const theirs = found.masters === 0 ? `I maestri mai, in ${gamesText(found.mastersOf)}.` : `I maestri ${times(found.masters)} su ${countText(found.mastersOf)}.`;
   return `Qui giochi ${san} ${times(found.mine)} su ${countText(found.mineOf)}. ${theirs}`;
 }
+
+/**
+ * A count of games in a few characters, to stand beside a bar: "231",
+ * "4.105", "51 mila", "112 mila", "1,4 milioni". The exact number stays in
+ * the bar's own description.
+ */
+export function shortCount(games: number): string {
+  const n = Math.max(0, Math.round(games));
+  if (n < 1000) return String(n);
+  if (n < 10_000) return `${Math.floor(n / 1000)}.${String(n % 1000).padStart(3, '0')}`;
+  const thousands = Math.round(n / 1000);
+  if (thousands < 1000) return `${thousands} mila`;
+  const tenths = Math.round(n / 100_000);
+  if (tenths === 10) return '1 milione';
+  return `${tenths % 10 === 0 ? tenths / 10 : `${Math.floor(tenths / 10)},${tenths % 10}`} milioni`;
+}
+
+/**
+ * How long the bar of an opening is, from 0 to 1, beside the most played one.
+ * By the square root of the count: between the most played openings and the
+ * others there are two orders of magnitude, and a bar as long as the count
+ * would show a few long ones and a hundred dots. The number beside it says
+ * the count itself.
+ */
+export function barShare(games: number, most: number): number {
+  if (!(games > 0) || !(most > 0)) return 0;
+  return Math.min(1, Math.sqrt(games / most));
+}

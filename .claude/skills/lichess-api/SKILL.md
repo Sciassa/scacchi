@@ -32,6 +32,9 @@ I permessi del token stanno accanto al token (`scopes`). Se Lichess risponde 403
 ## Limiti
 
 - **Una richiesta alla volta**, verso tutti e tre gli host insieme. Passa tutto da una coda unica con priorità: mosse della partita, azioni di partita, ciò che l'utente sta guardando, import in sottofondo. Gli stream aperti restano fuori dalla coda. Una lettura in volo cede il passo a una mossa.
+- **Ciò che l'utente guarda passa davanti a ciò che si scarica da solo.** Una richiesta di una sezione interrompe una lettura lunga di sottofondo (lo scaricamento delle partite), che riprende da dove era dopo 2,5 secondi: Lichess deve aver visto chiudersi la richiesta tagliata, o ne conterebbe due insieme.
+- **Errori 5xx.** Su una lettura di una sezione la coda riprova da sola dopo 2, 5 e 15 secondi, e la schermata lo dice («Lichess ha risposto con un errore (502): riprovo da solo tra 2 secondi»). Mai su una mossa, un'azione di partita o un invio: quelli non si rimandano alla cieca. Dopo il quarto errore la schermata dice che Lichess non manda il dato e offre «Riprova».
+- **Mai un'attesa muta.** Dopo 3 secondi si dice che cosa si aspetta, dopo 10 c'è «Riprova» (`ui/Waiting.svelte`). Una richiesta ritirata o rifiutata mentre la schermata è aperta va rifatta: nessuna schermata resta su «Chiedo a Lichess…» senza che qualcuno stia chiedendo.
 - **Tre host:** `lichess.org`, `explorer.lichess.org`, `tablebase.lichess.org`. Il token va ai primi due; alla tablebase mai (non lo accetta nemmeno il suo CORS).
 - **Scopo dichiarato:** ogni richiesta che non serve a giocare porta `purpose`, e il blocco del fair play decide prima che parta (skill `fair-play`).
 - **429:** ferma la coda, aspetta almeno 60 secondi, riprova piano. L'utente vede un avviso discreto con il tempo rimasto.

@@ -45,6 +45,7 @@
   import { navKey, stepTo } from '../../ui/keys';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
   import { paced, unhurried } from '../../ui/pace.svelte';
   import Retry from '../../ui/Retry.svelte';
@@ -100,8 +101,16 @@
       },
       (error: unknown) => {
         if (!current) return;
-        // During a game nothing is asked, and this screen is closed anyway.
-        if (error instanceof LichessError && error.kind === 'forbidden') return void (load = 'loading');
+        // During a game nothing is asked, and this screen is closed anyway. If it is still here in a
+        // moment (the section was shut only for an instant) the game is asked for again: a screen
+        // never stays on «Chiedo la partita…» with nobody asking.
+        if (error instanceof LichessError && error.kind === 'forbidden') {
+          load = 'loading';
+          setTimeout(() => {
+            if (current) attempts++;
+          }, 1000);
+          return;
+        }
         const kind = error instanceof LichessError ? error.kind : '';
         trouble = {
           title: kind === 'network' ? 'Lichess non risponde.' : kind === 'rate' ? 'Un momento.' : 'La partita non arriva.',
@@ -577,6 +586,7 @@
       moment otherwise, so that a game read from here never shows it.
     -->
     <p class={['say soft asking', { now: attempts > 0 }]} role="status">Chiedo la partita a Lichess…</p>
+    <Waiting purpose="review" what="la partita" onretry={() => attempts++} name="game" />
   {:else if game && said && mine && theirs}
     <div class="words" aria-live="polite">
       {#if trial}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { detachment, detachmentSentence, gamesText, groupsAround, mostPlayed, outcomeFor, percent, readAnswer, rowsOf, showsPercent, spanOf, total, type Answer } from './explorer';
+import { detachment, detachmentSentence, gamesText, groupsAround, mostPlayed, outcomeFor, percent, readAnswer, rowsOf, showsPercent, spanOf, total, type Answer, barShare, shortCount } from './explorer';
 
 const answer = (moves: [string, string, number, number, number][], opening: { eco: string; name: string } | null = null): Answer => {
   const list = moves.map(([uci, san, white, draws, black]) => ({ uci, san, white, draws, black }));
@@ -149,5 +149,29 @@ describe('detachment', () => {
   it('says "never" when the masters have not played it at all', () => {
     const found = detachment(answer([['h2h4', 'h4', 3, 0, 1]]), masters);
     expect(detachmentSentence(found!, 'h4')).toBe('Qui giochi h4 4 volte su 4. I maestri mai, in 3603 partite.');
+  });
+});
+
+describe('a count beside its bar', () => {
+  it('is said in a few characters', () => {
+    expect([0, 23, 231, 999].map(shortCount)).toEqual(['0', '23', '231', '999']);
+    expect([1000, 4105, 9999].map(shortCount)).toEqual(['1.000', '4.105', '9.999']);
+    expect([10_000, 51_234, 111_624, 627_286, 999_400].map(shortCount)).toEqual(['10 mila', '51 mila', '112 mila', '627 mila', '999 mila']);
+    expect([999_600, 1_000_000, 1_049_000, 1_070_515, 1_368_125, 2_000_000, 12_340_000].map(shortCount)).toEqual(['1 milione', '1 milione', '1 milione', '1,1 milioni', '1,4 milioni', '2 milioni', '12,3 milioni']);
+  });
+
+  it('the bar tells the played openings apart', () => {
+    const most = 1_368_125;
+    expect(barShare(most, most)).toBe(1);
+    expect(barShare(0, most)).toBe(0);
+    expect(barShare(5, 0)).toBe(0);
+    // As long as the count, 51 and 112 thousand would be 4% and 8% of the bar: here they are a fifth and nearly a third.
+    expect(barShare(51_000, most)).toBeCloseTo(0.193, 3);
+    expect(barShare(112_000, most)).toBeCloseTo(0.286, 3);
+    expect(barShare(627_286, most)).toBeCloseTo(0.677, 3);
+    // More games, a longer bar: always.
+    const counts = [2, 23, 231, 1135, 4105, 11_637, 42_784, 111_624, 627_286, most];
+    const shares = counts.map((count) => barShare(count, most));
+    expect([...shares].sort((a, b) => a - b)).toEqual(shares);
   });
 });

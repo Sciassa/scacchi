@@ -122,3 +122,16 @@ export function endText(round: Pick<Listed, 'finishedAt'>, now: number, timeZone
   if (away === 1) return 'Finito ieri';
   return `Finito ${dateIn(round.finishedAt, timeZone)}`;
 }
+
+/**
+ * When a list kept from before was given by Lichess, to complete «l'elenco
+ * è quello…»: "delle 14:32", "di ieri alle 14:32", "del 3 gennaio alle 14:32".
+ */
+export function keptText(at: number, now: number, timeZone?: string): string {
+  const zone = timeZone ? { timeZone } : {};
+  const hour = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', ...zone }).format(new Date(at));
+  const days = Math.round((dayIn(now, timeZone) - dayIn(at, timeZone)) / DAY);
+  if (days <= 0) return `delle ${hour}`;
+  if (days === 1) return `di ieri alle ${hour}`;
+  return `del ${new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', ...zone }).format(new Date(at))} alle ${hour}`;
+}

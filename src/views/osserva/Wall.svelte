@@ -23,6 +23,7 @@
   import { remember } from '../../ui/router.svelte';
   import { stage } from '../../ui/stage.svelte';
   import Transport from '../../ui/Transport.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
   import { clockText, columnsFor, evalText, fullName, scoreOf, seenAt, squaresOf, type Player } from '../../watch/round';
   import { openRound, retryRound, swapOnWall, wall } from '../../watch/wall.svelte';
@@ -230,11 +231,12 @@
       {:else if wall.trouble !== '' && wall.status !== 'ready'}
         <!-- Lichess did answer, with an error: nothing tries again by itself. -->
         <h2 class="headline">Lichess non lo manda.</h2>
-        <p class="say">Ha risposto con un errore: non dipende dalla tua rete. Riprova tra poco.</p>
+        <p class="say">Ha risposto con un errore anche dopo tre tentativi: non dipende dalla tua rete. Riprova tra poco.</p>
         <Retry onclick={retryRound} />
       {:else if wall.status !== 'ready'}
         <!-- Being asked: the first time, or after «Riprova». -->
         <p class="say soft" role="status">Chiedo il turno a Lichess…</p>
+        <Waiting purpose="watch" what="il turno" since={wall.since} onretry={retryRound} name="round" />
       {:else if wall.status === 'ready' && !big}
         <p class="tour soft">{wall.info?.tourName}</p>
         <h2 class="headline">{wall.info?.roundName}</h2>

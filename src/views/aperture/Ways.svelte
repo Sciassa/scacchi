@@ -25,6 +25,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Retry from '../../ui/Retry.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
   import { hrefFor } from '../../ui/route';
   import { go } from '../../ui/router.svelte';
   import Segmented from '../../ui/Segmented.svelte';
@@ -114,6 +115,7 @@
     }
   }
   const failed = $derived(SOURCES.some((source) => ways[source].state === 'failed'));
+  const asking = $derived(SOURCES.some((source) => ways[source].state === 'loading'));
 
   interface Cell {
     readonly source: Source;
@@ -280,6 +282,7 @@
           </p>
           {#if behind === 'asking'}
             <p class="soft">Chiedo a Lichess…</p>
+            <Waiting purpose="openings" what="le tue partite con questa mossa" />
           {:else if behind === 'rate'}
             <p class="soft">Troppe richieste: Lichess chiede una pausa di un minuto.</p>
           {:else if behind === 'failed'}
@@ -372,6 +375,7 @@
         Come finisce: vince il Bianco · patta · vince il Nero. Io e il mio livello{groups.length > 0 ? ` (${spanOf(groups)})` : ''}: Rapid e Classical.{inDemo() ? ' Nella demo i numeri del mio livello sono d’esempio.' : ''}
         {#if failed}<Retry inline onclick={again} />{/if}
       </p>
+      {#if asking}<Waiting purpose="openings" what="i conti di questa posizione" onretry={again} name="ways" />{/if}
     </div>
   </div>
 </section>

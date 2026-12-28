@@ -43,6 +43,24 @@ describe('Per te', () => {
     const picks = weakOnes(tally(games, sideOf));
     expect(picks.map((pick) => pick.family)).toEqual(['Italian Game']);
     expect(picks[0]!.text).toBe('La scegli spesso e rendi meno: 5 partite, 1 vinta, 4 perse, il 20% dei punti. Nelle altre tue 10 partite: il 60%.');
+    // The reason is about my games with White: the card opens from there.
+    expect(picks[0]!.color).toBe('white');
+  });
+
+  it('rule 1 wants five games and ten points of distance: below, nothing is concluded', () => {
+    const others = [...many(6, () => game('Sicilian Defense', 'black', 'win')), ...many(4, () => game('Sicilian Defense', 'black', 'loss'))];
+    // Four games, all lost: too few.
+    expect(weakOnes(tally([...many(4, () => game('Italian Game', 'white', 'loss')), ...others], sideOf))).toEqual([]);
+    // Five games at 50% against 60% elsewhere: ten points, said.
+    const ten = [...many(2, () => game('Italian Game', 'white', 'win')), ...many(2, () => game('Italian Game', 'white', 'draw')), ...many(1, () => game('Italian Game', 'white', 'loss')), ...many(1, () => game('Italian Game', 'white', 'loss'))];
+    expect(points(tally(ten, sideOf).get('Italian Game')!.chosen)).toBe(50);
+    expect(weakOnes(tally([...ten, ...others], sideOf)).map((pick) => pick.family)).toEqual(['Italian Game']);
+    // Ten games at 55% against 60%: five points are not a difference to speak of.
+    const five = [...many(5, () => game('Italian Game', 'white', 'win')), ...many(1, () => game('Italian Game', 'white', 'draw')), ...many(4, () => game('Italian Game', 'white', 'loss'))];
+    expect(points(tally(five, sideOf).get('Italian Game')!.chosen)).toBe(55);
+    expect(weakOnes(tally([...five, ...others], sideOf))).toEqual([]);
+    // And the other games must be five as well, or there is nothing to compare with.
+    expect(weakOnes(tally([...many(6, () => game('Italian Game', 'white', 'loss')), ...many(4, () => game('Sicilian Defense', 'black', 'win'))], sideOf))).toEqual([]);
   });
 
   it('rule 1 says nothing of an opening where I do as well as elsewhere', () => {
@@ -62,6 +80,8 @@ describe('Per te', () => {
     expect(againstOnes(mine, () => false).map((pick) => pick.family)).toEqual(['French Defense', 'Sicilian Defense']);
     expect(againstOnes(mine, () => false)[1]!.text).toBe('Te l’hanno giocata contro in 3 partite: 1 vinta, 2 perse. Non l’hai ancora studiata.');
     expect(againstOnes(mine, (family) => family === 'French Defense').map((pick) => pick.family)).toEqual(['Sicilian Defense']);
+    // They are openings of Black that I met with White: the card opens from my side.
+    expect(againstOnes(mine, () => false).map((pick) => pick.color)).toEqual(['white', 'white']);
   });
 
   it('rule 3: popular at my level, from a place I already reach', () => {
@@ -87,6 +107,7 @@ describe('Per te', () => {
     ]);
     // The Scotch I have played there, the Four Knights is under one game in ten, and a move without a name is not an opening.
     expect(picks.map((pick) => pick.family)).toEqual(['Ruy Lopez']);
+    expect(picks[0]!.color).toBe('white');
     expect(picks[0]!.text).toBe('Comincia come la tua Partita Italiana: dopo 1. e4 e5 2. Cf3 Cc6, al tuo livello il 31% gioca 3. Ab5. Tu sei arrivato lì in 5 partite e non l’hai mai giocata.');
   });
 });
