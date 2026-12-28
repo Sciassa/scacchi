@@ -224,6 +224,13 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     };
 
     const onMove = (m: PointerEvent): void => {
+      // The right button, pressed while the piece is in the hand, lets it go. (A second
+      // button of the same mouse arrives as a movement, not as a press.)
+      if (m.button === 2) {
+        onCancel();
+        select(null);
+        return;
+      }
       x = m.clientX - x0;
       y = m.clientY - y0;
       if (!dragging) {
@@ -285,14 +292,19 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     host.addEventListener('pointercancel', onCancel);
   };
 
-  // The right button takes back the premove, and lets go of the piece in hand.
-  const onContextMenu = (e: MouseEvent): void => {
-    e.preventDefault();
-    if (!heard()) return;
-    endDrag?.();
+  /*
+   * The right button, clicked without a drag, takes back what there is to
+   * take back: the premove, the piece chosen. Everything else it does is
+   * drawing (`draw.ts`), which asks here first and never touches a premove
+   * by dragging.
+   */
+  const forgetRight = board.onRightButton(() => {
+    if (!heard()) return false;
+    const had = selected !== null || board.premove !== null;
     select(null);
     options.onPremove?.(null);
-  };
+    return had;
+  });
 
   /* ---------- keyboard ---------- */
 
@@ -379,7 +391,6 @@ export function attachInput(board: Board, options: InputOptions): () => void {
 
   host.addEventListener('pointerdown', onPointerDown);
   host.addEventListener('keydown', onKeyDown);
-  host.addEventListener('contextmenu', onContextMenu);
   host.addEventListener('focus', onFocus);
   host.addEventListener('blur', onBlur);
   host.addEventListener('pointerdown', onAnyPointer, true);
@@ -405,7 +416,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     hold.order.splice(hold.order.indexOf(me), 1);
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('keydown', onKeyDown);
-    host.removeEventListener('contextmenu', onContextMenu);
+    forgetRight();
     host.removeEventListener('focus', onFocus);
     host.removeEventListener('blur', onBlur);
     host.removeEventListener('pointerdown', onAnyPointer, true);

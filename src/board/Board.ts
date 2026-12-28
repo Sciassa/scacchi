@@ -2,8 +2,8 @@
  * The board. Plain DOM, driven imperatively: Svelte never re-renders it, so
  * effects keep full control of every element they animate.
  *
- * Layers, bottom to top: squares, cracks, piece shadow, pieces, colour
- * overlays, veil, lifted pieces, lines, label.
+ * Layers, bottom to top: squares, cracks, piece shadow, pieces, the arrows
+ * and circles I draw, colour overlays, veil, lifted pieces, lines, label.
  */
 import './board.css';
 
@@ -11,8 +11,9 @@ import { Chess } from 'chessops/chess';
 import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import type { Color, NormalMove, Piece, Square } from 'chessops/types';
-import { makeUci, roleToChar } from 'chessops/util';
+import { makeSquare, makeUci, roleToChar } from 'chessops/util';
 
+import { arrowPath, FADE_FROM, fadeOf, RING_RADIUS, RING_WIDTH, HAIRLINE } from './arrows';
 import { briefRate, slideTime } from './brief';
 import { drop, GLIDE_EASING, landing, landingTime, PIVOTS, type Release } from './drop';
 import * as fx from './effects';
@@ -48,6 +49,28 @@ interface PieceNode {
   piece: Piece;
 }
 
+/**
+ * Something I drew on the board: an arrow from a square to another, or a
+ * circle on one square (`to` is `from`). `alt` is the second colour.
+ */
+export interface Shape {
+  readonly from: Square;
+  readonly to: Square;
+  readonly alt: boolean;
+}
+
+/**
+ * What a click of the right button means to whoever moves the pieces, asked
+ * before a circle is drawn. True: there was something to take back (a
+ * premove, a piece chosen), and it has been taken back.
+ */
+export type RightClick = () => boolean;
+
+const SVG = 'http://www.w3.org/2000/svg';
+const sameShape = (a: Shape, b: Shape): boolean => a.from === b.from && a.to === b.to;
+/** Each arrow has its own gradient, and an id must be unique in the page. */
+let drawn = 0;
+
 const CHECK = 'radial-gradient(closest-side,#ff3b45,#ff3b45 45%,#e0434a88)';
 const WRONG = '#cf4046';
 const HINT = '#d9c27a';
@@ -73,6 +96,14 @@ export class Board {
   readonly #live: HTMLElement | null;
   #verdict: ((target: Target) => 'win' | 'draw' | 'loss' | null) | null = null;
   #premove: { from: Square; to: Square } | null = null;
+  readonly #draw: SVGSVGElement | null;
+  #shapes: Shape[] = [];
+  readonly #shapeNodes = new Map<Shape, SVGGElement>();
+  #preview: { shape: Shape; node: SVGGElement } | null = null;
+  /** The position the shapes were drawn on, and those of the other positions of this screen, when it keeps them. */
+  #shapesOf = '';
+  #memory: Map<string, Shape[]> | null = null;
+  readonly #rights = new Set<RightClick>();
 
   constructor(host: HTMLElement, options: BoardOptions = {}) {
     this.host = host;
@@ -85,7 +116,9 @@ export class Board {
     if (options.label) host.setAttribute('aria-label', options.label);
     host.innerHTML =
       '<div class="cb-tilt"><div class="cb-squares"></div><div class="cb-under"></div><div class="cb-shadow"></div>' +
-      '<div class="cb-pieces"></div><div class="cb-fx"></div><div class="cb-top"></div>' +
+      '<div class="cb-pieces"></div>' +
+      (this.mini ? '' : `<svg class="cb-draw" viewBox="0 0 8 8" aria-hidden="true"></svg>`) +
+      '<div class="cb-fx"></div><div class="cb-top"></div>' +
       '<div class="cb-over"></div></div>' +
       (this.mini ? '' : '<div class="cb-live" aria-live="polite"></div>');
 
@@ -101,6 +134,7 @@ export class Board {
     this.#piecesLayer = q('cb-pieces');
     this.#shadow = q('cb-shadow');
     this.#live = this.mini ? null : q('cb-live');
+    this.#draw = host.querySelector<SVGSVGElement>('.cb-draw');
     this.#stage = {
       host,
       tilt: q('cb-tilt'),
@@ -118,6 +152,7 @@ export class Board {
     this.#drawCoordinates();
     this.#render();
     host.dataset.side = this.#orientation;
+    this.#shapesOf = this.#key();
   }
 
   /* ---------- state ---------- */
@@ -144,6 +179,7 @@ export class Board {
     this.#render();
     this.#restoreMarks();
     this.#paintPremove();
+    this.#redrawShapes();
   }
 
   /** Shows a position at once, optionally with the move that led to it. */
@@ -153,6 +189,7 @@ export class Board {
     this.#last = lastMove ? { from: lastMove.from, to: lastMove.to, kind } : null;
     this.#render();
     this.#restoreMarks();
+    this.#positionChanged();
   }
 
   /* ---------- queries used by the input layer ---------- */
@@ -203,6 +240,163 @@ export class Board {
   setPremove(premove: { from: Square; to: Square } | null): void {
     this.#premove = premove;
     this.#paintPremove();
+  }
+
+  get premove(): { from: Square; to: Square } | null {
+    return this.#premove;
+  }
+
+  /* ---------- what I draw: arrows and circles ---------- */
+
+  /** The arrows and circles on the board now. They are mine only: nothing sends them anywhere. */
+  get shapes(): readonly Shape[] {
+    return this.#shapes;
+  }
+
+  /**
+   * Draws a shape, or takes it away if the same one is there already: the
+   * same gesture twice undoes itself. In the other colour it changes colour.
+   * `shown`: it is on the board already as the shape being dragged, so it does not fade in again.
+   */
+  toggleShape(shape: Shape, shown = false): void {
+    const same = this.#shapes.find((other) => sameShape(other, shape));
+    if (same) this.#removeShape(same);
+    if (same && same.alt === shape.alt) return;
+    this.#shapes = [...this.#shapes, shape];
+    this.#addShape(shape, !shown);
+  }
+
+  /** The arrow being dragged, before the button is let go; null takes it away. */
+  previewShape(shape: Shape | null): void {
+    const layer = this.#draw;
+    if (!layer) return;
+    if (!shape) {
+      this.#preview?.node.remove();
+      this.#preview = null;
+      return;
+    }
+    if (this.#preview && sameShape(this.#preview.shape, shape) && this.#preview.shape.alt === shape.alt) return;
+    const node = this.#shapeNode(shape);
+    node.classList.add('cb-drawing');
+    const fresh = this.#preview === null;
+    this.#preview?.node.remove();
+    layer.append(node);
+    this.#preview = { shape, node };
+    if (fresh && !motion.calm) this.animate(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+  }
+
+  clearShapes(): void {
+    for (const shape of this.#shapes) this.#removeShape(shape, false);
+    this.#shapes = [];
+  }
+
+  /**
+   * From now on what I draw stays with its position: going to another one
+   * puts it away, coming back shows it again. Rivedi and the study of a line
+   * ask for it; what they get back forgets everything, when the screen goes.
+   */
+  rememberShapes(): () => void {
+    const memory = (this.#memory = new Map<string, Shape[]>());
+    return () => {
+      if (this.#memory !== memory) return;
+      this.#memory = null;
+      this.previewShape(null);
+      this.clearShapes();
+    };
+  }
+
+  /** The position, as far as shapes are concerned: pieces, turn, castling rights and en passant. */
+  #key(): string {
+    return makeFen(this.#pos.toSetup()).split(' ').slice(0, 4).join(' ');
+  }
+
+  /** A move was played or another position is shown: what was drawn belonged to the one before. */
+  #positionChanged(): void {
+    const key = this.#key();
+    if (key === this.#shapesOf) return;
+    if (this.#memory) {
+      if (this.#shapes.length > 0) this.#memory.set(this.#shapesOf, this.#shapes);
+      else this.#memory.delete(this.#shapesOf);
+    }
+    this.#shapesOf = key;
+    this.previewShape(null);
+    this.clearShapes();
+    const kept = this.#memory?.get(key);
+    if (!kept) return;
+    this.#shapes = kept;
+    // They come back with their position, at once: they are not being drawn now.
+    for (const shape of kept) this.#addShape(shape, false);
+  }
+
+  #shapeNode(shape: Shape): SVGGElement {
+    const g = document.createElementNS(SVG, 'g');
+    const from = this.cellOf(shape.from);
+    g.dataset.shape = shape.from === shape.to ? makeSquare(shape.from) : makeSquare(shape.from) + makeSquare(shape.to);
+    if (shape.from === shape.to) {
+      g.setAttribute('class', `cb-ring${shape.alt ? ' alt' : ''}`);
+      const at = `cx="${from.col + 0.5}" cy="${from.row + 0.5}"`;
+      g.innerHTML =
+        `<circle class="hair" ${at} r="${RING_RADIUS + RING_WIDTH / 2 + HAIRLINE / 2}" stroke-width="${HAIRLINE}"/>` +
+        `<circle class="hair" ${at} r="${RING_RADIUS - RING_WIDTH / 2 - HAIRLINE / 2}" stroke-width="${HAIRLINE}"/>` +
+        `<circle class="ring" ${at} r="${RING_RADIUS}" stroke-width="${RING_WIDTH}"/>`;
+      return g;
+    }
+    const to = this.cellOf(shape.to);
+    const id = ++drawn;
+    const fade = fadeOf(from, to);
+    const vector = `gradientUnits="userSpaceOnUse" x1="${fade.x1}" y1="${fade.y1}" x2="${fade.x2}" y2="${fade.y2}"`;
+    const stops = `<stop offset="0" stop-opacity="${FADE_FROM}"/><stop offset="1" stop-opacity="1"/>`;
+    g.setAttribute('class', `cb-arrow${shape.alt ? ' alt' : ''}`);
+    // One outline, filled once: body, corner and head are the same shape, so nothing shows through twice.
+    g.innerHTML =
+      `<linearGradient id="cb-fill-${id}" class="fill" ${vector}>${stops}</linearGradient>` +
+      `<linearGradient id="cb-line-${id}" class="line" ${vector}>${stops}</linearGradient>` +
+      `<path d="${arrowPath(from, to)}" fill="url(#cb-fill-${id})" stroke="url(#cb-line-${id})" stroke-width="${HAIRLINE}"/>`;
+    return g;
+  }
+
+  #addShape(shape: Shape, fadeIn: boolean): void {
+    const layer = this.#draw;
+    if (!layer) return;
+    const node = this.#shapeNode(shape);
+    this.#shapeNodes.set(shape, node);
+    layer.append(node);
+    if (fadeIn && !motion.calm) this.animate(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+  }
+
+  #removeShape(shape: Shape, forget = true): void {
+    if (forget) this.#shapes = this.#shapes.filter((other) => other !== shape);
+    const node = this.#shapeNodes.get(shape);
+    this.#shapeNodes.delete(shape);
+    if (!node) return;
+    if (motion.calm) return node.remove();
+    // Gone in 80 ms; an effect that interrupts it takes it away at once.
+    const gone = (): void => node.remove();
+    node.style.opacity = '0';
+    this.animate(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 80, easing: 'ease-in' }).finished.then(gone, gone);
+  }
+
+  /** The board was turned: every shape is drawn again where its squares are now. */
+  #redrawShapes(): void {
+    this.previewShape(null);
+    for (const node of this.#shapeNodes.values()) node.remove();
+    this.#shapeNodes.clear();
+    for (const shape of this.#shapes) this.#addShape(shape, false);
+  }
+
+  /* ---------- the right button ---------- */
+
+  /** Whoever moves the pieces says what a right click takes back, so that drawing does not step on it. */
+  onRightButton(handler: RightClick): () => void {
+    this.#rights.add(handler);
+    return () => this.#rights.delete(handler);
+  }
+
+  /** A click of the right button, without a drag. True if it took something back. */
+  rightClick(): boolean {
+    let taken = false;
+    for (const handler of this.#rights) taken = handler() || taken;
+    return taken;
   }
 
   #paintPremove(): void {
@@ -332,6 +526,7 @@ export class Board {
       mover.el.className = pieceClass(mover.piece);
     }
     this.#pos.play(move);
+    this.#positionChanged();
     this.#last = { from: move.from, to: plan.dest, kind };
     this.#announce(piece.color, san, kind);
 

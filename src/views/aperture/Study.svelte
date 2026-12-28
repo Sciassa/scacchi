@@ -107,6 +107,8 @@
   });
 
   /* ---------- the board ---------- */
+  // What I draw with the right button stays with its position for as long as I study this line.
+  $effect(() => stage.board?.rememberShapes());
   const boardKey = $derived(run ? run.line.ucis.slice(0, at).join(' ') : '');
   let shown: string | null = null;
   /** A key held down: the positions go by without an animation each. */

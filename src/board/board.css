@@ -203,6 +203,60 @@
 .cb-pieces {
   z-index: 2;
 }
+/*
+ * What I draw with the right button: above the pieces, which show through.
+ * The opacities come from the board's colours (`alphasFor`): higher where a
+ * shape would not read, never thicker.
+ */
+.cb-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.cb-arrow path {
+  fill-opacity: var(--arrow-fill, 0.58);
+  stroke-opacity: var(--arrow-line, 0.55);
+  stroke-linejoin: round;
+}
+.cb-arrow .fill stop {
+  stop-color: #15171a;
+}
+.cb-arrow .line stop {
+  stop-color: #f5f5ec;
+}
+.cb-arrow.alt path {
+  fill-opacity: var(--arrow2-fill, 0.72);
+  stroke-opacity: var(--arrow2-line, 0.5);
+}
+.cb-arrow.alt .fill stop {
+  stop-color: #fbfbf2;
+}
+.cb-arrow.alt .line stop {
+  stop-color: #15171a;
+}
+.cb-ring circle {
+  fill: none;
+}
+.cb-ring .ring {
+  stroke: #15171a;
+  stroke-opacity: var(--ring, 0.55);
+}
+.cb-ring .hair {
+  stroke: #f5f5ec;
+  stroke-opacity: var(--ring-line, 0);
+}
+.cb-ring.alt .ring {
+  stroke: #fbfbf2;
+  stroke-opacity: var(--ring2, 0.72);
+}
+.cb-ring.alt .hair {
+  stroke: #15171a;
+  stroke-opacity: var(--ring2-line, 0.5);
+}
 .cb-fx,
 .cb-veil {
   z-index: 3;

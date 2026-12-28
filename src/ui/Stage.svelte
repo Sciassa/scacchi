@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
 
   import { Board } from '../board/Board';
+  import { attachDrawing } from '../board/draw';
   import { frameFor, type Arrangement, type Frame } from './frame';
   import { stage, travel, travelsWithBoard } from './stage.svelte';
 
@@ -20,7 +21,10 @@
     const board = new Board(host, { label: 'Scacchiera' });
     stage.board = board;
     const forget = travelsWithBoard(box);
+    // Arrows and circles with the right button, on every screen that shows this board.
+    const undraw = attachDrawing(board);
     return () => {
+      undraw();
       forget();
       board.destroy();
       stage.board = undefined;
