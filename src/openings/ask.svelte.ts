@@ -297,9 +297,13 @@ export const search: {
 let searching: AbortController | null = null;
 
 function stopSearch(): void {
+  // Whether a search is going on is asked to `searching`, not to `search.state`: this is also called
+  // while a screen is taken away, and there Svelte answers with the state of a moment before. Reading
+  // it, a search just begun was cut and left «looking» for ever.
+  const going = searching !== null;
   searching?.abort();
   searching = null;
-  if (search.state === 'looking') {
+  if (going) {
     search.state = 'idle';
     search.key = '';
   }

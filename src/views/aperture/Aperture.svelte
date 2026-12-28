@@ -19,11 +19,13 @@
   const color = $derived(place.color);
   const path = $derived(place.path);
 
-  // Leaving the section, or being shut out of it: nothing of ours stays in the queue.
+  // Being shut out of the section, or leaving it: nothing of ours stays in the queue. Two effects: were
+  // `leave` also what the first one does before running again, the section opening again (after a game,
+  // or when the state of the account becomes known) would cut the search its screen has just begun.
   $effect(() => {
     if (!open || mode !== 'ways') leave();
-    return leave;
   });
+  $effect(() => leave);
 </script>
 
 {#if !open}
