@@ -134,3 +134,44 @@ export function clockText(centis: number): string {
   const seconds = String(total % 60).padStart(2, '0');
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
 }
+
+/** Room the words of the line take, in rem: the names of the two sides, the name of a phase, a line of text. */
+const SIDE_WORDS = 9;
+const PHASE_WORDS = 5.6;
+const TEXT = 0.95;
+
+/**
+ * Where the name of each phase is written, in rem from the top of the
+ * picture: on the first line if it is free, else on the last, else on the
+ * first free one in between; `end` when it stands before its line. Free of the names of the two sides, of the other
+ * phase and of the symbols, which are drawn over the words.
+ */
+export function placePhases(
+  line: Pick<Timeline, 'phases' | 'marks'>,
+  room: { readonly wide: number; readonly high: number; readonly captions: boolean },
+): { readonly x: number; readonly label: string; readonly end: boolean; readonly top: number }[] {
+  type Box = readonly [left: number, right: number, top: number, bottom: number];
+  const last = Math.max(0, room.high - TEXT - 0.2);
+  const taken: Box[] = line.marks.map((mark) => {
+    const half = mark.mine ? 0.95 : 0.4;
+    const [x, y] = [mark.x * room.wide, mark.y * room.high];
+    return [x - half, x + half, y - half, y + half];
+  });
+  if (room.captions) taken.push([0, SIDE_WORDS, 0, TEXT], [0, SIDE_WORDS, last, room.high]);
+  const rows = [0, last];
+  for (let top = TEXT + 0.2; top < last - TEXT; top += TEXT + 0.2) rows.push(top);
+  return line.phases.map((phase) => {
+    const at = phase.x * room.wide;
+    // After its line, unless the edge is near or there is no free place there: then before it.
+    const sides = [false, true].filter((end) => (end ? at >= PHASE_WORDS : at + PHASE_WORDS <= room.wide && phase.x <= 0.85));
+    const places = (sides.length > 0 ? sides : [phase.x > 0.5]).flatMap((end) => rows.map((top) => ({ end, top })));
+    const boxAt = ({ end, top }: { end: boolean; top: number }): Box => [end ? at - PHASE_WORDS : at, end ? at : at + PHASE_WORDS, top, top + TEXT];
+    const meets = (place: { end: boolean; top: number }): number => {
+      const box = boxAt(place);
+      return taken.filter((other) => box[0] < other[1] && box[1] > other[0] && box[2] < other[3] && box[3] > other[2]).length;
+    };
+    const best = places.reduce((found, place) => (meets(place) < meets(found) ? place : found));
+    taken.push(boxAt(best));
+    return { x: phase.x, label: phase.label, ...best };
+  });
+}

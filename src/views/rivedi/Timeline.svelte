@@ -6,8 +6,9 @@
    * transform.
    */
   import { KINDS } from '../../board/kinds';
+  import { remFor } from '../../ui/frame';
   import KindGlyph from '../../ui/KindGlyph.svelte';
-  import { plyAt, xOf, type Timeline } from '../../review/timeline';
+  import { placePhases, plyAt, xOf, type Timeline } from '../../review/timeline';
 
   interface Props {
     line: Timeline;
@@ -24,6 +25,10 @@
 
   let { line, ply, label, onpick, veiled = false, waiting = false }: Props = $props();
   let track: HTMLDivElement;
+  /** Its width in pixels, and in rem: words that would meet on the line make room for each other. */
+  let wide = $state(0);
+  const rem = $derived(wide > 0 ? remFor(window.innerWidth, window.innerHeight) : 16);
+  const rems = $derived(wide / rem);
   let hover: number | null = $state(null);
   let held = false;
 
@@ -47,6 +52,14 @@
 
   const barWidth = $derived(Math.max(1.4, Math.min(9, (1000 / Math.max(1, line.plies)) * 0.46)));
   const cursor = $derived(ply < 0 ? null : xOf(ply, line.plies));
+  /** The height of the picture of the advantage, in pixels. */
+  let high = $state(0);
+  /** In one column the names of the two sides are not written. */
+  const captions = $derived(line.line !== null && !(wide > 0 && document.documentElement.classList.contains('narrow-layout')));
+  const phases = $derived(placePhases(line, { wide: rems, high: high / rem, captions }));
+  /** A number under the line gives way to the name of the move that stands on it. */
+  const covered = (x: number): boolean =>
+    [ply, hover ?? -1].some((at) => at >= 0 && Math.abs(xOf(at, line.plies) - x) * rems < label(at).length * 0.3 + 1.8);
   const text = $derived(ply < 0 ? 'Posizione iniziale' : `${label(ply)}${line.marks.filter((m) => m.ply === ply).map((m) => `, ${KINDS[m.kind].label}`).join('')}`);
 </script>
 
@@ -54,6 +67,7 @@
   <div
     class="track"
     bind:this={track}
+    bind:clientWidth={wide}
     role="slider"
     tabindex="0"
     aria-label="Mosse della partita"
@@ -68,7 +82,7 @@
     onpointercancel={up}
     onpointerleave={() => (hover = null)}
   >
-    <div class="chart">
+    <div class="chart" bind:clientHeight={high}>
       {#if line.line}
         <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
           <defs>
@@ -86,8 +100,8 @@
       {:else}
         <span class="caption none">{waiting ? 'L’analisi è partita: la linea del vantaggio si disegna qui.' : 'Senza un’analisi qui c’è solo il tempo di ogni mossa.'}</span>
       {/if}
-      {#each line.phases as phase (phase.label)}
-        <span class={['phase', { end: phase.x > 0.85 }]} style:left="{phase.x * 100}%"><span>{phase.label}</span></span>
+      {#each phases as phase (phase.label)}
+        <span class={['phase', { end: phase.end }]} style:left="{phase.x * 100}%" style:padding-top="{phase.top}rem"><span>{phase.label}</span></span>
       {/each}
       {#each line.marks as mark (`${mark.ply}${mark.kind}`)}
         <span class={['mark', { theirs: !mark.mine, on: mark.ply === ply }]} data-kind={mark.kind} style:left="{mark.x * 100}%" style:top="{mark.y * 100}%">
@@ -108,7 +122,7 @@
     </div>
     <div class="ticks" aria-hidden="true">
       {#each line.ticks as tick (tick.label)}
-        <span style:left="{tick.x * 100}%">{tick.label}</span>
+        <span class={{ covered: covered(tick.x) }} style:left="{tick.x * 100}%">{tick.label}</span>
       {/each}
     </div>
     {#if hover !== null && hover !== ply}
@@ -244,6 +258,9 @@
     font-stretch: 88%;
     line-height: 1.5rem;
     transform: translateX(-50%);
+  }
+  .ticks .covered {
+    visibility: hidden;
   }
   /* The move on the board: one line through everything, and its name below. */
   .cursor {

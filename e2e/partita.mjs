@@ -1423,6 +1423,25 @@ await group('Looking back at the moves already played', async () => {
   await playLine(page, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'f8c5'], 'white', g);
   const sentBefore = sent(g).length;
 
+  // The board was touched with the mouse: the arrows walk through the moves, and no ring of the focus shows up.
+  const ring = () => page.locator('.stage .cb').evaluate((el) => (el === document.activeElement ? `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth}` : 'no focus'));
+  const quiet = await point(page, 'a4');
+  await page.mouse.click(quiet.x, quiet.y);
+  await page.keyboard.press('ArrowLeft');
+  await at(5);
+  check('a board touched with the mouse: no ring with the arrows', (await ring()).startsWith('none'), await ring());
+  await page.keyboard.press('ArrowRight');
+  await at('');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  check('a board reached with Tab: the ring is there', (await ring()) === 'solid 2px', await ring());
+  await page.mouse.click(quiet.x, quiet.y);
+  await page.keyboard.press('ArrowLeft');
+  await at(5);
+  check('…and goes at the first touch', (await ring()).startsWith('none'), await ring());
+  await page.keyboard.press('ArrowRight');
+  await at('');
+
   await page.keyboard.press('ArrowLeft');
   check('←: the move before is on the board', (await at(5)) && (await shows(5)));
   check('looking back: it says where, with the way back', (await says(page, 'Mossa 5 di 6')) && (await page.getByRole('button', { name: 'Torna alla partita' }).isVisible()));

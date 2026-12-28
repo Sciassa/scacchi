@@ -313,6 +313,68 @@ export const measureLayout = (page) =>
   };
 });
 
+/**
+ * Text that cannot be read whole because something stands on it: a control or
+ * another text over it, the end of its zone, or a box that hides what does not
+ * fit. What a box lets scroll is not lost, as long as the text can be reached.
+ */
+export const measureCovered = (page) =>
+  page.evaluate(() => {
+    const found = new Set();
+    const texts = [];
+    const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement;
+      if (!node.textContent.trim() || !shown(el) || el.closest('.cb, .sr-only, .skip, .clock, .thumb, .mark')) continue;
+      if (el.title && getComputedStyle(el).textOverflow === 'ellipsis') continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const name = node.textContent.trim().replace(/\s+/g, ' ').slice(0, 40);
+      for (const rect of range.getClientRects()) {
+        if (rect.width < 1) continue;
+        // The letters themselves: a line is taller than what is written on it.
+        let box = { left: rect.left, right: rect.right, top: rect.top + rect.height * 0.22, bottom: rect.bottom - rect.height * 0.22 };
+        for (let up = el; up && up !== document.body; up = up.parentElement) {
+          const style = getComputedStyle(up);
+          if (style.overflowY === 'visible' && style.overflowX === 'visible') continue;
+          const room = up.getBoundingClientRect();
+          const scrolls = /auto|scroll/.test(style.overflowY);
+          if (!scrolls && (box.bottom > room.bottom + 1 || box.top < room.top - 1)) found.add(`${name} (hidden by its box)`);
+          box = { ...box, top: Math.max(box.top, room.top), bottom: Math.min(box.bottom, room.bottom) };
+        }
+        if (box.bottom - box.top < 1) continue;
+        const zone = el.closest('.zone');
+        if (zone && box.bottom > zone.getBoundingClientRect().bottom + 1) found.add(`${name} (below its zone)`);
+        if (!document.documentElement.classList.contains('narrow-layout') && box.bottom > innerHeight + 1) found.add(`${name} (below the window)`);
+        texts.push({ el, name, ...box });
+      }
+    }
+    const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    // The symbols on the line of the game are drawn over it: they must not stand on its words.
+    for (const mark of [...document.querySelectorAll('.timeline .mark')].filter(shown)) {
+      for (const text of texts) if (!text.el.closest('.mark') && meet(text, mark.firstElementChild.getBoundingClientRect())) found.add(`${text.name} (under a symbol)`);
+    }
+    const controls = [...document.querySelectorAll('main :is(button, a, input, select, [role=slider])')].filter((el) => shown(el) && !el.closest('.cb'));
+    for (const text of texts) {
+      for (const control of controls) {
+        if (control.contains(text.el) || text.el.contains(control)) continue;
+        // A control inside a box that scrolls ends where the box ends.
+        let box = control.getBoundingClientRect();
+        for (let up = control.parentElement; up && up !== document.body; up = up.parentElement) {
+          if (getComputedStyle(up).overflowY === 'visible') continue;
+          const room = up.getBoundingClientRect();
+          box = { left: box.left, right: box.right, top: Math.max(box.top, room.top), bottom: Math.min(box.bottom, room.bottom) };
+        }
+        if (meet(text, box)) found.add(`${text.name} (under «${(control.getAttribute('aria-label') ?? control.innerText ?? '').trim().slice(0, 24)}»)`);
+      }
+    }
+    for (let i = 0; i < texts.length; i++) {
+      for (let j = i + 1; j < texts.length; j++) if (texts[i].el !== texts[j].el && meet(texts[i], texts[j])) found.add(`${texts[i].name} (over «${texts[j].name.slice(0, 24)}»)`);
+    }
+    return [...found];
+  });
+
 /** Reports the measures of a screen as checks. */
 export function reportLayout(name, w, h, seen, { board = 0.9 } = {}) {
   check(`${name} ${w}×${h}: no horizontal overflow`, !seen.overflow);

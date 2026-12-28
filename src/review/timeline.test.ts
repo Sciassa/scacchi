@@ -9,7 +9,7 @@ import raw from '../demo/sample/games.json';
 import { judgeAttempt } from './find';
 import { readGame, type StoredGame } from './game';
 import { colorAt, judgments, timeSpent } from './reading';
-import { clockText, plyAt, thinkText, timelineOf, valueAt, xOf } from './timeline';
+import { clockText, placePhases, plyAt, thinkText, timelineOf, valueAt, xOf } from './timeline';
 
 const games = (raw as unknown[]).map((game) => readGame(game, '@me')).filter((game): game is StoredGame => game !== null);
 
@@ -32,6 +32,29 @@ describe('the line of the game', () => {
       }
       expect(line.marks.some((mark) => mark.kind === 'mate')).toBe(game.status === 'mate');
     }
+  });
+
+  it('writes the names of the phases where no symbol and no other word stands', () => {
+    let named = 0;
+    for (const [wide, high] of [[133, 7.5], [98, 7], [82, 6.5]] as const) {
+      for (const game of games) {
+        const line = timelineOf(game);
+        const placed = placePhases(line, { wide, high, captions: line.line !== null });
+        expect(placed.map((phase) => phase.label)).toEqual(line.phases.map((phase) => phase.label));
+        for (const phase of placed) {
+          const left = phase.x * wide - (phase.end ? 5.6 : 0);
+          expect(phase.top).toBeGreaterThanOrEqual(0);
+          expect(phase.top + 0.95).toBeLessThanOrEqual(high);
+          for (const mark of line.marks) {
+            const half = mark.mine ? 0.95 : 0.4;
+            const over = Math.abs(mark.x * wide - (left + 2.8)) < half + 2.8 && Math.abs(mark.y * high - (phase.top + 0.475)) < half + 0.475;
+            expect(over, `${game.id} ${phase.label} at ${wide}`).toBe(false);
+          }
+          named++;
+        }
+      }
+    }
+    expect(named).toBeGreaterThan(50);
   });
 
   it('draws one point per evaluated move, from left to right', () => {

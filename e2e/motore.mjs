@@ -504,7 +504,7 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   const summary = await words(page);
   check('its numbers are there at once, and they are of Lichess', /La tua precisione/.test(summary) && /secondo Lichess|Lichess non segnala|momento da rivedere/.test(summary), summary);
   check('the engine starts by itself, only for what Lichess does not give', await settles(() => engines(page) >= 1, 15_000), String(engines(page)));
-  check('the labels arrive, and say whose they are', await settles(async () => /Secondo Stockfish/.test(await words(page)), 180_000), await words(page));
+  check('the labels arrive, and say whose they are', await settles(async () => /Secondo Stockfish/.test(await right(page)), 180_000), await right(page));
   check('my Geniale is among them', (await page.locator('.praised button', { hasText: '25. Axg6' }).count()) === 1, await page.locator('.praised').innerText().catch(() => ''));
   check('when they are found the engines are closed', await settles(() => engines(page) === 0, 10_000), String(engines(page)));
 
@@ -540,7 +540,7 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   await page.reload();
   await settles(() => review(page, LABELS).isVisible(), 8000);
   await page.keyboard.press('Home');
-  check('after a reload the labels are there', await settles(async () => /Secondo Stockfish/.test(await words(page)), 5000), await words(page));
+  check('after a reload the labels are there', await settles(async () => /Secondo Stockfish/.test(await right(page)), 5000), await right(page));
   await sleep(2500);
   check('and nothing is asked of an engine again', engines(page) === 0 && (await asked(page)).length === before && (await order(page)).length === 0, `${engines(page)} ${(await asked(page)).length - before}`);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
