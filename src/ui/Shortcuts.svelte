@@ -8,13 +8,13 @@
     { keys: ['1', '…', '6'], does: 'Cambia sezione' },
     { keys: ['F'], does: 'Schermo intero' },
     { keys: ['?'], does: 'Mostra questo elenco' },
-    { keys: ['Esc'], does: 'Chiudi una finestra o annulla una promozione' },
-    { keys: ['←', '↑', '↓', '→'], does: 'Sulla scacchiera: sposta il cursore' },
-    { keys: ['Invio'], does: 'Sulla scacchiera: prendi il pezzo, poi posalo' },
-    { keys: ['←', '→'], does: 'In una partita rivista o osservata: mossa prima, mossa dopo' },
-    { keys: ['Spazio'], does: 'In una partita rivista: falla scorrere' },
+    { keys: ['Esc'], does: 'Chiudi una finestra, annulla, torna alla partita' },
+    { keys: ['←', '→'], does: 'Mossa prima, mossa dopo: in partita, in Rivedi, Aperture e Osserva' },
+    { keys: ['↑', '↓'], does: 'Prima e ultima posizione (anche Inizio e Fine)' },
+    { keys: ['Spazio'], does: 'Fai scorrere le mosse, o ferma' },
+    { keys: ['Maiusc', '←', '→'], does: 'In Rivedi: la seconda scacchiera (Maiusc e Spazio la ferma)' },
+    { keys: ['Tab', 'Invio'], does: 'Sulla scacchiera: frecce per le case, Invio prende e posa' },
     { keys: ['Invio'], does: 'In un esercizio finito: passa al prossimo' },
-    { keys: ['←'], does: 'In un’apertura: una mossa indietro' },
   ];
 
   $effect(() => {

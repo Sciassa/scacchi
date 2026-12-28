@@ -58,6 +58,8 @@ A 240 Hz un fotogramma dura 4,17 ms. Il browser disegna alla frequenza del monit
 - **Colonna del tempo.** Una sfumatura alta quanto la finestra che scorre con `translateY` dentro un ritaglio: una sola animazione lineare per tutto il tempo rimasto, niente aggiornamenti a ogni fotogramma. Con le animazioni spente fa un passo al secondo.
 - **Colori e sfondi non hanno transizioni**, nemmeno al passaggio del mouse: cambiano subito. Per sfumare un cambio di stato usa l'opacità.
 - **Durante una partita dal vivo la luce mostra solo il tempo.** Niente colore di giudizio, niente lampo. Vedi `fair-play`.
+- **Ciò che scorre da solo segue il ritmo scelto.** Una linea di mosse che si riproduce (seconda scacchiera di Rivedi, partita rivista, studio di una linea, risposte dell'avversario in Allenati) aspetta `paced(ms)` di `ui/pace.svelte.ts`: «Lenta» il doppio, «Veloce» la metà. Un'attesa che copre un effetto usa `unhurried`: mai più corta dell'effetto. Si ferma, si riprende e si scorre a mano con `ui/Transport.svelte`; un passo a mano mette in pausa; con le animazioni spente niente parte da solo.
+- **Un tasto tenuto premuto non accumula animazioni.** Le ripetizioni del tasto (`held` di `navKey`) mettono la posizione con `setPosition`, senza `play`.
 
 ## Effetti
 

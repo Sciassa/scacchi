@@ -145,7 +145,7 @@ async function mine(page, uci, { drag = false, g = game() } = {}) {
     const state = await page
       .evaluate(() => ({
         marks: [...document.querySelectorAll('.stage .cb-sq')].filter((el) => el.className.trim() !== 'cb-sq' && !/^cb-sq (light|dark)$/.test(el.className.trim())).map((el) => el.className).slice(0, 6),
-        shown: document.querySelectorAll('.moves b').length,
+        shown: document.querySelectorAll('.moves .mv').length,
         side: document.querySelector('.stage .cb')?.getAttribute('data-side'),
         right: document.querySelector('.zone.right')?.innerText.replace(/\n+/g, ' | ').slice(0, 300),
         notice: document.querySelector('.notice')?.innerText,
@@ -159,7 +159,7 @@ async function mine(page, uci, { drag = false, g = game() } = {}) {
 /** The opponent plays, and the list of moves shows it. */
 async function theirs(page, uci, g = game()) {
   fake.move(g.id, uci);
-  const ok = await settles(async () => (await page.locator('.moves b').count()) === g.moves.length, 8000);
+  const ok = await settles(async () => (await page.locator('.moves .mv').count()) === g.moves.length, 8000);
   if (!ok) throw new Error(`their move ${uci} did not reach the screen`);
 }
 /** Plays a whole line: our moves on the board, theirs from Lichess. */
@@ -335,7 +335,7 @@ await group('Premove: legal, illegal, cancelled, promotion', async () => {
   await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
   await settles(() => fake.seeks.size === 1, 6000);
   g = fake.pair({ color: 'white', moves: GAME_WHITE.slice(0, 7) });
-  await settles(async () => (await page.locator('.moves b').count()) === 7, 6000);
+  await settles(async () => (await page.locator('.moves .mv').count()) === 7, 6000);
   await clickMove(page, 'g7', 'h8');
   check('promotion: the premove is marked, and no piece is asked', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2) && (await page.locator('.cb-promo').count()) === 0);
   await theirs(page, 'c8f5', g);
@@ -427,7 +427,7 @@ await group('A move Lichess refuses comes back', async () => {
   await clickMove(page, 'g1', 'f3');
   check('refused: the player is told why', await says(page, 'Lichess non ha accettato la mossa: non è il tuo turno'));
   check('refused: the piece is back where Lichess has it', await agrees(page, g));
-  check('refused: the list of moves is the one of Lichess', (await page.locator('.moves b').count()) === 2);
+  check('refused: the list of moves is the one of Lichess', (await page.locator('.moves .mv').count()) === 2);
   await mine(page, 'g1f3');
   check('refused: the same move can be played again', g.moves[2] === 'g1f3' && (await agrees(page, g)));
   check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
@@ -444,7 +444,7 @@ await group('A stream of the game that hangs is opened again', async () => {
   fake.stall('game');
   // The opponent moves, and nothing tells us.
   fake.move(g.id, 'e7e5');
-  const back = await settles(async () => (await page.locator('.moves b').count()) === 2, 21_000);
+  const back = await settles(async () => (await page.locator('.moves .mv').count()) === 2, 21_000);
   check('hung stream: opened again within 20 seconds', back && Date.now() - at <= 20_000, `${Date.now() - at} ms`);
   check('hung stream: one new connection, the old one closed', fake.calls(/GET \/api\/board\/game\/stream/).length === opened + 1 && fake.open('game').length === 1);
   check('hung stream: the board has the move that was missed', await agrees(page, g));
@@ -462,7 +462,7 @@ await group('The page is reloaded, closed and reopened in the middle of a game',
   check('reload: the game comes back by itself', await onTable(page));
   check('reload: Black at the bottom', (await page.locator('.stage .cb').getAttribute('data-side')) === 'black');
   check('reload: the position is the one of Lichess', await agrees(page, g));
-  check('reload: the moves are all there', await settles(async () => (await page.locator('.moves b').count()) === 9));
+  check('reload: the moves are all there', await settles(async () => (await page.locator('.moves .mv').count()) === 9));
   const near = (shown, ms) => {
     const [m, s] = shown.split(':').map(Number);
     return Math.abs((m * 60 + s) * 1000 - ms) <= 1500;
@@ -816,7 +816,7 @@ await group('Draw, takeback, time, an opponent who leaves, and the other endings
   check('takeback: our request is on Lichess and on screen', await settles(() => g.takeback === 'white') && (await says(page, 'Hai chiesto di riprendere la mossa')));
   fake.opponent(g.id).proposeTakeback();
   check('takeback accepted: the move is gone from Lichess', g.moves.length === 2);
-  check('takeback accepted: the board and the list follow', (await agrees(page, g)) && (await settles(async () => (await page.locator('.moves b').count()) === 2)));
+  check('takeback accepted: the board and the list follow', (await agrees(page, g)) && (await settles(async () => (await page.locator('.moves .mv').count()) === 2)));
   check('takeback accepted: it is our turn again', await settles(async () => (await title(page)).startsWith('Tocca a te')));
   await mine(page, 'b1c3');
   await theirs(page, 'g8f6');
@@ -828,7 +828,7 @@ await group('Draw, takeback, time, an opponent who leaves, and the other endings
   fake.opponent(g.id).proposeTakeback();
   await settles(() => asks.isVisible());
   await asks.getByRole('button', { name: 'Accetta' }).click();
-  check('takeback: accepted, their move is gone', await settles(() => g.moves.length === 3) && (await agrees(page, g)) && (await settles(async () => (await page.locator('.moves b').count()) === 3)));
+  check('takeback: accepted, their move is gone', await settles(() => g.moves.length === 3) && (await agrees(page, g)) && (await settles(async () => (await page.locator('.moves .mv').count()) === 3)));
   await theirs(page, 'b8c6');
 
   // The draw, accepted.
@@ -885,7 +885,7 @@ await group('Draw, takeback, time, an opponent who leaves, and the other endings
   // Stalemate, played on the board (the shortest one known).
   const STALEMATE = ['e2e3', 'a7a5', 'd1h5', 'a8a6', 'h5a5', 'h7h5', 'h2h4', 'a6h6', 'a5c7', 'f7f6', 'c7d7', 'e8f7', 'd7b7', 'd8d3', 'b7b8', 'd3h7', 'b8c8', 'f7g6'];
   g = await next({ color: 'white', moves: STALEMATE });
-  await settles(async () => (await page.locator('.moves b').count()) === STALEMATE.length, 6000);
+  await settles(async () => (await page.locator('.moves .mv').count()) === STALEMATE.length, 6000);
   await mine(page, 'c8e6', { g });
   check('stalemate: "Patta", by stalemate', await settles(async () => /Patta[\s\S]*Stallo/.test(await result(page))), await result(page).catch(() => ''));
 
@@ -1061,7 +1061,7 @@ await group('A whole game on a slow and irregular network', async () => {
     await clickMove(page, uci.slice(0, 2), uci.slice(2, 4));
     if (uci[4]) await page.locator('.cb-promo').getByRole('button', { name: PROMOTION[uci[4]] }).click();
     // The piece is on its square at once, long before Lichess has the move.
-    const shown = await settles(async () => (await page.locator('.moves b').count()) === before + 1, 140);
+    const shown = await settles(async () => (await page.locator('.moves .mv').count()) === before + 1, 140);
     if (shown && g.moves.length === before) instant++;
     if (!(await settles(() => g.moves.length === before + 1, 8000))) throw new Error(`move ${uci} did not arrive`);
   }
@@ -1328,6 +1328,168 @@ await group('The demo, with an account and without', async () => {
   await anon.context.close();
 });
 
+await group('Looking back at the moves already played', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'white' });
+  const past = page.locator('.past');
+  const viewing = () => past.getAttribute('data-viewing');
+  const at = (n) => settles(async () => (await viewing()) === String(n), 3000);
+  const shows = (count) => settles(async () => JSON.stringify(await pieces(page)) === JSON.stringify(piecesOf(position(g.moves.slice(0, count)))), 4000);
+  const here = () => page.locator('.moves .here').innerText();
+  const engines = () => page.workers().filter((w) => /stockfish/.test(w.url())).length;
+  // Everything asked of Lichess from here on must be of the game: its moves, its actions, its stream.
+  const from = fake.log.length;
+  const hitsFrom = app.hits.length;
+  const helpers = () => fake.log.slice(from).filter((e) => !/^\/api\/(board\/game\/|stream\/event)/.test(e.path)).map((e) => `${e.method} ${e.path}`);
+
+  check('before the first move there is nothing to look back at', (await past.getByRole('button', { name: 'Mossa precedente' }).isDisabled()) && (await viewing()) === '');
+  await playLine(page, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'f8c5'], 'white', g);
+  const sentBefore = sent(g).length;
+
+  await page.keyboard.press('ArrowLeft');
+  check('←: the move before is on the board', (await at(5)) && (await shows(5)));
+  check('looking back: it says where, with the way back', (await says(page, 'Mossa 5 di 6')) && (await page.getByRole('button', { name: 'Torna alla partita' }).isVisible()));
+  check('looking back: the move on the board stands out in the list', (await here()) === 'Ac4' && (await page.locator('.moves [aria-current=step]').count()) === 1);
+  await page.screenshot({ path: `${SHOTS}/lichess-indietro.png` });
+  await page.keyboard.press('ArrowLeft');
+  check('← again: one more', (await at(4)) && (await shows(4)));
+  await page.keyboard.press('ArrowRight');
+  check('→: one forward', (await at(5)) && (await shows(5)));
+  await page.keyboard.press('ArrowUp');
+  check('↑: the starting position', (await at(0)) && (await shows(0)) && (await says(page, 'Posizione iniziale')));
+  await page.keyboard.press('ArrowDown');
+  check('↓: back to the game as it is', (await at('')) && (await shows(6)) && (await page.getByRole('button', { name: 'Torna alla partita' }).count()) === 0);
+  await page.keyboard.press('Home');
+  check('Inizio: the starting position', await at(0));
+  await page.keyboard.press('End');
+  check('Fine: the position of the game', (await at('')) && (await shows(6)));
+  await page.locator('.moves .mv').nth(2).click();
+  check('a move of the list can be clicked', (await at(3)) && (await shows(3)) && (await here()) === 'Cf3');
+  await past.getByRole('button', { name: 'Mossa precedente' }).click();
+  check('small buttons: back', (await at(2)) && (await shows(2)));
+  await past.getByRole('button', { name: 'Mossa successiva' }).click();
+  check('small buttons: forward', await at(3));
+  await past.getByRole('button', { name: 'Posizione iniziale' }).click();
+  check('small buttons: the start', await at(0));
+  await past.getByRole('button', { name: 'Ultima posizione' }).click();
+  check('small buttons: the game', (await at('')) && (await shows(6)));
+
+  // Nothing is ever played from a position of the past.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await at(4);
+  await clickMove(page, 'd2', 'd3');
+  check('a touch on the board while looking back: the game comes back', (await at('')) && (await shows(6)));
+  await sleep(400);
+  check('…and nothing is played, nothing is sent', sent(g).length === sentBefore && g.moves.length === 6 && (await page.locator('.cb-sq.dot').count()) === 0, `${sent(g).length} ${g.moves.join(' ')}`);
+  await page.keyboard.press('ArrowLeft');
+  await at(5);
+  await dragMove(page, 'd2', 'd4');
+  await sleep(400);
+  check('a drag from a position of the past plays nothing either', (await at('')) && sent(g).length === sentBefore && g.moves.length === 6 && (await shows(6)));
+  await page.keyboard.press('ArrowLeft');
+  await at(5);
+  await page.keyboard.press('Escape');
+  check('Esc: back to the game', await at(''));
+
+  // The clocks, the light and the title go on while I look back.
+  await page.keyboard.press('ArrowUp');
+  await at(0);
+  const clockThen = await digits(page, 'mine');
+  check('looking back: the clock goes on', await settles(async () => (await digits(page, 'mine')) !== clockThen, 3000));
+  check('looking back: the title still says it is my move', (await title(page)).includes('Tocca a te'), await title(page));
+  await page.keyboard.press('End');
+  await at('');
+
+  // The opponent moves while I look back: the game comes back by itself, with the move.
+  await mine(page, 'd2d3');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  check('looking back during their turn', (await at(4)) && (await shows(4)));
+  await theirs(page, 'g8f6');
+  check('their move while I look back: the game is back, with the move', (await at('')) && (await agrees(page, g)) && (await here()) === 'Cf6');
+
+  // A move chosen in advance stays valid while I look back, and is played once.
+  await mine(page, 'b1c3');
+  await clickMove(page, 'c1', 'g5');
+  check('premove: marked', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  check('premove while looking back: not drawn on a position of the past', (await at(7)) && (await settles(async () => (await page.locator('.cb-sq.pre').count()) === 0)));
+  const before = sent(g).length;
+  fake.move(g.id, 'd7d6');
+  check('premove while looking back: it is played as soon as they move', await settles(() => g.moves.length === 11 && g.moves[10] === 'c1g5', 5000), g.moves.join(' '));
+  check('premove while looking back: played once', sent(g).length === before + 1 && sent(g).at(-1) === 'c1g5');
+  check('premove while looking back: the game is on the board again', (await at('')) && (await agrees(page, g)) && (await page.locator('.cb-sq.pre').count()) === 0);
+  // Taken back from the past: Esc first returns, then cancels.
+  await clickMove(page, 'h2', 'h3');
+  await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2);
+  await page.keyboard.press('ArrowLeft');
+  await at(10);
+  await page.keyboard.press('Escape');
+  check('Esc from the past returns and keeps the premove', (await at('')) && (await settles(async () => (await page.locator('.cb-sq.pre').count()) === 2)));
+  await page.keyboard.press('Escape');
+  check('Esc again takes the premove back', await settles(async () => (await page.locator('.cb-sq.pre').count()) === 0));
+  await theirs(page, 'h7h6');
+
+  // Keys while something is being typed are letters, not moves.
+  await page.keyboard.press('Control+k');
+  await page.locator('dialog[open] input').waitFor();
+  await page.keyboard.type('ape');
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'Home', 'ArrowUp']) await page.keyboard.press(key);
+  await sleep(300);
+  check('keys while typing in the search: the game does not move', (await viewing()) === '' && (await shows(12)));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await settles(async () => (await page.locator('dialog[open]').count()) === 0);
+  await page.getByRole('button', { name: /Chat/ }).click();
+  fake.opponent(g.id).chat('Ciao!');
+  await says(page, 'Ciao!');
+  check('the chat has no field to write in: it is only read', (await page.locator('.zone input, .zone textarea, .zone [contenteditable]').count()) === 0);
+
+  // An arrow pressed twenty times in a hurry, and one held down.
+  await page.evaluate(() => {
+    for (let i = 0; i < 20; i++) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+  });
+  check('← twenty times at once: the starting position, no further', (await at(0)) && (await shows(0)));
+  await page.keyboard.press('End');
+  await at('');
+  for (let i = 0; i < 20; i++) await page.keyboard.down('ArrowLeft');
+  await page.keyboard.up('ArrowLeft');
+  check('← held down: it runs to the start', (await at(0)) && (await shows(0)));
+  const moving = await page.evaluate(() => document.querySelector('.stage .cb').getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition) && a.playState === 'running').length);
+  check('← held down: no animations pile up', moving <= 2, String(moving));
+  for (let i = 0; i < 20; i++) await page.keyboard.down('ArrowRight');
+  await page.keyboard.up('ArrowRight');
+  check('→ held down: it stops at the game', (await at('')) && (await shows(12)));
+
+  // Fair play: looking back is looking at what was played, nothing more.
+  check('looking back: no engine, no request for help', engines() === 0 && helpers().length === 0 && !app.hits.slice(hitsFrom).some((hit) => /engine\/|stockfish/.test(hit)), `${engines()} ${helpers().join(', ')}`);
+  check('looking back: no judgement, no arrow, no evaluation on the screen', (await page.locator('.stage .cb [class*="k-"], .stage .cb .cb-badge, .eval, .cb-arrow').count()) === 0);
+
+  // It works on a finished game too, before Rivedi.
+  await page.getByRole('button', { name: 'Abbandona' }).click();
+  await page.getByRole('button', { name: 'Confermi? Abbandona' }).click();
+  await settles(async () => (await page.locator('.result').count()) === 1);
+  await page.keyboard.press('ArrowLeft');
+  check('after the end: the moves can still be looked at', (await at(11)) && (await shows(11)) && (await page.getByRole('button', { name: 'Torna alla fine' }).isVisible()));
+  await page.getByRole('button', { name: 'Torna alla fine' }).click();
+  check('after the end: back to the last position', (await at('')) && (await shows(12)));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+
+  // With the animations off the positions change at once, and the controls are there.
+  const calm = await start({ reducedMotion: 'reduce' });
+  const g2 = await paired(calm.page, { color: 'black' });
+  await theirs(calm.page, 'e2e4', g2);
+  await mine(calm.page, 'e7e5', { g: g2 });
+  await calm.page.keyboard.press('ArrowLeft');
+  check('reduced motion: looking back works', await settles(async () => (await calm.page.locator('.past').getAttribute('data-viewing')) === '1'));
+  check('reduced motion: the controls are there', (await calm.page.locator('.past').getByRole('button', { name: 'Mossa precedente' }).isVisible()) && (await calm.page.getByRole('button', { name: 'Torna alla partita' }).isVisible()));
+  await calm.context.close();
+});
+
 await group('Every new screen at every size', async () => {
   const names = { '2560x1080': true, '3440x1440': true, '1720x1080': true, '1920x1080': true, '1366x768': true, '390x844': true };
   for (const [w, h] of SIZES) {
@@ -1370,6 +1532,10 @@ await group('Every new screen at every size', async () => {
     await settles(async () => (await page.getByRole('button', { name: 'Reclama la vittoria' }).count()) === 1, 5000);
     await page.getByRole('button', { name: /Chat/ }).click();
     await shot('partita-piena');
+    await page.keyboard.press('ArrowLeft');
+    await settles(async () => (await page.locator('.past').getAttribute('data-viewing')) === '11');
+    await shot('partita-indietro');
+    await page.getByRole('button', { name: 'Torna alla partita' }).click();
     fake.opponent(g.id).resign();
     await settles(async () => (await page.locator('.result').count()) === 1);
     await settles(async () => (await result(page)).includes('punti'));

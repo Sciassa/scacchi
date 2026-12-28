@@ -14,7 +14,7 @@
   import { pathOf, restOf } from '../../openings/route';
   import { inDemo } from '../../lichess/who.svelte';
   import { allowed } from '../../play/assistance.svelte';
-  import { isTyping } from '../../ui/actions';
+  import { navKey, stepTo } from '../../ui/keys';
   import { fly } from '../../ui/fly';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
@@ -22,6 +22,7 @@
   import { hrefFor } from '../../ui/route';
   import { remember } from '../../ui/router.svelte';
   import { stage } from '../../ui/stage.svelte';
+  import Transport from '../../ui/Transport.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
   import { clockText, columnsFor, evalText, fullName, scoreOf, seenAt, squaresOf, type Player } from '../../watch/round';
   import { openRound, retryRound, swapOnWall, wall } from '../../watch/wall.svelte';
@@ -112,13 +113,11 @@
   });
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || !big || document.querySelector('dialog[open]')) return;
-    const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('[role=radiogroup]')) return;
-    const to = e.key === 'ArrowRight' ? ply + 1 : e.key === 'ArrowLeft' ? ply - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? big.ucis.length : null;
-    if (to === null) return;
+    if (!big) return;
+    const key = navKey(e);
+    if (!key || key.second || key.step === 'toggle') return;
     e.preventDefault();
-    show(to);
+    show(stepTo(key.step, ply, 0, big.ucis.length));
   }
 
   /* ---------- the wall fills the room it has ---------- */
@@ -257,6 +256,17 @@
             {/each}
           </ol>
           {@render player(big.white, 'white')}
+          <div class="steps">
+            <Transport
+              label="Le mosse della partita"
+              canBack={ply > 0}
+              canForward={!following}
+              onback={() => show(ply - 1)}
+              onforward={() => show(ply + 1)}
+              onstart={() => show(0)}
+              onend={() => show(Infinity)}
+            />
+          </div>
 
           <div class="foot">
             <p class="state" role="status">
@@ -418,6 +428,12 @@
   }
   .moves .here {
     font-weight: 760;
+  }
+  /* Through the moves of the large game: small, under the player at the bottom. */
+  .steps :global(.b.icon) {
+    width: 2.4rem;
+    min-height: 2.4rem;
+    border-radius: 0.7rem;
   }
   .foot {
     display: flex;

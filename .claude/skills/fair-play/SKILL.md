@@ -53,6 +53,8 @@ Le case di arrivo del pezzo toccato, l'ultima mossa, lo scacco, i pezzi catturat
 
 Non si può mostrare: giudizi sulle mosse, valutazione, pezzi minacciati o indifesi, nome dell'apertura con le statistiche, avvisi del tipo "attenzione".
 
+**Riguardare le mosse già giocate** si può, con le frecce, l'elenco o i pulsanti piccoli: sono posizioni della partita, che anche Lichess lascia scorrere. Nient'altro: nessuna richiesta, nessun motore, nessun giudizio, e da una posizione passata non si gioca mai (il primo tocco riporta alla posizione attuale). Lo prova `e2e/partita.mjs` («Looking back»).
+
 **La luce ai lati della scacchiera** durante una partita dal vivo mostra solo il tempo: niente colore di giudizio, niente lampo. Lo decide `allowedScene` in `src/ui/light.ts`, con i suoi test.
 
 ## Test obbligatori

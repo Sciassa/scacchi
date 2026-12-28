@@ -55,6 +55,18 @@ const PROMOTION_ROLES: readonly { role: Role; char: string; name: string }[] = [
  */
 const holders = new WeakMap<HTMLElement, { count: number; order: symbol[]; role: string | null }>();
 
+/**
+ * How the focus last moved: with Tab, or with the pointer. The arrows move a
+ * cursor over the squares only on a board that was reached with Tab (it then
+ * carries `data-keys`); on a board that was clicked they stay what they are
+ * everywhere else: one move back, one move on.
+ */
+let byTab = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => e.key === 'Tab' && (byTab = true), true);
+  window.addEventListener('pointerdown', () => (byTab = false), true);
+}
+
 export function attachInput(board: Board, options: InputOptions): () => void {
   const host = board.host;
   let selected: Square | null = null;
@@ -299,8 +311,13 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     return `${text}. ${wishing ? 'Qui puoi prenotare la mossa' : target.capture ? 'Qui puoi prendere' : 'Qui puoi muovere'}`;
   };
 
+  const onFocus = (): void => void host.toggleAttribute('data-keys', byTab);
+  const onBlur = (): void => host.removeAttribute('data-keys');
+  // A click on a board that had the keyboard: the hand has taken over.
+  const onAnyPointer = (): void => host.removeAttribute('data-keys');
+
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.target !== host || e.ctrlKey || e.metaKey || e.altKey || !heard()) return;
+    if (e.target !== host || e.ctrlKey || e.metaKey || e.altKey || !heard() || !host.hasAttribute('data-keys')) return;
     const step = ARROWS[e.key];
     if (step) {
       e.preventDefault();
@@ -363,6 +380,10 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   host.addEventListener('pointerdown', onPointerDown);
   host.addEventListener('keydown', onKeyDown);
   host.addEventListener('contextmenu', onContextMenu);
+  host.addEventListener('focus', onFocus);
+  host.addEventListener('blur', onBlur);
+  host.addEventListener('pointerdown', onAnyPointer, true);
+  if (document.activeElement === host) onFocus();
   const hold = holders.get(host) ?? { count: 0, order: [], role: host.getAttribute('role') };
   hold.count += 1;
   hold.order.push(me);
@@ -385,6 +406,9 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('keydown', onKeyDown);
     host.removeEventListener('contextmenu', onContextMenu);
+    host.removeEventListener('focus', onFocus);
+    host.removeEventListener('blur', onBlur);
+    host.removeEventListener('pointerdown', onAnyPointer, true);
     ring.remove();
     // The screen that leaves lets go after the one that arrives has taken the
     // board: what makes the board playable goes only with its last holder.
@@ -392,6 +416,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     if (hold.count > 0) return;
     holders.delete(host);
     host.classList.remove('cb-live-input');
+    host.removeAttribute('data-keys');
     if (hold.role) host.setAttribute('role', hold.role);
     host.removeAttribute('tabindex');
   };

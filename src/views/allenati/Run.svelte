@@ -41,7 +41,8 @@
   import { training } from '../../train/store.svelte';
   import { prepare, puzzlesAllowed, supply } from '../../train/supply.svelte';
   import { themeName } from '../../train/themes';
-  import { isTyping } from '../../ui/actions';
+  import { isTyping } from '../../ui/keys';
+  import { paced, unhurried } from '../../ui/pace.svelte';
   import { fly, FLY_MS } from '../../ui/fly';
   import Icon from '../../ui/Icon.svelte';
   import Retry from '../../ui/Retry.svelte';
@@ -159,7 +160,7 @@
         void board.play(puzzle.lead, 'good');
         phase = 'think';
       },
-      motion.calm ? 0 : 760,
+      motion.calm ? 0 : paced(760),
     );
   }
 
@@ -185,7 +186,7 @@
     void board.play(move, label ?? 'good', meta);
     if (label) stopLight = playLight(lightCues(label, motion.calm, 'judgement'));
     phase = 'solved';
-    if (outcome() === 'right') auto = setTimeout(() => void advance(), label === 'brilliant' ? 3600 : label ? 2600 : 1300);
+    if (outcome() === 'right') auto = setTimeout(() => void advance(), label ? unhurried(label === 'brilliant' ? 3600 : 2600) : paced(1300));
   }
 
   function refuse(move: NormalMove, text: string): void {
@@ -212,7 +213,7 @@
         void board.play(answer, 'good');
         phase = mistakes > 0 ? 'wrong' : 'think';
       },
-      motion.calm ? 0 : 520,
+      motion.calm ? 0 : paced(520),
     );
   }
 
@@ -259,7 +260,7 @@
         fine = true;
         said = '';
         phase = 'solved';
-        if (outcome() === 'right') auto = setTimeout(() => void advance(), 3200);
+        if (outcome() === 'right') auto = setTimeout(() => void advance(), unhurried(3200));
         return;
       }
       refuse(move, 'C’è di meglio: per Stockfish questa mossa perde più di 2 punti di probabilità di vittoria.');
