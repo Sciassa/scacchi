@@ -27,7 +27,7 @@
       who: 'Autori di Stockfish, Nathan Rugg e Chess.com',
       license: 'GPL 3.0',
       link: 'https://github.com/nmrugg/stockfish.js',
-      note: 'Analizza le partite finite, qui: l’edizione completa sul computer, la leggera sul telefono. Senza modifiche: il link porta al codice sorgente.',
+      note: 'Analizza le partite finite, qui. Senza modifiche: il link porta al codice sorgente.',
     },
     {
       what: 'chess-openings',

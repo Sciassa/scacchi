@@ -21,7 +21,7 @@ import { onDatabaseChange, recall, remember, table } from '../store/db';
 
 import { book, clearDesk, dirty, jobs, type Job, type Stage } from './desk';
 import { closeEngines, engines, openEngine } from './pool';
-import { editionNow, fetchFull, full } from './full.svelte';
+import { editionNow, fetchFull, full, lookForFull } from './full.svelte';
 import { editionOf, emptyRecord, ENGINE_VERSION, firstOver, needsEngine, progressOf, recordFor, spotsOf, usable, withEngine, type Edition, type EngineRecord, type Spot } from './record';
 import { analyseGame, positionKey, type Hooks } from './run';
 import type { Found } from './uci';
@@ -173,6 +173,11 @@ function next(): Job | null {
 
 /** Starts the next analysis, if one may start. */
 export async function pump(): Promise<void> {
+  // Which edition this browser holds must be known before a game is handed to one. Right after a reload
+  // it is not yet: asked too early the answer was «the light one», and a game the complete edition had
+  // begun started again from its first move. A look in the cache, no request; nothing below waits again
+  // before `running` is set, so two calls cannot start two games.
+  await lookForFull();
   if (running) {
     // A game on the screen does not wait behind one analysed in the background.
     if (running.background && next()?.background === false) running.yield = true;
