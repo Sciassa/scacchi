@@ -59,7 +59,7 @@ export function demoTransport(fallback?: Transport, events?: Transport): Transpo
   };
 }
 
-/** Forgets what was done in the demo: studies made, puzzles solved, analyses arrived. */
+/** Forgets what was done in the demo: puzzles solved, analyses arrived. */
 export function resetDemo(): void {
   localStorage.removeItem(KEY);
   loading = null;

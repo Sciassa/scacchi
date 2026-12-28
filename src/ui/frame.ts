@@ -48,8 +48,6 @@ export function arrangementOf(view: ViewId, rest: readonly string[]): Arrangemen
   if (view === 'rivedi') return rest.length > 0 ? 'review' : 'left';
   // Allenati opens on a proposal beside a large board; a run or an ending has the board in the middle.
   if (view === 'allenati') return rest.length > 0 && rest[0] !== 'tempo' ? 'centre' : 'left';
-  // Aperture keeps the board large beside the three columns; training the repertoire has it in the middle.
-  if (view === 'aperture') return rest[0] === 'repertorio' ? 'centre' : 'table';
   return ARRANGEMENT[view];
 }
 

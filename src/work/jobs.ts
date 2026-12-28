@@ -5,6 +5,7 @@
  * They only read and reshape what Lichess sent.
  */
 import { createNdjsonParser } from '../lichess/ndjson';
+import { buildCatalogue, type Catalogue, type RawCatalogue } from '../openings/catalogue';
 import { readGame, type StoredGame } from '../review/game';
 import { timeReport, type TimeReport } from '../train/time';
 import { readPgnStream } from '../watch/pgnStream';
@@ -77,6 +78,15 @@ export const JOBS = {
       },
     );
     return count;
+  },
+
+  /**
+   * The catalogue of the openings: the file is fetched here and every line replayed, so that the
+   * page receives it ready (names, moves as they are written, the positions each line passes through).
+   */
+  async catalogue(_: object, _report: (progress: never) => void): Promise<Catalogue> {
+    const file = await import('../openings/data/catalogue.json');
+    return buildCatalogue(file.default as unknown as RawCatalogue);
   },
 
   /** Where the time goes, counted over every stored game. */

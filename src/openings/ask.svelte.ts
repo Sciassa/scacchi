@@ -10,11 +10,11 @@ import { who } from '../lichess/who.svelte';
 import { onGamesStored } from '../review/archive.svelte';
 import { recall, remember, table } from '../store/db';
 import { detachment, groupsAround, mostPlayed, readAnswer, SOURCES, type Answer, type Detachment, type OpeningName, type Source } from './explorer';
-import type { Color } from './repertoire';
+import type { Color } from './lines';
 
 const DAY = 86_400_000;
 /** How long an answer is believed. Mine also ends when new games of mine are stored. */
-const KEEP: Readonly<Record<Source, number>> = { masters: 30 * DAY, level: 7 * DAY, mine: DAY / 2 };
+const KEEP: Readonly<Record<Source, number>> = { masters: 30 * DAY, level: 30 * DAY, mine: DAY / 2 };
 const SPEEDS = 'rapid,classical';
 
 interface Kept {

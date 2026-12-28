@@ -101,7 +101,7 @@ describe('arrangementOf', () => {
     // Aperture: the three columns beside a large board, the training of the repertoire with the board in the middle.
     expect(arrangementOf('aperture', [])).toBe('table');
     expect(arrangementOf('aperture', ['nero', 'e2e4-c7c5'])).toBe('table');
-    expect(arrangementOf('aperture', ['repertorio', 'bianco'])).toBe('centre');
+    expect(arrangementOf('aperture', ['studia', 'bianco', 'e2e4-e7e5'])).toBe('table');
   });
 
   it('a zone with a table keeps the board as large on a wide screen, and takes room from it in a narrow window', () => {

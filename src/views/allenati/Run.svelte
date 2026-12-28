@@ -27,6 +27,8 @@
   import { motion } from '../../board/motion';
   import { toItalian } from '../../board/notation';
   import { opinionOf } from '../../engine/probe';
+  import { dueLines } from '../../openings/shelf';
+  import { openShelf, shelves } from '../../openings/shelf.svelte';
   import { allowed } from '../../play/assistance.svelte';
   import { archive } from '../../review/archive.svelte';
   import { judgeAttempt } from '../../review/find';
@@ -93,6 +95,11 @@
   const item = $derived(started ? run.current : null);
   const key = $derived(item ? itemId(item) : '');
   const finished = $derived(started && run.finished);
+  /** The lines of the openings due today: offered when the session is over. */
+  $effect(() => {
+    void openShelf();
+  });
+  const lines = $derived(allowed('openings') && shelves.ready ? dueLines(shelves.now, training.today).length : 0);
   const recent = $derived([...run.done].reverse().slice(0, 3));
 
   /* ---------- the position on the board ---------- */
@@ -405,6 +412,7 @@
       <p class="then">{summary.slice(1).join('. ')}</p>
       {#if supply.waiting > 0}<p class="soft">{supply.waiting === 1 ? 'Un risultato aspetta' : `${supply.waiting} risultati aspettano`} la rete per arrivare a Lichess.</p>{/if}
       <a class="b primary main" href={hrefFor('gioca')}>Gioca</a>
+      {#if lines > 0}<a class="b" href={hrefFor('aperture', 'ripasso')}>{lines === 1 ? 'Ripassa 1 linea di apertura' : `Ripassa ${lines} linee di apertura`}</a>{/if}
       <a class="quiet" href={hrefFor('allenati')}><Icon name="barbell" />Torna ad Allenati</a>
     {:else if item}
       <p class="soft kind">

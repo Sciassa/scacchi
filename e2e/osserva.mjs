@@ -124,7 +124,7 @@ await group('A round on the wall', async () => {
   const first = boards()[0];
   check('the large game is the first board', (await at(page, 'big')) === first.id);
   check('the round is asked once, then one stream of moves is opened', asked(/GET \/api\/broadcast\/-\/-\//).length === 1 && asked(/GET \/api\/stream\/broadcast\/round/).length === 1 && streams() === 1, tail());
-  check('the token goes with them, to lichess.org', asked(/broadcast\/(-|stream)/).every((entry) => entry.auth && entry.host === 'lichess'));
+  check('they go to lichess.org without the token: a public round is given to anyone', asked(/broadcast\/(-|stream)/).every((entry) => !entry.auth && entry.host === 'lichess'));
   check('one request at a time; the stream stays beside the queue', fake.together === 1, String(fake.together));
   const near = await page.locator('.wall .near').innerText();
   check('beside the large board: both players with title, rating and federation', near.includes('Magnus Carlsen') && near.includes('GM · 2792 · NOR · Bianco') && near.includes('Aydin Suleymanli') && near.includes('GM · 2581 · AZE · Nero'), near);
@@ -351,21 +351,24 @@ await group('A game begins while I watch', async () => {
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
-await group('A token without the permission for broadcasts', async () => {
+await group('A token of before: the rounds open all the same, asked without it', async () => {
+  // Lichess gives the rounds of a public broadcast to anyone; to a request that carries a token it gives
+  // them only if the token may read Studies. The app does not ask for that permission: it asks without the token.
   const token = fake.issueToken(['board:play', 'challenge:read', 'challenge:write']);
   const { context, page, seen } = await openPage(browser);
   await context.addInitScript(([k, value]) => localStorage.setItem(k, value), ['scacchi:lichess', JSON.stringify({ token, me: { id: fake.account.id, username: fake.account.username, ratings: { rapid: { rating: 1512, provisional: false } } } })]);
   await page.goto(`${BASE}#/osserva`);
-  check('old token: the list is there, it needs no permission', await settles(async () => (await list(page).getAttribute('data-status')) === 'ready' && (await says(page, 'In diretta adesso')), 8000));
-  check('old token: one line says what the permission is for, and offers to log in again', (await says(page, 'Per aprire un turno serve il permesso di leggere gli Studi')) && (await list(page).getByRole('button', { name: 'Accedi di nuovo' }).count()) === 1);
-  check('old token: the rounds are named but cannot be opened', (await list(page).locator('.list a').count()) === 0 && (await list(page).locator('.list li').count()) > 3);
+  check('old token: the list is there', await settles(async () => (await list(page).getAttribute('data-status')) === 'ready' && (await says(page, 'In diretta adesso')), 8000));
+  check('old token: no permission is asked for, and the rounds can be opened', !(await page.getByText('permesso').count()) && (await list(page).getByRole('button', { name: 'Accedi di nuovo' }).count()) === 0 && (await list(page).locator('.list a').count()) > 0);
   await to(page, `#/osserva/${round()}`);
-  check('old token: the address of a round asks for the permission too', (await settles(() => says(page, 'Serve un permesso in più.'))) && (await wall(page).getByRole('button', { name: 'Accedi di nuovo' }).count()) === 1);
-  await sleep(500);
-  check('old token: no round and no stream is asked to Lichess', asked(/broadcast\/(-|round|stream)/).length === 0 && streams() === 0, tail());
+  check('old token: a round opens, with its games', await settles(async () => (await tiles(page).count()) > 3 && (await at(page, 'stream')) === 'live', 12000), `${await tiles(page).count()} ${await at(page, 'stream')}`);
+  const rounds = asked(/broadcast\/(-|round)|stream\/broadcast/);
+  check('old token: the round and its moves were asked without the token', rounds.length >= 2 && rounds.every((entry) => !entry.auth && entry.status !== 403), rounds.map((entry) => `${entry.path} ${entry.auth} ${entry.status}`).join(' | '));
+  const refused = await page.evaluate(async ([bearer, id]) => fetch(`https://lichess.org/api/broadcast/round/${id}.pgn`, { headers: { Authorization: `Bearer ${bearer}` } }).then((r) => r.status), [token, round()]);
+  check('…while the same request with that token is refused, as on Lichess', refused === 403, String(refused));
   await page.keyboard.press('1');
   check('old token: Gioca works as before', await settles(async () => (await hash(page)) === '#/gioca' && (await page.locator('.go .b.main').innerText()).includes('Cerca avversario')));
-  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  check('no errors in the console', problems(seen).filter((line) => !line.includes('403')).length === 0, problems(seen).join(' | '));
 });
 
 await group('429 and no network in Osserva', async () => {

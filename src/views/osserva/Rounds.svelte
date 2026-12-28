@@ -7,15 +7,13 @@
   import { INITIAL_FEN } from 'chessops/fen';
 
   import { showLight } from '../../ui/light.svelte';
-  import Permission from '../../ui/Permission.svelte';
   import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
   import { endText, startText, type Listed } from '../../watch/broadcasts';
-  import { loadTop, lobby, roundsAllowed } from '../../watch/wall.svelte';
+  import { loadTop, lobby } from '../../watch/wall.svelte';
 
-  const may = $derived(roundsAllowed());
   const top = $derived(lobby.top);
   const live = $derived(top?.live ?? []);
   const upcoming = $derived(top?.upcoming ?? []);
@@ -56,17 +54,10 @@
 
 {#snippet entry(round: Listed, when: string)}
   <li>
-    {#if may}
-      <a href={hrefFor('osserva', round.roundId)}>
-        <b>{round.tourName}</b>
-        <span class="soft">{where(round)}{when ? ` · ${when}` : ''}</span>
-      </a>
-    {:else}
-      <p>
-        <b>{round.tourName}</b>
-        <span class="soft">{where(round)}{when ? ` · ${when}` : ''}</span>
-      </p>
-    {/if}
+    <a href={hrefFor('osserva', round.roundId)}>
+      <b>{round.tourName}</b>
+      <span class="soft">{where(round)}{when ? ` · ${when}` : ''}</span>
+    </a>
   </li>
 {/snippet}
 
@@ -116,10 +107,6 @@
         <p class="note" role="status">Lichess chiede una pausa di un minuto: l’elenco è quello di prima.</p>
       {:else if top !== null && lobby.trouble !== ''}
         <p class="note" role="status">Lichess non risponde: l’elenco è quello di prima. Riprovo da solo.</p>
-      {/if}
-
-      {#if !may && top !== null}
-        <Permission>Per aprire un turno serve il permesso di leggere gli Studi: Lichess dà così le partite delle trasmissioni.</Permission>
       {/if}
 
       {#if live.length > 0}
@@ -214,8 +201,7 @@
     padding: 0;
     list-style: none;
   }
-  .list a,
-  .list p {
+  .list a {
     display: flex;
     flex-direction: column;
     gap: 0.1rem;

@@ -8,13 +8,11 @@ import { tablebase } from './endings';
 import { SampleGames } from './games';
 import { SampleOpenings } from './openings';
 import { SamplePuzzles } from './puzzles';
-import { SampleStudies } from './studies';
 import { json, type SampleAnswer, type SampleMe, type SampleRequest, type SampleState } from './types';
 
 export type { SampleAnswer, SampleHost, SampleMe, SampleRequest, SampleState } from './types';
 export { PUZZLES } from './puzzles';
 export { knowsEnding } from './endings';
-export { MAX_CHAPTERS } from './studies';
 
 export interface SampleOptions {
   readonly me?: SampleMe;
@@ -30,15 +28,14 @@ export interface SampleOptions {
 /** Two of the recorded games start without analysis: the way to it has to be shown too. */
 const UNANALYSED = ['demo0003', 'demo0007'];
 
-/** The permission each endpoint needs, as the specification lists it; null for none. */
+/** The permission each endpoint wants from a token, as the specification lists it; null for none. */
 export function scopeFor(request: SampleRequest): string | null {
   const { method, path, host } = request;
   if (host !== 'lichess') return null;
   if (path.startsWith('/api/puzzle/batch/')) return method === 'POST' ? 'puzzle:write' : 'puzzle:read';
   if (path.startsWith('/api/puzzle/dashboard/')) return 'puzzle:read';
-  if (path === '/api/study' || /^\/api\/study\/\w{8}\/(import-pgn|\w{8}\/moves|\w{8})$/.test(path)) return method === 'GET' ? 'study:read' : 'study:write';
-  if (path.startsWith('/api/study/')) return 'study:read';
-  // A round and its moves are given like a Study; the list of broadcasts is for everyone.
+  // A round and its moves are given like a Study to a request that carries a token, and to anyone
+  // when it carries none: the app asks for them without one. The list of broadcasts is for everyone.
   if (/^\/api\/(stream\/)?broadcast\/round\/\w+\.pgn$/.test(path) || /^\/api\/broadcast\/[^/]+\/[^/]+\/\w+$/.test(path)) return 'study:read';
   return null;
 }
@@ -49,7 +46,6 @@ export class SampleLichess {
   readonly games: SampleGames;
   readonly puzzles: SamplePuzzles;
   readonly openings: SampleOpenings;
-  readonly studies: SampleStudies;
   readonly broadcast: SampleBroadcast;
   private readonly now: () => number;
   private readonly changed: () => void;
@@ -58,11 +54,10 @@ export class SampleLichess {
     this.me = options.me ?? { id: 'tu', name: 'Tu' };
     this.now = options.now ?? (() => Date.now());
     this.changed = options.changed ?? (() => {});
-    this.state = { anchor: this.now(), unanalysed: [...UNANALYSED], rounds: [], puzzleRating: 1540, studies: [], serial: 0, ...options.state };
+    this.state = { anchor: this.now(), unanalysed: [...UNANALYSED], rounds: [], puzzleRating: 1540, serial: 0, ...options.state };
     this.games = new SampleGames(this.me, this.state, options.games);
     this.puzzles = new SamplePuzzles(this.state);
     this.openings = new SampleOpenings(this.me, () => this.games.all());
-    this.studies = new SampleStudies(this.me, this.state);
     this.broadcast = new SampleBroadcast(this.now);
   }
 
@@ -86,7 +81,6 @@ export class SampleLichess {
   }
 
   private route({ method, host, path, query, body }: SampleRequest): SampleAnswer | null {
-    const form = (): URLSearchParams => new URLSearchParams(body);
     let m: RegExpExecArray | null;
 
     if (host === 'tablebase') return method === 'GET' && path === '/standard' ? tablebase(query) : null;
@@ -103,8 +97,6 @@ export class SampleLichess {
       if ((m = /^\/api\/puzzle\/batch\/(\w+)$/.exec(path))) return this.puzzles.select(m[1]!, query);
       if ((m = /^\/api\/puzzle\/dashboard\/(\d+)$/.exec(path))) return this.puzzles.dashboard(Number(m[1]), this.now());
       if (path === '/api/cloud-eval') return this.openings.cloudEval(query);
-      if ((m = /^\/api\/study\/by\/([\w-]+)$/.exec(path))) return this.studies.list(m[1]!);
-      if ((m = /^\/api\/study\/(\w{8})\.pgn$/.exec(path))) return this.studies.pgn(m[1]!);
       if (path === '/api/broadcast/top') return this.broadcast.top();
       if ((m = /^\/api\/broadcast\/round\/(\w+)\.pgn$/.exec(path))) return this.broadcast.roundPgn(m[1]!);
       if ((m = /^\/api\/broadcast\/[^/]+\/[^/]+\/(\w+)$/.exec(path))) return this.broadcast.round(m[1]!);
@@ -113,12 +105,8 @@ export class SampleLichess {
     if (method === 'POST') {
       if (path === '/api/games/export/_ids') return this.games.byIds(body, query);
       if ((m = /^\/api\/puzzle\/batch\/(\w+)$/.exec(path))) return this.puzzles.solve(m[1]!, query, body, this.now());
-      if (path === '/api/study') return this.studies.create(form(), this.now());
-      if ((m = /^\/api\/study\/(\w{8})\/import-pgn$/.exec(path))) return this.studies.importPgn(m[1]!, form(), this.now());
-      if ((m = /^\/api\/study\/(\w{8})\/(\w{8})\/moves$/.exec(path))) return this.studies.setMoves(m[1]!, m[2]!, form(), this.now());
       return null;
     }
-    if (method === 'DELETE' && (m = /^\/api\/study\/(\w{8})\/(\w{8})$/.exec(path))) return this.studies.remove(m[1]!, m[2]!, this.now());
     return null;
   }
 }

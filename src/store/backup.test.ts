@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Exercise } from '../train/exercises';
-import { backupName, further, makeBackup, mergeCalendar, readBackup } from './backup';
+import { emptyShelf, setProgress, setStatus, toggleStar } from '../openings/shelf';
+import { backupName, further, makeBackup, readBackup } from './backup';
 
 const exercise = (id: string, over: Partial<Exercise> = {}): Exercise => ({
   id,
@@ -25,11 +26,26 @@ const exercise = (id: string, over: Partial<Exercise> = {}): Exercise => ({
 
 describe('the file of "I miei dati"', () => {
   it('comes back as it was written', () => {
-    const backup = makeBackup('tu', 1_798_000_000_000, [exercise('a'), exercise('b', { last: 20_899 })], {
-      white: { 'e2e4-e7e5': { level: 2, due: 20_910, learned: false, tries: 3 } },
-      black: {},
-    });
+    let shelf = setProgress(emptyShelf(), 'white', 'e2e4 e7e5', { level: 2, due: 20_910, learned: false, tries: 3 });
+    shelf = setStatus(toggleStar(shelf, 'Ruy Lopez'), 'Ruy Lopez', 'doing');
+    const backup = makeBackup('tu', 1_798_000_000_000, [exercise('a'), exercise('b', { last: 20_899 })], shelf);
+    expect(backup.version).toBe(2);
     expect(readBackup(JSON.stringify(backup))).toEqual(backup);
+  });
+
+  it('a file of before (version 1) is still read: its calendar of the repertoire becomes the calendar of the shelf', () => {
+    const old = {
+      kind: 'scacchi-dati',
+      version: 1,
+      owner: 'tu',
+      at: 5,
+      exercises: [exercise('a')],
+      repertoire: { white: { 'e2e4 e7e5 g1f3': { level: 1, due: 5, learned: false, tries: 1 }, 'not moves': { level: 1, due: 5, learned: false, tries: 1 } }, black: 'nothing' },
+    };
+    const read = readBackup(JSON.stringify(old))!;
+    expect(read.version).toBe(2);
+    expect(read.exercises.map((row) => row.id)).toEqual(['a']);
+    expect(read.shelf).toEqual({ ...emptyShelf(), progress: { white: { 'e2e4 e7e5 g1f3': { level: 1, due: 5, learned: false, tries: 1 } }, black: {} } });
   });
 
   it('is not taken for one when it is something else', () => {
@@ -37,12 +53,12 @@ describe('the file of "I miei dati"', () => {
     expect(readBackup('not json')).toBeNull();
     expect(readBackup('[]')).toBeNull();
     expect(readBackup(JSON.stringify({ kind: 'other', version: 1, owner: 'tu' }))).toBeNull();
-    expect(readBackup(JSON.stringify({ kind: 'scacchi-dati', version: 2, owner: 'tu' }))).toBeNull();
+    expect(readBackup(JSON.stringify({ kind: 'scacchi-dati', version: 3, owner: 'tu' }))).toBeNull();
     expect(readBackup(JSON.stringify({ kind: 'scacchi-dati', version: 1 }))).toBeNull();
   });
 
   it('leaves out rows that are not exercises, and keeps the others', () => {
-    const backup = makeBackup('tu', 1, [exercise('a')], { white: {}, black: {} });
+    const backup = makeBackup('tu', 1, [exercise('a')], emptyShelf());
     const text = JSON.stringify({
       ...backup,
       exercises: [
@@ -54,16 +70,17 @@ describe('the file of "I miei dati"', () => {
         null,
         'x',
       ],
-      repertoire: { white: { good: { level: 1, due: 5, learned: false, tries: 1 }, bad: { level: 'x' } }, black: 'nothing' },
+      shelf: { stars: ['Ruy Lopez', 7], progress: { white: { 'e2e4 e7e5': { level: 1, due: 5, learned: false, tries: 1 }, d2d4: { level: 'x' } }, black: 'nothing' } },
     });
     const read = readBackup(text)!;
     expect(read.exercises.map((row) => row.id)).toEqual(['a']);
-    expect(Object.keys(read.repertoire.white)).toEqual(['good']);
-    expect(read.repertoire.black).toEqual({});
+    expect(read.shelf.stars).toEqual(['Ruy Lopez']);
+    expect(Object.keys(read.shelf.progress.white)).toEqual(['e2e4 e7e5']);
+    expect(read.shelf.progress.black).toEqual({});
   });
 
   it('carries nothing that is not an exercise: unknown fields are dropped', () => {
-    const text = JSON.stringify({ ...makeBackup('tu', 1, [], { white: {}, black: {} }), exercises: [{ ...exercise('a'), token: 'secret', html: '<b>' }] });
+    const text = JSON.stringify({ ...makeBackup('tu', 1, [], emptyShelf()), exercises: [{ ...exercise('a'), token: 'secret', html: '<b>' }] });
     const [row] = readBackup(text)!.exercises;
     expect(row).toEqual(exercise('a'));
   });
@@ -75,7 +92,6 @@ describe('the file of "I miei dati"', () => {
     expect(further(early, late)).toBe(true);
     expect(further(late, early)).toBe(false);
     expect(further(late, late)).toBe(false);
-    expect(mergeCalendar({ a: late, b: early }, { a: early, b: late, c: early })).toEqual({ merged: { a: late, b: late, c: early }, taken: 2 });
   });
 
   it('names the file after its owner and the day', () => {

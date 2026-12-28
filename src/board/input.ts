@@ -47,8 +47,13 @@ const PROMOTION_ROLES: readonly { role: Role; char: string; name: string }[] = [
 ];
 
 /** Enables input on a board. Returns a function that removes it. */
-/** How many screens hold each board, and the role it had before the first of them. */
-const holders = new WeakMap<HTMLElement, { count: number; role: string | null }>();
+/**
+ * The screens that hold each board, the last to arrive last, and the role it had before the
+ * first of them. For a moment there can be two: the one that leaves is still fading while the
+ * one that arrives has taken the board. Only the last one hears the hand: a move made in that
+ * moment belongs to the screen being looked at, never to the one going away.
+ */
+const holders = new WeakMap<HTMLElement, { count: number; order: symbol[]; role: string | null }>();
 
 export function attachInput(board: Board, options: InputOptions): () => void {
   const host = board.host;
@@ -56,6 +61,9 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   let targets = new Map<Square, Target>();
   let picker: HTMLElement | null = null;
   let endDrag: (() => void) | null = null;
+  const me = Symbol('holder');
+  /** Is this the screen the hand speaks to? The last one that took the board. */
+  const heard = (): boolean => holders.get(host)?.order.at(-1) === me;
 
   const squareUnder = (e: PointerEvent, rect: DOMRect): Square | null => {
     const cell = cellFromPoint(e.clientX, e.clientY, rect);
@@ -151,7 +159,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   /* ---------- pointer ---------- */
 
   const onPointerDown = (e: PointerEvent): void => {
-    if (e.button !== 0 || !e.isPrimary) return;
+    if (e.button !== 0 || !e.isPrimary || !heard()) return;
     endDrag?.();
     // The only layout read of the whole gesture: the drop reuses it.
     const rect = host.getBoundingClientRect();
@@ -268,6 +276,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   // The right button takes back the premove, and lets go of the piece in hand.
   const onContextMenu = (e: MouseEvent): void => {
     e.preventDefault();
+    if (!heard()) return;
     endDrag?.();
     select(null);
     options.onPremove?.(null);
@@ -291,7 +300,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.target !== host || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target !== host || e.ctrlKey || e.metaKey || e.altKey || !heard()) return;
     const step = ARROWS[e.key];
     if (step) {
       e.preventDefault();
@@ -346,7 +355,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     // squares it can go to now.
     if (held === null || !options.premovable) return;
     queueMicrotask(() => {
-      if (!attached || selected !== null) return;
+      if (!attached || !heard() || selected !== null) return;
       if (board.position.board.get(held)?.color === color && mayMove(held)) select(held);
     });
   });
@@ -354,8 +363,9 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   host.addEventListener('pointerdown', onPointerDown);
   host.addEventListener('keydown', onKeyDown);
   host.addEventListener('contextmenu', onContextMenu);
-  const hold = holders.get(host) ?? { count: 0, role: host.getAttribute('role') };
+  const hold = holders.get(host) ?? { count: 0, order: [], role: host.getAttribute('role') };
   hold.count += 1;
+  hold.order.push(me);
   holders.set(host, hold);
   host.classList.add('cb-live-input');
   // Arrow keys belong to the board while it has focus, also for screen readers.
@@ -369,7 +379,9 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     forget();
     endDrag?.();
     closePicker();
-    select(null);
+    // A piece chosen in the screen that has arrived is not this one's to let go.
+    if (heard()) select(null);
+    hold.order.splice(hold.order.indexOf(me), 1);
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('keydown', onKeyDown);
     host.removeEventListener('contextmenu', onContextMenu);

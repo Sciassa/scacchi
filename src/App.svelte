@@ -1,7 +1,7 @@
 <script lang="ts">
   import { whyNot } from './lichess/why';
   import { inDemo } from './lichess/who.svelte';
-  import { pathOf, restOf } from './openings/route';
+  import { cardRest, pathOf } from './openings/route';
   import { allowed } from './play/assistance.svelte';
   import { lobby } from './play/lobby.svelte';
   import { play } from './play/session.svelte';
@@ -70,7 +70,7 @@
       void gameById(id)
         .then((game) => {
           clearNotice();
-          if (game?.opening) go('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)));
+          if (game?.opening) go('aperture', ...cardRest(pathOf(game.sans, game.opening.ply)));
           else notify('Di quella partita Lichess non dà l’apertura: non posso portarti lì.', 6000);
         })
         .catch((error: unknown) => notify(whyNot(error, 'aprire quell’apertura'), 7000))

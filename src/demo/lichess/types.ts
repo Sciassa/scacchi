@@ -42,22 +42,6 @@ export interface Round {
   readonly at: number;
 }
 
-export interface Chapter {
-  readonly id: string;
-  name: string;
-  orientation: 'white' | 'black';
-  /** Movetext only, as PGN. */
-  moves: string;
-}
-
-export interface Study {
-  readonly id: string;
-  name: string;
-  readonly createdAt: number;
-  updatedAt: number;
-  chapters: Chapter[];
-}
-
 /** Everything that changes while the sample is used. Small enough to be saved. */
 export interface SampleState {
   /** The moment the newest game is dated from. */
@@ -66,7 +50,6 @@ export interface SampleState {
   unanalysed: string[];
   rounds: Round[];
   puzzleRating: number;
-  studies: Study[];
   /** Counter for the ids the sample hands out. */
   serial: number;
 }

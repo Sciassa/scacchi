@@ -290,8 +290,7 @@ await group('Ctrl+K finds games, opponents, openings and sections', async () => 
     pos.play(move);
     return uci;
   });
-  const side = sameOpening[0].players.white.user.id === '@me' ? 'bianco' : 'nero';
-  check('it opens Aperture on that position, from my side', await settles(async () => (await hash(page)) === `#/aperture/${side}/${path.join('-')}`, 6000), await hash(page));
+  check('it opens its card in the catalogue', (await settles(async () => (await hash(page)) === `#/aperture/scheda/${path.join('-')}`, 6000)) && (await settles(() => page.locator('.catalogue article.it').isVisible(), 9000)), await hash(page));
 
   await openSearch(page);
   await search(page, 'allen');
@@ -399,6 +398,14 @@ await group('My data: to a file, deleted, back from the file', async () => {
   const before = await stored(page, me, 'exercises');
   const worked = before.find((candidate) => candidate.id === item);
 
+  // Something about the openings too: a favourite, under way.
+  const shelf = async () => (await stored(page, me, 'meta')).find((row) => row.key === 'openings:shelf')?.value ?? null;
+  await page.evaluate(() => (location.hash = '#/aperture/scheda/e2e4-c7c5'));
+  await settles(() => page.locator('.catalogue article.it').isVisible(), 9000);
+  await page.locator('.catalogue article.it').getByRole('button', { name: 'Preferita' }).click();
+  await page.locator('.catalogue article.it').getByRole('button', { name: 'In corso' }).click();
+  await settles(async () => (await shelf())?.status['Sicilian Defense'] === 'doing');
+
   await page.keyboard.press('6');
   await settles(async () => (await hash(page)) === '#/aspetto');
   const data = page.locator('.row.data');
@@ -416,8 +423,9 @@ await group('My data: to a file, deleted, back from the file', async () => {
   await download.saveAs(file);
   const text = readFileSync(file, 'utf8');
   const backup = JSON.parse(text);
-  check('export: it is ours, of this account, with every exercise', backup.kind === 'scacchi-dati' && backup.version === 1 && backup.owner === me && backup.exercises.length === before.length, JSON.stringify({ kind: backup.kind, owner: backup.owner, n: backup.exercises?.length }));
+  check('export: it is ours, of this account, with every exercise', backup.kind === 'scacchi-dati' && backup.version === 2 && backup.owner === me && backup.exercises.length === before.length, JSON.stringify({ kind: backup.kind, owner: backup.owner, n: backup.exercises?.length }));
   check('export: with the progress made', backup.exercises.find((row) => row.id === item)?.tries === 1 && backup.exercises.find((row) => row.id === item)?.due === worked.due);
+  check('export: with what I keep about the openings', backup.shelf?.stars.join() === 'Sicilian Defense' && backup.shelf.status['Sicilian Defense'] === 'doing', JSON.stringify(backup.shelf)?.slice(0, 200));
   const token = await page.evaluate(() => JSON.parse(localStorage.getItem('scacchi:lichess') ?? '{}').token);
   check('export: the token is not in the file', typeof token === 'string' && token.length > 20 && !text.includes(token) && !text.includes('lio_'));
   check('export: it says what was saved', (await notice(page)).includes(`File salvato: ${before.length} esercizi`), await notice(page));
@@ -430,6 +438,7 @@ await group('My data: to a file, deleted, back from the file', async () => {
   const requests = fake.log.length;
   await erase.click();
   check('delete: the second empties this browser', await settles(async () => (await stored(page, me, 'exercises')).length === 0 && (await stored(page, me, 'games')).length === 0, 6000));
+  check('delete: what I kept about the openings goes too', (await shelf()) === null, JSON.stringify(await shelf()));
   check('delete: it says what happened, and that Lichess is untouched', (await notice(page)).includes('Su Lichess non è cambiato nulla.'), await notice(page));
   check('delete: nothing was asked of Lichess to do it', fake.log.slice(requests).every((entry) => entry.method === 'GET'), fake.log.slice(requests).map((entry) => `${entry.method} ${entry.path}`).join(' '));
   check('delete: the look and the account stay', (await page.evaluate(() => localStorage.getItem('scacchi:aspetto'))) === prefs && (await page.locator('nav .account').isVisible()));
@@ -441,6 +450,7 @@ await group('My data: to a file, deleted, back from the file', async () => {
   const back = (await stored(page, me, 'exercises')).find((candidate) => candidate.id === item);
   check('import: with its calendar', back.tries === 1 && back.level === worked.level && back.due === worked.due, JSON.stringify(back && { tries: back.tries, level: back.level }));
   check('import: it says what it took', (await notice(page)).includes(`Presi dal file: ${before.length} esercizi`), await notice(page));
+  check('import: the favourite and how far I am come back', await settles(async () => (await shelf())?.stars.join() === 'Sicilian Defense' && (await shelf()).status['Sicilian Defense'] === 'doing', 4000), JSON.stringify(await shelf()));
   await data.locator('input[type=file]').setInputFiles(file);
   check('import twice: nothing new, and it says so', await settles(async () => (await notice(page)).includes('Niente di nuovo'), 4000), await notice(page));
 
@@ -455,6 +465,11 @@ await group('My data: to a file, deleted, back from the file', async () => {
   await page.keyboard.press('6');
   await settles(async () => (await hash(page)) === '#/aspetto');
   const other = join(tmpdir(), `cerchio-altro-${Date.now()}.json`);
+  // A file saved before the catalogue: the calendar of the repertoire that lived in a Study.
+  const line = 'e2e4 e7e5 g1f3 b8c6 f1b5';
+  writeFileSync(other, JSON.stringify({ kind: 'scacchi-dati', version: 1, owner: me, at: Date.now(), exercises: [], repertoire: { white: { [line]: { level: 3, due: 5, learned: false, tries: 4 } }, black: {} } }));
+  await data.locator('input[type=file]').setInputFiles(other);
+  check('a file saved before the catalogue is still read: its calendar is the calendar of the lines', await settles(async () => (await shelf())?.progress.white[line]?.tries === 4 && (await shelf()).progress.white[line].level === 3 && (await shelf()).stars.length === 1, 4000), `${await notice(page)} ${JSON.stringify((await shelf())?.progress)}`);
   writeFileSync(other, JSON.stringify({ ...backup, owner: 'qualcunaltro', exercises: backup.exercises.map((row) => ({ ...row, tries: 9 })) }));
   await data.locator('input[type=file]').setInputFiles(other);
   check('a file of another account is refused, with the reason', await settles(async () => (await notice(page)).includes('Questo file è di qualcunaltro'), 4000), await notice(page));

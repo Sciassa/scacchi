@@ -8,10 +8,14 @@ const move = (from: string, to: string) => ({ from: parseSquare(from)!, to: pars
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // The opponent of the demo answers after 900 to 1800 ms, by chance: here always after 1350, so that
+  // two seconds hold exactly one answer. Left to chance, two short waits fit in them once in forty runs.
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
   play.control = '15+10';
 });
 afterEach(() => {
   leaveGame();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 

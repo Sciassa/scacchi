@@ -13,6 +13,8 @@
   import { route } from './router.svelte';
   import { SECTIONS } from './sections';
   import { stage } from './stage.svelte';
+  import { dueLines as dueLinesOf } from '../openings/shelf';
+  import { openShelf, shelves } from '../openings/shelf.svelte';
   import { dueOnes, training } from '../train/store.svelte';
 
   let { onsearch }: { onsearch: () => void } = $props();
@@ -44,7 +46,18 @@
    * Exercises that are due today: a mark on Allenati, and nothing more (no
    * number, no notification). Not while a game is being played.
    */
-  const due = $derived(allowed('review') ? dueOnes(training.list, training.today).length : 0);
+  const dueErrors = $derived(allowed('review') ? dueOnes(training.list, training.today).length : 0);
+  /** The lines of the openings that come back today share the calendar, and the mark. */
+  const dueLines = $derived(allowed('openings') && shelves.ready ? dueLinesOf(shelves.now, training.today).length : 0);
+  const due = $derived(dueErrors + dueLines);
+  const dueText = $derived(
+    [dueErrors > 0 ? (dueErrors === 1 ? 'una posizione torna oggi' : `${dueErrors} posizioni tornano oggi`) : '', dueLines > 0 ? (dueLines === 1 ? 'una linea di apertura torna oggi' : `${dueLines} linee di apertura tornano oggi`) : '']
+      .filter(Boolean)
+      .join(', '),
+  );
+  $effect(() => {
+    void openShelf();
+  });
   let list: HTMLUListElement;
   let marker = $state({ y: 0, height: 0, shown: false });
 
@@ -76,7 +89,7 @@
             <Icon name={section.icon} active={view === section.id} />
             {section.label}
             {#if section.id === 'allenati' && due > 0}
-              <span class="sr-only">, {due === 1 ? 'una posizione torna oggi' : `${due} posizioni tornano oggi`}</span>
+              <span class="sr-only">, {dueText}</span>
             {/if}
             {#if section.id === 'gioca' && game}
               <span class={['live', { turn: myTurn }]}>{myTurn ? 'Tocca a te' : 'In partita'}</span>

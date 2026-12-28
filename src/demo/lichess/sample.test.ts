@@ -10,7 +10,7 @@ import { parseSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { describe, expect, it } from 'vitest';
 
-import { MAX_CHAPTERS, PUZZLES, SampleLichess, scopeFor, type SampleAnswer, type SampleHost } from './index';
+import { PUZZLES, SampleLichess, scopeFor, type SampleAnswer, type SampleHost } from './index';
 
 const NOW = Date.UTC(2026, 11, 20, 18, 0, 0);
 const sampleOf = (options: ConstructorParameters<typeof SampleLichess>[0] = {}): SampleLichess => new SampleLichess({ me: { id: 'tester', name: 'Tester' }, now: () => NOW, ...options });
@@ -359,54 +359,6 @@ describe('the tablebase', () => {
   });
 });
 
-describe('studies', () => {
-  const form = (fields: Record<string, string>): string => new URLSearchParams(fields).toString();
-  const NEW = { name: 'Repertorio Bianco', visibility: 'private', computer: 'everyone', explorer: 'everyone', cloneable: 'nobody', shareable: 'nobody', chat: 'nobody' };
-
-  it('are created, listed and exported with the address of every chapter', () => {
-    const sample = sampleOf();
-    expect(lines(ask(sample, 'GET', '/api/study/by/tester'))).toEqual([]);
-    const { id } = ask(sample, 'POST', '/api/study', form(NEW)).json as { id: string };
-    expect(id).toMatch(/^\w{8}$/);
-    expect(ask(sample, 'POST', '/api/study', form({ name: 'Senza il resto' })).status).toBe(400);
-    expect(lines<{ id: string; name: string; createdAt: number; updatedAt: number }>(ask(sample, 'GET', '/api/study/by/tester'))).toEqual([{ id, name: 'Repertorio Bianco', createdAt: NOW, updatedAt: NOW }]);
-
-    const made = ask(sample, 'POST', `/api/study/${id}/import-pgn`, form({ pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4 *', name: 'Italiana', orientation: 'white' })).json as { chapters: { id: string; name: string }[] };
-    expect(made.chapters).toHaveLength(1);
-    expect(made.chapters[0]!.name).toBe('Italiana');
-
-    const exported = ask(sample, 'GET', `/api/study/${id}.pgn`);
-    expect(exported.type).toBe('application/x-chess-pgn');
-    expect(exported.headers!['Last-Modified']).toBe(new Date(NOW).toUTCString());
-    const chapters = parsePgn(exported.text!);
-    expect(chapters).toHaveLength(2);
-    const italian = chapters[1]!;
-    expect(italian.headers.get('ChapterName')).toBe('Italiana');
-    expect(italian.headers.get('ChapterURL')).toBe(`https://lichess.org/study/${id}/${made.chapters[0]!.id}`);
-    expect(italian.headers.get('Orientation')).toBe('white');
-    expect([...italian.moves.mainline()].map((node) => node.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
-  });
-
-  it('replace the moves of a chapter, variations included', () => {
-    const sample = sampleOf();
-    const { id } = ask(sample, 'POST', '/api/study', form(NEW)).json as { id: string };
-    const chapter = (ask(sample, 'POST', `/api/study/${id}/import-pgn`, form({ pgn: '1. d4 d5 *' })).json as { chapters: { id: string }[] }).chapters[0]!.id;
-    expect(ask(sample, 'POST', `/api/study/${id}/${chapter}/moves`, form({ pgn: '1. d4 d5 (1... Nf6 2. c4) 2. c4 *' })).status).toBe(204);
-    const game = parsePgn(ask(sample, 'GET', `/api/study/${id}.pgn`).text!)[1]!;
-    expect(game.moves.children[0]!.children.map((child) => child.data.san)).toEqual(['d5', 'Nf6']);
-    expect(ask(sample, 'POST', `/api/study/${id}/nothere0/moves`, form({ pgn: '1. e4 *' })).status).toBe(400);
-  });
-
-  it('hold at most 64 chapters', () => {
-    const sample = sampleOf();
-    const { id } = ask(sample, 'POST', '/api/study', form(NEW)).json as { id: string };
-    for (let i = 1; i < MAX_CHAPTERS; i++) expect(ask(sample, 'POST', `/api/study/${id}/import-pgn`, form({ pgn: '1. e4 *', name: `Linea ${i}` })).status).toBe(200);
-    const full = ask(sample, 'POST', `/api/study/${id}/import-pgn`, form({ pgn: '1. e4 *', name: 'Una di troppo' }));
-    expect(full.status).toBe(400);
-    expect(parsePgn(ask(sample, 'GET', `/api/study/${id}.pgn`).text!)).toHaveLength(MAX_CHAPTERS);
-  });
-});
-
 describe('a broadcast', () => {
   const sample = sampleOf();
   interface Round {
@@ -474,7 +426,7 @@ describe('a broadcast', () => {
     expect([...game.moves.mainline()].length).toBe(fresh.broadcast.boards[0]!.ply);
   });
 
-  it('gives a round and its moves only to who may read Studies', () => {
+  it('wants the permission to read Studies from a token that asks for a round (the app asks without one)', () => {
     const want = (path: string): string | null => scopeFor({ method: 'GET', host: 'lichess', path, query: new URLSearchParams(), body: '' });
     expect(want('/api/broadcast/top')).toBeNull();
     expect(want('/api/broadcast/-/-/RCK2444P')).toBe('study:read');
@@ -489,10 +441,6 @@ describe('permissions and state', () => {
     expect(of('GET', '/api/puzzle/batch/mix')).toBe('puzzle:read');
     expect(of('POST', '/api/puzzle/batch/mix')).toBe('puzzle:write');
     expect(of('GET', '/api/puzzle/dashboard/30')).toBe('puzzle:read');
-    expect(of('POST', '/api/study')).toBe('study:write');
-    expect(of('POST', '/api/study/abcdefgh/import-pgn')).toBe('study:write');
-    expect(of('GET', '/api/study/abcdefgh.pgn')).toBe('study:read');
-    expect(of('GET', '/api/study/by/tester')).toBe('study:read');
     expect(of('GET', '/api/games/user/tester')).toBeNull();
     expect(of('GET', '/api/broadcast/top')).toBeNull();
   });
@@ -502,12 +450,12 @@ describe('permissions and state', () => {
     const first = sampleOf({ changed: () => saves++ });
     ask(first, 'GET', '/api/games/user/tester?max=1');
     expect(saves).toBe(0);
-    ask(first, 'POST', '/api/study', new URLSearchParams({ name: 'Mio', visibility: 'private', computer: 'x', explorer: 'x', cloneable: 'x', shareable: 'x', chat: 'x' }).toString());
+    ask(first, 'POST', '/api/puzzle/batch/mix', JSON.stringify({ solutions: [{ id: PUZZLES[0]!.puzzle.id, win: true, rated: false }] }));
     expect(saves).toBe(1);
     first.analyse(first.state.unanalysed[0]!);
     expect(saves).toBe(2);
     const second = sampleOf({ state: JSON.parse(JSON.stringify(first.state)) as never });
-    expect(lines(ask(second, 'GET', '/api/study/by/tester'))).toHaveLength(1);
+    expect(second.state.rounds).toHaveLength(1);
     expect(second.state.unanalysed).toHaveLength(1);
   });
 

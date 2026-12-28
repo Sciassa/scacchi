@@ -18,22 +18,19 @@
   import { fly } from '../../ui/fly';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
-  import Permission from '../../ui/Permission.svelte';
   import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { remember } from '../../ui/router.svelte';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
   import { clockText, columnsFor, evalText, fullName, scoreOf, seenAt, squaresOf, type Player } from '../../watch/round';
-  import { openRound, retryRound, roundsAllowed, swapOnWall, wall } from '../../watch/wall.svelte';
+  import { openRound, retryRound, swapOnWall, wall } from '../../watch/wall.svelte';
   import Tile from './Tile.svelte';
 
   let { roundId, gameId }: { roundId: string; gameId: string } = $props();
 
-  const may = $derived(roundsAllowed());
   $effect(() => {
     const id = roundId;
-    if (!may) return;
     // Going back to the list closes the round and its stream; another round replaces it.
     return untrack(() => openRound(id));
   });
@@ -214,12 +211,9 @@
     <div class="near">
       <a class="quiet back" href={hrefFor('osserva')}><Icon name="arrow-left" />Trasmissioni</a>
 
-      {#if !may}
-        <h2 class="headline">Serve un permesso in più.</h2>
-        <Permission>Per aprire un turno serve il permesso di leggere gli Studi: Lichess dà così le partite delle trasmissioni.</Permission>
-      {:else if wall.trouble === 'forbidden'}
+      {#if wall.trouble === 'forbidden'}
         <h2 class="headline">Lichess non lo permette.</h2>
-        <Permission>Questo turno si apre solo con il permesso di leggere gli Studi.</Permission>
+        <p class="say">Questo turno non è pubblico: qui si vedono solo le trasmissioni che Lichess dà a tutti.</p>
       {:else if wall.trouble === 'missing'}
         <h2 class="headline">Questo turno non c’è.</h2>
         {#if inDemo()}

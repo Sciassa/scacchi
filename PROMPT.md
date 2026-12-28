@@ -20,7 +20,7 @@ Leggi, in quest'ordine:
 | `animazioni` | tutto ciò che si muove |
 | `layout-21-9` | ogni schermata |
 | `analisi` | l'analisi di Lichess o di Stockfish nel browser, giudizi, frasi, Rivedi |
-| `allenatore` | esercizi dai miei errori, puzzle, finali, tempo, aperture, repertorio |
+| `allenatore` | esercizi dai miei errori, puzzle, finali, tempo, catalogo delle aperture, tre vie |
 | `controllo-qualita` | alla fine di ogni fase |
 
 Se sono installati, usa anche `frontend-design` per l'interfaccia, `chrome-devtools-mcp` per vedere l'app e misurare le prestazioni, `typescript-lsp` e `code-review`. Se mancano, dimmelo in una riga e vai avanti.
@@ -38,7 +38,7 @@ L'uso principale è **imparare**. Giocare serve a produrre il materiale da cui i
 
 ### Da dove vengono gli scacchi
 
-**I dati vengono da Lichess; l'analisi di una partita si fa dentro l'app.** Partite, puzzle, aperture, finali, tornei e repertorio li dà Lichess. Una partita che Lichess non ha analizzato la analizza **Stockfish nel browser** (versione piccola, un thread, più worker), **solo a partita finita**, con le formule di Lichess per giudizi e precisione. Se Lichess l'ha già analizzata, vale la sua analisi.
+**I dati vengono da Lichess; l'analisi di una partita si fa dentro l'app.** Partite, puzzle, aperture (nomi, linee, conteggi), finali e tornei li dà Lichess. Ciò che tengo io delle aperture (preferite, stato, gruppi, calendario) sta nel browser. Una partita che Lichess non ha analizzato la analizza **Stockfish nel browser** (versione piccola, un thread, più worker), **solo a partita finita**, con le formule di Lichess per giudizi e precisione. Se Lichess l'ha già analizzata, vale la sua analisi.
 
 Niente intelligenza inventata: nessuna classificazione nostra oltre alle regole scritte nelle skill, nessun riconoscimento di forchette o inchiodature, nessun testo generato da un'AI, nessuna causa o intenzione. `chessops` serve per le regole. Durante una partita il motore non esiste (skill `fair-play`).
 
@@ -55,7 +55,7 @@ Niente intelligenza inventata: nessuna classificazione nostra oltre alle regole 
 | Punti deboli | `/api/puzzle/dashboard/{giorni}` |
 | Statistiche di apertura | `explorer.lichess.org`: `player`, `lichess`, `masters` |
 | Finali perfetti | `tablebase.lichess.org`, fino a 7 pezzi |
-| Repertorio | Studi di Lichess |
+| Catalogo delle aperture | `lichess-org/chess-openings` (CC0) e i conteggi dell'esploratore |
 | Tornei | trasmissioni di Lichess |
 
 Quando un dato manca, l'app lo dice. **Ogni frase che leggo deve essere vera e dimostrabile** con un dato dell'analisi o con le regole del gioco, e dice di chi è il giudizio («Lichess giocava Ae7», «Stockfish giocava Ae7»): mostriamo la prova sulla scacchiera, non una spiegazione a parole.
@@ -97,7 +97,7 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 
 ### Aperture
 - **Tre vie** (21:9): sulla stessa posizione, tre colonne affiancate: io, i giocatori del mio livello, i maestri. Le stesse mosse stanno sulla stessa riga. «Ti stacchi qui» salta alla prima mossa che io gioco spesso e i maestri quasi mai.
-- **Repertorio:** uno Studio privato su Lichess per colore, creato dopo il mio sì. Il client mi interroga e ripete solo i rami che sbaglio. Lo Studio è la verità: prima di scrivere lo si rilegge, e non si cancella mai nulla da soli.
+- **Catalogo:** le 3.865 aperture con nome di Lichess in 149 famiglie, da cercare per nome, codice ECO, mosse o posizione; preferite, stato e gruppi miei nel browser; la scheda con le mie partite e le varianti; una linea si guarda, poi la gioco io con l'avversario che risponde da solo, e torna nel calendario di Allenati. Le idee delle famiglie più giocate sono testi fissi con la fonte. Gli Studi di Lichess non si usano più.
 
 ### Osserva
 - **Parete delle partite** (21:9): un turno di un torneo trasmesso da Lichess, una partita grande e le altre in una griglia che riempie la larghezza. Un clic le scambia, con un solo movimento.
@@ -164,7 +164,7 @@ src/
   review/     lettura dell'analisi, momenti, frasi
   engine/     Stockfish nel browser: worker, due passate, giudizi con le formule di Lichess
   train/      esercizi, ripetizione nel tempo, puzzle, finali, statistiche
-  openings/   tre vie, repertorio
+  openings/   catalogo, scaffale, studio di una linea, tre vie
   watch/      trasmissioni
   demo/       il Lichess di esempio, con dati registrati dal vero
   store/      IndexedDB, preferenze
@@ -205,7 +205,7 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 | **1. Gioca** | Login, partite, sfide, computer, pareti del tempo, riconnessione | In demo gioco una partita completa, anche con la rete che cade a metà; contro il finto Lichess passano tutte le prove di `e2e/partita.mjs` |
 | **2. Rivedi** | Import partite, analisi di Lichess, percorso guidato, due scacchiere, linea del tempo, Trova la mossa | I giudizi sono identici, mossa per mossa, a quelli nei dati di Lichess, e ogni frase è dimostrabile |
 | **3. Allenati** | Sessione di oggi, errori miei, puzzle, finali perfetti, dove perdo tempo | Da una partita importata nascono esercizi, li risolvo e tornano nel giorno giusto |
-| **4. Aperture** | Tre vie, repertorio sugli Studi | Vedo a che mossa mi stacco dai maestri e posso allenarmi su quella linea |
+| **4. Aperture** | Catalogo, studio delle linee, tre vie | Trovo un'apertura, la studio fino in fondo e vedo a che mossa mi stacco dai maestri |
 | **5. Osserva e corrispondenza** | Parete delle partite, scrivania per corrispondenza (rimandata: dopo la prova della partita dal vivo con un account vero) | Trenta partite si muovono insieme senza scatti |
 | **6. Unione** | Il cerchio gioco, rivedo, mi alleno, rigioco; ricerca; i miei dati | Si percorre senza mai cercare un pulsante |
 | **7. Motore** | Stockfish nel browser a partita finita: giudizi con le formule di Lichess, etichette positive, «Va bene anche questa», «Come ti punisce», «Prova qui», partite vecchie in sottofondo | Finisco una partita, premo «Rivedi» e l'analisi è lì; durante una partita il motore non esiste |
