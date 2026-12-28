@@ -45,6 +45,7 @@
   import { navKey, stepTo } from '../../ui/keys';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
   import { paced, unhurried } from '../../ui/pace.svelte';
   import Retry from '../../ui/Retry.svelte';
@@ -577,6 +578,7 @@
       moment otherwise, so that a game read from here never shows it.
     -->
     <p class={['say soft asking', { now: attempts > 0 }]} role="status">Chiedo la partita a Lichess…</p>
+    <Waiting purpose="review" what="la partita" onretry={() => attempts++} name="game" />
   {:else if game && said && mine && theirs}
     <div class="words" aria-live="polite">
       {#if trial}

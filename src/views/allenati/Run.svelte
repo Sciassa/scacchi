@@ -46,6 +46,7 @@
   import { fly, FLY_MS } from '../../ui/fly';
   import Icon from '../../ui/Icon.svelte';
   import Retry from '../../ui/Retry.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
@@ -391,6 +392,7 @@
   <div class="info" aria-live="polite">
     {#if !started}
       <p class="soft" role="status">{attempts > 0 || supply.state === 'loading' ? 'Chiedo i puzzle a Lichess…' : 'Preparo le posizioni…'}</p>
+      {#if supply.state === 'loading'}<Waiting purpose="puzzles" what="i puzzle" />{/if}
     {:else if total === 0}
       <h2 class="big">Niente da fare, per ora.</h2>
       <p class="soft">

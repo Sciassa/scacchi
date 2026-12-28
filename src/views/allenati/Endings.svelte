@@ -23,6 +23,7 @@
   import { paced } from '../../ui/pace.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Retry from '../../ui/Retry.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
@@ -234,6 +235,7 @@
         <h2 class="big">{saysOf(table, turn)}</h2>
       {:else}
         <h2 class="big dim">{myTurn ? 'Chiedo alla tablebase…' : 'Risponde la difesa migliore.'}</h2>
+        {#if myTurn}<Waiting purpose="tablebase" what="la risposta della tablebase" onretry={() => void ask(fen)} name="tablebase" />{/if}
       {/if}
       {#if status !== 'over'}<p class="then said" role="status">{said}</p>{/if}
 

@@ -37,6 +37,17 @@ async function pass(page, ms, step = 2500) {
   }
 }
 
+/** Lets the fake clock run, half a second at a time, until something is true; false if it never is within `limit` of that time. */
+async function until(page, probe, limit = 30_000) {
+  for (let spent = 0; spent <= limit; spent += 500) {
+    if (await settles(probe, 150)) return true;
+    await page.clock.runFor(500);
+    await sleep(60);
+  }
+  return false;
+}
+const reads = (page, pattern) => settles(() => page.getByText(pattern).first().isVisible(), 300);
+
 /** A logged-in page on the list of broadcasts. */
 async function start(options = {}) {
   const opened = await openPage(browser, options);
@@ -430,6 +441,217 @@ await group('429 and no network in Osserva', async () => {
   await sleep(600);
   check('…and it is not asked again and again', asked(/broadcast\/-\/-\/nothere0/).length === 1, String(asked(/broadcast\/-\/-\/nothere0/).length));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('Osserva while my games are still downloading', async () => {
+  // Games arrive slowly: the download from Rivedi lasts a long while.
+  fake.useSample({ games: 420 });
+  fake.gamesPerSecond = 25;
+  const slow = fake.sample.games.all().filter((game) => ['rapid', 'classical'].includes(game.perf));
+  const exports_ = () => fake.calls(/GET \/api\/games\/user\//);
+  const { page, seen } = await openPage(browser);
+  await login(page, fake, BASE);
+  await page.keyboard.press('2');
+  await settles(async () => (await page.locator('.games .row').count()) > 3, 8000);
+  const arriving = async () => /ne arrivano altre/.test(await page.locator('.games .status').innerText());
+  check('the games are being downloaded', await settles(arriving, 4000), await page.locator('.games .status').innerText());
+  const before = Date.now();
+  await page.keyboard.press('5');
+  const there = await settles(async () => (await list(page).count()) === 1 && (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).locator('.list.big a').count()) > 0, 8000);
+  const took = Date.now() - before;
+  check('the list is there within 2 seconds, while the games are still to come', there && took < 2000 && exports_().length >= 1, `${took} ms // ${tail(5)}`);
+  console.log(`     the list of broadcasts, opened during the download: ${took} ms`);
+  const opening = Date.now();
+  await list(page).locator('.list.big a').first().click();
+  const walled = await settles(async () => (await at(page, 'status')) === 'ready' && (await tiles(page).count()) === 29, 8000);
+  check('…and so is a round, with its positions', walled && Date.now() - opening < 2000, `${Date.now() - opening} ms`);
+  check('…whose moves arrive after', await settles(async () => (await page.locator('.wall .moves button').count()) > 0, 8000));
+  // The download gave way, and goes on by itself from where it was.
+  await page.keyboard.press('2');
+  const status = () => page.locator('.games .status').innerText();
+  check('the games go on arriving by themselves, up to 300', await settles(async () => (await status()).startsWith('300 partite, la più recente'), 90_000), await status().catch(() => ''));
+  const keys = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('scacchi-tester');
+        open.onsuccess = () => {
+          const all = open.result.transaction('games').objectStore('games').getAllKeys();
+          all.onsuccess = () => resolve(all.result);
+        };
+      }),
+  );
+  check('300 games in the archive, none twice', keys.length === 300 && new Set(keys).size === 300, String(keys.length));
+  check('…and none missing: they are the 300 most recent', slow.slice(0, 300).every((game) => keys.includes(game.id)), slow.slice(0, 300).filter((game) => !keys.includes(game.id)).length + ' missing');
+  const calls = exports_();
+  check('the download was cut and went on from where it was', calls.length >= 3 && calls.slice(1).every((call) => /(until|since)=\d+/.test(call.query)), calls.map((call) => call.query.replace(/&?(clocks|evals|accuracy|opening|division|perfType|literate|pgnInJson|tags|moves)=[^&]*/g, '')).join(' | '));
+  check('one request at a time, and Lichess never had to say «too many»', fake.overlaps === 0 && fake.together <= 1 && fake.log.every((entry) => entry.status !== 429), `${fake.overlaps} ${fake.together}`);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('Lichess answers with an error (502): asked again by itself', async () => {
+  const tops = () => asked(/GET \/api\/broadcast\/top/);
+  {
+    // Once.
+    const { page, seen, context } = await openPage(browser);
+    await login(page, fake, BASE);
+    await sleep(1500);
+    fake.once(/GET \/api\/broadcast\/top/, { status: 502, body: 'Bad Gateway' });
+    const before = Date.now();
+    await page.keyboard.press('5');
+    check('502 once: it is said at once, with when it is asked again', await settles(() => says(page, 'Lichess ha risposto con un errore (502): riprovo da solo tra 2 secondi.'), 1500), await list(page).innerText());
+    await page.screenshot({ path: `${SHOTS}/osserva-502.png` });
+    const there = await settles(async () => (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).locator('.list.big a').count()) > 0, 8000);
+    const took = Date.now() - before;
+    check('502 once: the list is there about 2 seconds later, without a gesture', there && took > 1800 && took < 4000 && tops().length === 2, `${took} ms, asked ${tops().length} times`);
+    console.log(`     the list of broadcasts after one 502: ${took} ms`);
+    // The round too.
+    fake.once(/GET \/api\/broadcast\/-\/-\//, { status: 502, body: 'Bad Gateway' });
+    const opening = Date.now();
+    await to(page, `#/osserva/${round()}`);
+    check('502 on a round: said too', await settles(() => says(page, 'Lichess ha risposto con un errore (502): riprovo da solo tra 2 secondi.'), 1500), await wall(page).innerText());
+    const walled = await settles(async () => (await at(page, 'status')) === 'ready' && (await at(page, 'stream')) === 'live', 8000);
+    check('502 on a round: it opens about 2 seconds later', walled && Date.now() - opening < 4500 && asked(/GET \/api\/broadcast\/-\/-\//).length === 2, `${Date.now() - opening} ms`);
+    check('no errors in the console but the 502 itself', problems(seen).filter((line) => !line.includes('502')).length === 0, problems(seen).join(' | '));
+    await context.close();
+  }
+  fake.reset();
+  {
+    // Three times: 2, 5 and 15 seconds. The fourth answer is the list.
+    // (The streams live in real time: with a short sign of life they do not look silent to a clock that runs.)
+    fake.keepAlive = 100;
+    const { page, context } = await openPage(browser);
+    await page.clock.install();
+    await login(page, fake, BASE);
+    await pass(page, 1500, 500);
+    fake.once(/GET \/api\/broadcast\/top/, { status: 502, body: 'Bad Gateway' }, 3);
+    await page.keyboard.press('5');
+    const clock = () => page.evaluate(() => Date.now());
+    await settles(() => tops().length === 1, 3000);
+    const first = await clock();
+    check('502 three times: said, and asked again after 2 seconds', (await reads(page, /riprovo da solo tra [12] second/)) && (await until(page, () => tops().length === 2, 6000)), `${tops().length}`);
+    const second = await clock();
+    check('…then it waits 5', (await until(page, () => reads(page, /riprovo da solo tra [45] secondi/), 2000)) && (await until(page, () => tops().length === 3, 9000)), `${tops().length} // ${(await list(page).innerText()).slice(0, 200)}`);
+    const third = await clock();
+    check('…then 15', (await until(page, () => reads(page, /riprovo da solo tra 1[2-5] secondi/), 2000)) && (await until(page, () => tops().length === 4, 20_000)), `${tops().length} // ${(await list(page).innerText()).slice(0, 200)}`);
+    const fourth = await clock();
+    const gaps = [second - first, third - second, fourth - third];
+    check('…at those distances: 2, 5 and 15 seconds', // (Read from outside, half a second at a time: each distance is known to about that.)
+      [2000, 5000, 15_000].every((wait, at) => gaps[at] > wait - 700 && gaps[at] < wait + 1700), gaps.join(' '));
+    check('…and the fourth time the list arrives', await settles(async () => (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).locator('.list.big a').count()) > 0, 5000), `${tops().length} ${await list(page).getAttribute('data-status')}`);
+    await context.close();
+  }
+  fake.reset();
+  {
+    // Four times: then it is for me to ask.
+    fake.keepAlive = 100;
+    const { page, context } = await openPage(browser);
+    await page.clock.install();
+    await login(page, fake, BASE);
+    await pass(page, 1500, 500);
+    fake.once(/GET \/api\/broadcast\/top/, { status: 503, body: 'Service Unavailable' }, 4);
+    await page.keyboard.press('5');
+    check('503 four times: it says Lichess does not send them, and why', (await until(page, async () => tops().length === 4 && (await list(page).getAttribute('data-trouble')) === 'failed', 30_000)) && (await says(page, 'Lichess non le manda.')) && (await says(page, 'Ha risposto con un errore anche dopo tre tentativi')), `${tops().length} // ${(await list(page).innerText()).slice(0, 200)}`);
+    await page.screenshot({ path: `${SHOTS}/osserva-503.png` });
+    await pass(page, 10_000, 2500);
+    check('…and no burst: four requests in all', tops().length === 4, String(tops().length));
+    await list(page).getByRole('button', { name: /Riprov/ }).evaluate((el) => el.click());
+    check('…«Riprova» asks again, and the list arrives', await settles(async () => tops().length === 5 && (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).locator('.list.big a').count()) > 0, 5000), `${tops().length}`);
+    await context.close();
+  }
+});
+
+await group('A wait in Osserva is never mute', async () => {
+  const tops = () => asked(/GET \/api\/broadcast\/top/);
+  const { page, seen, context } = await openPage(browser);
+  await login(page, fake, BASE);
+  await sleep(1500);
+  // Lichess does not answer at all.
+  fake.once(/GET \/api\/broadcast\/top/, 'hang');
+  await page.keyboard.press('5');
+  const asked0 = Date.now();
+  check('at first only «Chiedo a Lichess…»', (await says(page, 'Chiedo a Lichess le trasmissioni…')) && (await page.getByText('Lichess non ha ancora risposto').count()) === 0, (await list(page).innerText()).replace(/\n/g, ' ¶ '));
+  check('after 3 seconds it says what it is waiting for', await settles(() => says(page, 'Lichess non ha ancora risposto: aspetto le trasmissioni.'), 5000), await list(page).innerText());
+  const told = Date.now() - asked0;
+  check('…at 3 seconds, not before and not much later', told > 2500 && told < 4500, `${told} ms`);
+  check('…and there is no «Riprova» yet', (await list(page).getByRole('button', { name: 'Riprova' }).count()) === 0);
+  await page.screenshot({ path: `${SHOTS}/osserva-attesa.png` });
+  check('after 10 seconds there is «Riprova»', await settles(async () => (await list(page).getByRole('button', { name: 'Riprova' }).count()) === 1, 9000), await list(page).innerText());
+  const offered = Date.now() - asked0;
+  check('…at 10 seconds', offered > 9000 && offered < 11_500, `${offered} ms`);
+  await list(page).getByRole('button', { name: 'Riprova' }).click();
+  check('«Riprova» asks again: the list arrives', await settles(async () => tops().length === 2 && (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).locator('.list.big a').count()) > 0, 5000), `${tops().length} ${await list(page).getAttribute('data-status')}`);
+  check('one request at a time', fake.overlaps === 0 && fake.together <= 1, `${fake.overlaps} ${fake.together}`);
+
+  // The last list seen is kept: on the next visit it is there at once, with its hour.
+  const hour = await page.evaluate(() => new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' }).format(new Date()));
+  await sleep(600);
+  fake.once(/GET \/api\/broadcast\/top/, 'hang');
+  await page.reload();
+  await settles(() => fake.open('event').length === 1, 8000);
+  await sleep(1200);
+  const again = Date.now();
+  await page.keyboard.press('5');
+  const shown = await settles(async () => (await list(page).getAttribute('data-kept')) === 'true' && (await list(page).locator('.list.big a').count()) > 0, 4000);
+  check('the last list is shown at once, while the new one is asked', shown && Date.now() - again < 1000 && tops().length === 3, `${Date.now() - again} ms, ${tops().length}`);
+  check('…with its hour', await reads(page, new RegExp(`Elenco delle ${hour.slice(0, 3)}\\d\\d: chiedo a Lichess quello di adesso…`)), (await list(page).locator('.note').innerText().catch(() => '')));
+  await page.screenshot({ path: `${SHOTS}/osserva-elenco-di-prima.png` });
+  check('…and that wait explains itself too', await settles(() => says(page, 'Lichess non ha ancora risposto: aspetto le trasmissioni.'), 5000), await list(page).innerText());
+  check('…then Lichess is asked again by itself, and the new list takes its place', await settles(async () => tops().length === 4 && (await list(page).getAttribute('data-kept')) === 'false' && (await page.getByText('chiedo a Lichess quello di adesso').count()) === 0 && (await list(page).getAttribute('data-trouble')) === '', 25_000), `${tops().length} ${await list(page).getAttribute('data-kept')} ${await list(page).getAttribute('data-trouble')}`);
+  check('no errors in the console', problems(seen).filter((line) => !/ERR_|Failed to fetch|net::/.test(line)).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('The network falls and comes back, the stream of events breaks', async () => {
+  const tops = () => asked(/GET \/api\/broadcast\/top/);
+  fake.keepAlive = 100;
+  const { page, seen, context } = await openPage(browser);
+  await page.clock.install();
+  await login(page, fake, BASE);
+  await pass(page, 1500, 500);
+  // The request is lost on the way.
+  fake.once(/GET \/api\/broadcast\/top/, 'drop');
+  await page.keyboard.press('5');
+  check('the network falls: the list says Lichess does not answer, and that it tries again', await settles(async () => (await list(page).getAttribute('data-trouble')) === 'offline' && (await says(page, 'Lichess non risponde.')) && (await says(page, 'Riprovo da solo.')), 8000), await list(page).innerText());
+  await sleep(500);
+  await pass(page, 6000, 1000);
+  check('…and it comes back by itself', await settles(async () => (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).locator('.list.big a').count()) > 0, 8000), `${tops().length} ${await list(page).getAttribute('data-trouble')}`);
+
+  // The stream of events breaks while the list is waiting: what was asked is withdrawn (the state is unknown), and asked again after.
+  await to(page, '#/gioca');
+  await settles(async () => (await list(page).count()) === 0);
+  await pass(page, 61_000, 2500);
+  const mark = tops().length;
+  fake.once(/GET \/api\/broadcast\/top/, 'hang');
+  await page.keyboard.press('5');
+  await settles(() => tops().length === mark + 1, 4000);
+  for (const stream of fake.open('event')) stream.end();
+  await pass(page, 4000, 500);
+  const back = async () => tops().length >= mark + 2 && (await list(page).count()) === 1 && (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).getAttribute('data-kept')) !== 'true';
+  let arrived = false;
+  for (let i = 0; i < 20 && !arrived; i++) {
+    await pass(page, 1000, 500);
+    arrived = await settles(back, 300);
+  }
+  check('the stream of events breaks while the list waits: it is asked again, and arrives', arrived, `${tops().length - mark} asked // ${await page.locator('main').innerText()}`);
+  // Out and in again at once: the screen that leaves withdraws what was asked, under the one that has just arrived.
+  await to(page, '#/gioca');
+  await settles(async () => (await list(page).count()) === 0);
+  await pass(page, 61_000, 2500);
+  const before = tops().length;
+  fake.once(/GET \/api\/broadcast\/top/, { wait: 1500 });
+  await page.keyboard.press('5');
+  await settles(() => tops().length === before + 1, 4000);
+  await page.keyboard.press('1');
+  await page.keyboard.press('5');
+  let again = false;
+  for (let i = 0; i < 12 && !again; i++) {
+    await pass(page, 1000, 500);
+    again = await settles(async () => (await list(page).count()) === 1 && (await list(page).getAttribute('data-status')) === 'ready' && (await list(page).getAttribute('data-kept')) !== 'true' && (await list(page).getAttribute('data-trouble')) === '', 300);
+  }
+  check('out and in again at once: the list is never left unasked', again, `${tops().length - before} asked // ${(await page.locator('main').innerText()).replace(/\n/g, ' ¶ ').slice(0, 300)}`);
+  check('one request at a time', fake.overlaps === 0 && fake.together <= 1, `${fake.overlaps} ${fake.together}`);
+  check('no errors in the console', problems(seen).filter((line) => !/ERR_|Failed to fetch|net::/.test(line)).length === 0, problems(seen).join(' | '));
+  await context.close();
 });
 
 await group('Osserva in the demo, without an account', async () => {

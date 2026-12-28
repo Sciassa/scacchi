@@ -11,8 +11,9 @@
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
-  import { endText, startText, type Listed } from '../../watch/broadcasts';
-  import { loadTop, lobby } from '../../watch/wall.svelte';
+  import Waiting from '../../ui/Waiting.svelte';
+  import { endText, keptText, startText, type Listed } from '../../watch/broadcasts';
+  import { loadTop, lobby, watchTop } from '../../watch/wall.svelte';
 
   const top = $derived(lobby.top);
   const live = $derived(top?.live ?? []);
@@ -24,7 +25,8 @@
   let now = $state(Date.now());
 
   $effect(() => {
-    void loadTop();
+    // For as long as this screen is here the list is never left unasked.
+    const release = watchTop();
     const again = (): void => {
       if (document.visibilityState !== 'visible') return;
       now = Date.now();
@@ -34,10 +36,12 @@
     document.addEventListener('visibilitychange', again);
     const timer = setInterval(again, 60_000);
     return () => {
+      release();
       document.removeEventListener('visibilitychange', again);
       clearInterval(timer);
     };
   });
+  const ask = (): void => void loadTop(true);
 
   // Nothing is being watched yet: the board waits.
   $effect(() => {
@@ -66,6 +70,7 @@
   aria-labelledby="rounds-title"
   data-status={lobby.status}
   data-trouble={lobby.trouble}
+  data-kept={lobby.kept}
   data-live={live.length}
   data-upcoming={upcoming.length}
   data-recent={recent.length}
@@ -74,25 +79,23 @@
 >
   <div class="cols">
     <div class="now">
-      {#if top === null && lobby.status === 'loading'}
-        <!-- Being asked right now, the first time or after «Riprova»: said before any trouble of before. -->
-        <h2 id="rounds-title" class="huge">Cosa si gioca adesso?</h2>
-        <p class="how soft" role="status">Chiedo a Lichess le trasmissioni…</p>
-      {:else if top === null && lobby.trouble === 'rate'}
+      {#if top === null && lobby.trouble === 'rate'}
         <h2 id="rounds-title" class="huge">Un momento.</h2>
         <p class="how">Troppe richieste: Lichess chiede una pausa di un minuto. Poi chiedo le trasmissioni, da solo.</p>
-      {:else if top === null && lobby.trouble === 'offline'}
+      {:else if top === null && lobby.trouble === 'offline' && lobby.status !== 'loading'}
         <h2 id="rounds-title" class="huge">Lichess non risponde.</h2>
         <p class="how">Le trasmissioni si leggono da Lichess, e adesso non arriva. Riprovo da solo.</p>
-        <Retry onclick={() => void loadTop(true)} />
-      {:else if top === null && lobby.trouble !== ''}
-        <!-- Lichess did answer, with an error: not a matter of the network here, and nothing tries again by itself. -->
+        <Retry onclick={ask} />
+      {:else if top === null && lobby.trouble !== '' && lobby.status !== 'loading'}
+        <!-- Lichess did answer, with an error, and again after being asked three more times: now it is for me to ask. -->
         <h2 id="rounds-title" class="huge">Lichess non le manda.</h2>
-        <p class="how">Ha risposto con un errore: non dipende dalla tua rete. Riprova tra poco.</p>
-        <Retry onclick={() => void loadTop(true)} />
+        <p class="how">Ha risposto con un errore anche dopo tre tentativi: non dipende dalla tua rete. Riprova tra poco.</p>
+        <Retry onclick={ask} />
       {:else if top === null}
+        <!-- Being asked: the first time, after «Riprova», or again after the section was closed for a moment. -->
         <h2 id="rounds-title" class="huge">Cosa si gioca adesso?</h2>
-        <p class="how soft">Chiedo a Lichess le trasmissioni…</p>
+        <p class="how soft" role="status">Chiedo a Lichess le trasmissioni…</p>
+        <Waiting purpose="watch" what="le trasmissioni" since={lobby.since} onretry={ask} name="top" />
       {:else if live.length > 0}
         <h2 id="rounds-title" class="huge">In diretta adesso</h2>
       {:else if empty}
@@ -104,9 +107,15 @@
       {/if}
 
       {#if top !== null && lobby.trouble === 'rate'}
-        <p class="note" role="status">Lichess chiede una pausa di un minuto: l’elenco è quello di prima.</p>
+        <p class="note" role="status">Lichess chiede una pausa di un minuto: l’elenco è quello {keptText(lobby.at, now)}.</p>
+      {:else if top !== null && lobby.trouble === 'offline'}
+        <p class="note" role="status">Lichess non risponde: l’elenco è quello {keptText(lobby.at, now)}. Riprovo da solo.</p>
       {:else if top !== null && lobby.trouble !== ''}
-        <p class="note" role="status">Lichess non risponde: l’elenco è quello di prima. Riprovo da solo.</p>
+        <p class="note" role="status">Lichess ha risposto con un errore: l’elenco è quello {keptText(lobby.at, now)}. <Retry onclick={ask} inline name="top" /></p>
+      {:else if top !== null && lobby.kept}
+        <!-- The list of the last visit, at once: the new one is on its way. -->
+        <p class="note" role="status" data-kept>Elenco {keptText(lobby.at, now)}: chiedo a Lichess quello di adesso…</p>
+        <Waiting purpose="watch" what="le trasmissioni" since={lobby.since} onretry={ask} name="top" />
       {/if}
 
       {#if live.length > 0}

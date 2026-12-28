@@ -11,6 +11,9 @@ import { readNdjson } from './ndjson';
 /**
  * A move goes before any other action of the game, those before everything
  * the person is looking at, and what is fetched in the background comes last.
+ * A long read of the background (the games being downloaded) also gives way
+ * to what the person is looking at: it is cut with `interrupted`, and
+ * whoever asked for it goes on afterwards from where it stopped.
  */
 export type Priority = 'move' | 'game' | 'rest' | 'background';
 const RANK: Readonly<Record<Priority, number>> = { move: 0, game: 1, rest: 2, background: 3 };
@@ -22,6 +25,12 @@ const TIMEOUT = 10_000;
 const IDLE_LIMIT = 25_000;
 /** A request whose answer stays open holds the queue only until it has left. */
 const LONG_START = 1500;
+/**
+ * Lichess answered a read with a 5xx: it is asked again by itself, after
+ * these waits, and whoever shows the wait says so (`hiccups`). After the
+ * last one the error goes to who asked.
+ */
+export const SERVER_WAITS: readonly number[] = [2000, 5000, 15_000];
 
 /** The three hosts of Lichess this app talks to. The token goes to the first two only. */
 export type Host = 'lichess' | 'explorer' | 'tablebase';
@@ -96,6 +105,11 @@ export interface RequestOptions {
    * public broadcast). With a token it would ask that token for a permission.
    */
   readonly anonymous?: boolean;
+  /**
+   * A POST that only reads (a game asked by its id): after a 5xx it is asked
+   * again like a GET. Never for something that changes anything on Lichess.
+   */
+  readonly reads?: boolean;
 }
 
 interface Job {
@@ -114,6 +128,10 @@ interface Job {
   readonly work?: () => Promise<unknown>;
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: unknown) => void;
+  /** Asked again by itself after a 5xx. */
+  readonly again?: boolean;
+  /** How many times Lichess has answered it with a 5xx. */
+  tries?: number;
 }
 
 interface Session {
@@ -141,7 +159,36 @@ export const send: Transport = (url, init) => transport(url, init);
 
 let session: Session = { token: () => null, unauthorized: () => {} };
 const queue: Job[] = [];
-let active: { job: Job; abort: AbortController; preempted: boolean } | null = null;
+let active: { job: Job; abort: AbortController; preempted: boolean; since: number } | null = null;
+/** Requests Lichess answered with a 5xx, waiting to be asked again. */
+const sleeping: { job: Job; timer: ReturnType<typeof setTimeout> }[] = [];
+/** Takes a request out of those that sleep; false when it was not among them. */
+function wakeUp(job: Job): boolean {
+  const at = sleeping.findIndex((entry) => entry.job === job);
+  if (at === -1) return false;
+  clearTimeout(sleeping[at]!.timer);
+  sleeping.splice(at, 1);
+  return true;
+}
+
+/**
+ * What Lichess answered with an error and is about to be asked again, by
+ * purpose: the status, and when (`Date.now()`). A screen that waits reads it
+ * to say what is going on.
+ */
+export const hiccups: Partial<Record<Purpose, { status: number; again: number; attempt: number }>> = $state({});
+const hiccupOf: Partial<Record<Purpose, Job>> = {};
+function forgetHiccup(job: Job): void {
+  if (hiccupOf[job.purpose] !== job) return;
+  delete hiccupOf[job.purpose];
+  delete hiccups[job.purpose];
+}
+
+/** What the queue is doing right now, for whoever waits behind it: null when nothing is in flight. */
+export function inFlight(): { purpose: Purpose; long: boolean; background: boolean; for: number } | null {
+  if (!active) return null;
+  return { purpose: active.job.purpose, long: active.job.onBody !== undefined, background: active.job.rank === RANK.background, for: performance.now() - active.since };
+}
 let resumeAt = 0;
 let wake: ReturnType<typeof setTimeout> | undefined;
 
@@ -210,17 +257,25 @@ function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' 
     rank: RANK[options.priority ?? 'rest'],
     purpose: options.purpose ?? 'play',
     signal: options.signal,
+    // Only a read, and only of a section: a move, an action of a game, the account at login have their own way.
+    again: ((options.method ?? 'GET') === 'GET' || options.reads === true) && (options.purpose ?? 'play') !== 'play',
     ...rest,
   };
 }
 
-function enqueue(job: Job): void {
-  if (!mayAsk(job.purpose)) return job.reject(new LichessError('forbidden', 0));
-  if (job.signal?.aborted) return job.reject(new LichessError('cancelled', 0));
+/** The reason a request may not wait in the queue now, or null. */
+function refusal(job: Job): LichessError | null {
+  if (!mayAsk(job.purpose)) return new LichessError('forbidden', 0);
+  if (job.signal?.aborted) return new LichessError('cancelled', 0);
   // During the minute after a 429 a request that is not of a game is told at once, like those
   // that were waiting when it came: whoever asked says why, instead of a minute of silence.
-  if (job.rank > RANK.game && pauseLeft() > 0) return job.reject(new LichessError('rate', 429));
-  queue.push(job);
+  if (job.rank > RANK.game && pauseLeft() > 0) return new LichessError('rate', 429);
+  return null;
+}
+
+function enqueue(job: Job): void {
+  const no = refusal(job);
+  if (no) return job.reject(no);
   job.signal?.addEventListener(
     'abort',
     () => {
@@ -229,19 +284,56 @@ function enqueue(job: Job): void {
         queue.splice(at, 1);
         job.reject(new LichessError('cancelled', 0));
       } else if (active?.job === job) active.abort.abort();
+      else if (wakeUp(job)) {
+        forgetHiccup(job);
+        job.reject(new LichessError('cancelled', 0));
+      }
     },
     { once: true },
   );
-  // What happens in a game never waits for a read: one still in flight
-  // gives way, and is asked again afterwards.
-  // The start of a seek or a challenge (`work`) only cuts a long read, which could hold the
-  // queue for many seconds: a short answer is about to arrive anyway.
-  const givesWay = active && active.job.rank >= RANK.rest && active.job.init.method === 'GET' && !active.job.work && (!job.work || active.job.onBody !== undefined);
-  if (active && givesWay && job.rank <= RANK.game) {
-    active.preempted = true;
-    active.abort.abort();
+  place(job);
+}
+
+/** Puts a request in the queue, and makes room for it if what is in flight must give way. */
+function place(job: Job): void {
+  queue.push(job);
+  if (active && !active.job.work && active.job.init.method === 'GET') {
+    // What happens in a game never waits for a read: one still in flight
+    // gives way, and is asked again afterwards.
+    // The start of a seek or a challenge (`work`) only cuts a long read, which could hold the
+    // queue for many seconds: a short answer is about to arrive anyway.
+    const forGame = job.rank <= RANK.game && active.job.rank >= RANK.rest && (!job.work || active.job.onBody !== undefined);
+    // What the person is looking at never waits for a long read of the background: the games
+    // being downloaded give way, and go on afterwards from where they were.
+    const forSight = job.rank === RANK.rest && active.job.rank === RANK.background && active.job.onBody !== undefined;
+    if (forGame || forSight) {
+      active.preempted = true;
+      active.abort.abort();
+    }
   }
   pump();
+}
+
+/**
+ * Lichess answered with a 5xx: the request leaves the queue, which goes on
+ * with the others, and comes back by itself after the wait.
+ */
+function snooze(job: Job, status: number): void {
+  const wait = SERVER_WAITS[job.tries ?? 0]!;
+  job.tries = (job.tries ?? 0) + 1;
+  // Said only for what somebody is waiting for: a download of the background tries again without a word.
+  if (job.rank < RANK.background) {
+    hiccupOf[job.purpose] = job;
+    hiccups[job.purpose] = { status, again: Date.now() + wait, attempt: job.tries };
+  }
+  const timer = setTimeout(() => {
+    wakeUp(job);
+    forgetHiccup(job);
+    const no = refusal(job);
+    if (no) job.reject(no);
+    else place(job);
+  }, wait);
+  sleeping.push({ job, timer });
 }
 
 export function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -306,7 +398,7 @@ function pump(): void {
 
 async function run(job: Job): Promise<void> {
   const abort = new AbortController();
-  const entry = (active = { job, abort, preempted: false });
+  const entry = (active = { job, abort, preempted: false, since: performance.now() });
   if (job.work) {
     try {
       job.resolve(await job.work());
@@ -330,6 +422,10 @@ async function run(job: Job): Promise<void> {
       job.reject(new LichessError('auth', 401));
       // Only Lichess itself decides that the token is dead.
       if (job.host === 'lichess') session.unauthorized();
+    } else if (response.status >= 500 && job.again && job.rank >= RANK.rest && (job.tries ?? 0) < SERVER_WAITS.length) {
+      // An error of Lichess itself, on a read: it is asked again in a moment, and meanwhile the queue goes on.
+      void response.body?.cancel().catch(() => {});
+      snooze(job, response.status);
     } else if (!response.ok) {
       job.reject(new LichessError('refused', response.status, reasonOf(await readBody(response))));
     } else if (job.onBody && response.body) {
@@ -368,6 +464,12 @@ export function dropForbidden(): void {
     job.reject(new LichessError('forbidden', 0));
   }
   if (active && !mayAsk(active.job.purpose)) active.abort.abort();
+  for (const { job } of [...sleeping]) {
+    if (mayAsk(job.purpose)) continue;
+    wakeUp(job);
+    forgetHiccup(job);
+    job.reject(new LichessError('forbidden', 0));
+  }
 }
 
 /* ---------- a request whose answer stays open ---------- */
@@ -480,4 +582,10 @@ export function resetQueue(): void {
   traffic.pausedUntil = 0;
   gate = () => true;
   clearTimeout(wake);
+  for (const { timer } of sleeping) clearTimeout(timer);
+  sleeping.length = 0;
+  for (const purpose of Object.keys(hiccups) as Purpose[]) {
+    delete hiccups[purpose];
+    delete hiccupOf[purpose];
+  }
 }
