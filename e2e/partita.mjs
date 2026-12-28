@@ -1390,7 +1390,7 @@ await group('Arrows and circles in a game: mine only', async () => {
   await rightDrag('c4', 'f7');
   await drawn('c4f7');
   await theirs(page, 'b8c6');
-  check('the premove still fires, once, with arrows on the board', (await settles(() => g.moves.length === 4 && g.moves[3] === 'f1c4', 4000)) && sent(g).filter((m) => m === 'f1c4').length === 1, g.moves.join(' '));
+  check('the premove still fires, once, with arrows on the board', (await settles(() => g.moves.length === 5 && g.moves[4] === 'f1c4', 4000)) && sent(g).filter((m) => m === 'f1c4').length === 1, g.moves.join(' '));
   check('…and the arrows are gone with the position', await drawn(''), await drawnNow());
   check('the board agrees with Lichess', await agrees(page, g));
 

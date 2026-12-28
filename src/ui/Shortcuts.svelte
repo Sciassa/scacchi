@@ -14,7 +14,7 @@
     { keys: ['Spazio'], does: 'Fai scorrere le mosse, o ferma' },
     { keys: ['Maiusc', '←', '→'], does: 'In Rivedi: la seconda scacchiera (Maiusc e Spazio la ferma)' },
     { keys: ['Tab', 'Invio'], does: 'Sulla scacchiera: frecce per le case, Invio prende e posa' },
-    { keys: ['Tasto destro'], does: 'Sulla scacchiera: trascina per una freccia, clic per un cerchio (Maiusc: l’altro colore)' },
+    { keys: ['Tasto destro'], does: 'Freccia trascinando, cerchio con un clic (con Maiusc l’altro colore)' },
     { keys: ['Invio'], does: 'In un esercizio finito: passa al prossimo' },
   ];
 
@@ -75,7 +75,7 @@
     grid-template-columns: 11.5rem 1fr;
     align-items: center;
     gap: var(--s3);
-    min-height: 3.3rem;
+    min-height: 3rem;
     border-top: 1px solid var(--line);
   }
   dl div:last-child {
