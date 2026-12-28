@@ -176,7 +176,7 @@ export interface Sentence {
   readonly label: string;
   /** What changed, with the values. */
   readonly change: string;
-  /** "Così perdi una torre.", when it can be counted; empty otherwise. */
+  /** "Così perdi una torre." ("Perdi una torre." after a sentence that says «così» already), when it can be counted; empty otherwise. */
   readonly why: string;
   /** "Meglio Af5." for a move of the player, "La migliore era Af5." for one of the opponent. */
   readonly instead: string;
@@ -194,7 +194,9 @@ export function sentenceFor(judgment: Judgment, me: Color, consequence: Conseque
   const label = mine ? SEVERITY_LABEL[judgment.severity] : `${SEVERITY_LABEL[judgment.severity]} dell’avversario`;
   const changed = mine ? change(before, after) : gift(judgment.severity, before, after);
   const best = toItalian(judgment.bestSan);
-  const why = consequence.loses ? `Così ${mine ? 'perdi' : 'perde'} ${consequence.loses}.` : '';
+  // «Così lo diventi di più (−6,2). Così perdi una torre.» would say «così» twice: the second time the fact stands alone.
+  const loses = consequence.loses ? `${mine ? 'perdi' : 'perde'} ${consequence.loses}.` : '';
+  const why = !loses ? '' : changed.includes('Così ') ? loses[0]!.toUpperCase() + loses.slice(1) : `Così ${loses}`;
   const won = !why && consequence.gains ? `: vinceva ${consequence.gains}` : '';
   const instead = mine ? `Meglio ${best}${won}.` : `La migliore era ${best}${won}.`;
   return { label, change: changed, why, instead, text: [changed, why, instead].filter(Boolean).join(' '), facts: { before, after, best } };

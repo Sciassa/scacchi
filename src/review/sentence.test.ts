@@ -202,6 +202,9 @@ describe('the sentence for an error', () => {
     expect(sentenceFor(judgment, 'black', { loses: 'una torre' }).text).toBe('Eri in netto vantaggio (+3,5). Ora è in vantaggio l’avversario (−2,2). Così perdi una torre. Meglio Af5.');
     expect(sentenceFor(judgment, 'white', { loses: 'una torre' }).why).toBe('Così perde una torre.');
     expect(sentenceFor(judgment, 'black', { gains: 'un cavallo' }).instead).toBe('Meglio Af5: vinceva un cavallo.');
+    // «Così» is said once.
+    const deeper = { ...judgment, color: 'white' as const, before: { cp: -380 }, after: { cp: -620 } };
+    expect(sentenceFor(deeper, 'white', { loses: 'una torre' }).text).toBe('Eri già in netto svantaggio (−3,8). Così lo diventi di più (−6,2). Perdi una torre. Meglio Af5.');
   });
 
   it('covers every pair of standings', () => {

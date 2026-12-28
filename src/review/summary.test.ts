@@ -211,9 +211,18 @@ describe('the one exercise of a phase', () => {
   const all = { errors: 2, trainable: 2, openings: true, puzzles: true };
 
   it('an opening that went wrong, or was left early, sends to the opening', () => {
+    const clean = { ...opening!, slips: 0, errors: [] };
+    const deep = { ...played, opening: { ...played.opening!, ply: 12 } };
+    const none = { ...all, errors: 0, trainable: 0 };
+    // Wrong: an error of mine in it, or two slips.
     expect(exerciseOf(played, opening!, all)).toEqual({ kind: 'opening' });
-    expect(exerciseOf(played, { ...opening!, slips: 0 }, all)).toEqual({ kind: 'opening' });
-    expect(exerciseOf({ ...played, opening: { ...played.opening!, ply: 12 } }, { ...opening!, slips: 0 }, { ...all, errors: 0, trainable: 0 })).toBeNull();
+    expect(exerciseOf(deep, { ...clean, errors: [9] }, none)).toEqual({ kind: 'opening' });
+    expect(exerciseOf(deep, { ...clean, slips: 2 }, none)).toEqual({ kind: 'opening' });
+    expect(exerciseOf(deep, { ...clean, slips: 1 }, none)).toBeNull();
+    // Left early: the moves with a name end within the first two of each side.
+    expect(exerciseOf({ ...played, opening: { ...played.opening!, ply: 4 } }, clean, none)).toEqual({ kind: 'opening' });
+    expect(exerciseOf({ ...played, opening: { ...played.opening!, ply: 5 } }, clean, none)).toBeNull();
+    expect(exerciseOf(deep, clean, none)).toBeNull();
     // Aperture closed, or no name from Lichess: the errors, if there are any to train.
     expect(exerciseOf(played, opening!, { ...all, openings: false })).toEqual({ kind: 'errors', count: 2 });
     expect(exerciseOf({ ...played, opening: undefined }, opening!, all)).toEqual({ kind: 'errors', count: 2 });

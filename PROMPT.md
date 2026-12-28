@@ -38,7 +38,7 @@ L'uso principale è **imparare**. Giocare serve a produrre il materiale da cui i
 
 ### Da dove vengono gli scacchi
 
-**I dati vengono da Lichess; l'analisi di una partita si fa dentro l'app.** Partite, puzzle, aperture (nomi, linee, conteggi), finali e tornei li dà Lichess. Ciò che tengo io delle aperture (preferite, stato, gruppi, calendario) sta nel browser. Una partita che Lichess non ha analizzato la analizza **Stockfish nel browser** (versione piccola, un thread, più worker), **solo a partita finita**, con le formule di Lichess per giudizi e precisione. Se Lichess l'ha già analizzata, vale la sua analisi.
+**I dati vengono da Lichess; l'analisi di una partita si fa dentro l'app.** Partite, puzzle, aperture (nomi, linee, conteggi), finali e tornei li dà Lichess. Ciò che tengo io delle aperture (preferite, stato, gruppi, calendario) sta nel browser. Una partita che Lichess non ha analizzato la analizza **Stockfish nel browser** (versione piccola, un thread, più worker), **solo a partita finita**. Se Lichess l'ha già analizzata, valgono le sue valutazioni. Probabilità di vittoria e precisione usano le formule di Lichess; il giudizio di una mossa usa le soglie dell'app sui punti di probabilità persi, e si ricalcola quando si legge la partita.
 
 Niente intelligenza inventata: nessuna classificazione nostra oltre alle regole scritte nelle skill, nessun riconoscimento di forchette o inchiodature, nessun testo generato da un'AI, nessuna causa o intenzione. `chessops` serve per le regole. Durante una partita il motore non esiste (skill `fair-play`).
 
@@ -58,7 +58,7 @@ Niente intelligenza inventata: nessuna classificazione nostra oltre alle regole 
 | Catalogo delle aperture | `lichess-org/chess-openings` (CC0) e i conteggi dell'esploratore |
 | Tornei | trasmissioni di Lichess |
 
-Quando un dato manca, l'app lo dice. **Ogni frase che leggo deve essere vera e dimostrabile** con un dato dell'analisi o con le regole del gioco, e dice di chi è il giudizio («Lichess giocava Ae7», «Stockfish giocava Ae7»): mostriamo la prova sulla scacchiera, non una spiegazione a parole.
+Quando un dato manca, l'app lo dice. **Ogni frase che leggo deve essere vera e dimostrabile** con un dato dell'analisi o con le regole del gioco, e si vede sempre chi giudica («Analisi di Lichess», «Analisi di Stockfish»). Una conseguenza si dice solo se si ricava dalle regole e dalla linea del motore («Così perdi la torre»); piani e intenzioni mai.
 
 ## 3. Le sezioni
 
@@ -76,18 +76,18 @@ Menu verticale a sinistra: **Gioca, Rivedi, Allenati, Aperture, Osserva, Aspetto
 ### Rivedi
 - Le mie Rapid e Classical, scaricate da Lichess e salvate in locale: prima le ultime 50, poi fino a 300 in sottofondo, poi solo le nuove.
 - L'analisi è quella di Lichess, se c'è. Se manca parte da sola, lì: Stockfish nel browser, appena la partita finisce o la apro. La linea del vantaggio si disegna da sinistra a destra mentre il motore avanza, e intanto la partita si scorre. Nessuna finestra, nessun clic altrove.
-- **Percorso guidato:** si parte da un riassunto (esito, precisione mia e sua, per fase) e dai momenti più importanti, al massimo tre. «Prossimo momento» li percorre.
+- **Riepilogo:** si parte da risultato, precisione mia e sua e una frase che riassume; a destra «Com'è andata, fase per fase» (Apertura, Mediogioco, Finale): cosa ho fatto bene, cosa ho sbagliato, un solo esercizio per fase. I momenti più importanti, al massimo tre, sono tra i punti sbagliati e «Primo momento» li percorre.
 - **Due scacchiere** (21:9): al centro la mossa giocata, a destra la linea dell'analisi che si muove da sola, una mossa alla volta.
 - **Partita intera su una riga** (21:9): vantaggio, momenti e tempo pensato per ogni mossa, su tutta la larghezza.
-- Giudizi: Imprecisione, Errore, Errore grave con **le regole di Lichess** (i suoi, se ha analizzato la partita; altrimenti quelli di Stockfish con le stesse formule), più Scacco matto.
+- Giudizi: dai **punti di probabilità di vittoria persi** (fino a 2 Ottima, 5 Buona, 10 Imprecisione, 20 Errore, oltre Errore grave), sulle valutazioni di Lichess se ha analizzato la partita, altrimenti di Stockfish. In più Scacco matto, Da manuale (finché la posizione ha un nome tra le aperture) e «Era l'unica mossa possibile». Nessuna mossa resta senza spiegazione; «Come si decide?» spiega la tabella.
 - **Etichette positive**, che Lichess non ha e che dà Stockfish, anche nelle partite analizzate da Lichess: La migliore (detta accanto alla mossa, senza interrompere), Grande mossa, e **Geniale, raro**, con la sua animazione completa. Le regole, contate e con test, stanno nella skill `analisi`.
 - Dopo un errore la seconda scacchiera mostra **«Cosa giocare»** e **«Come ti punisce»**. **«Prova qui»**: da ogni posizione sposto i pezzi e la valutazione di Stockfish si aggiorna; un gesto solo per tornare alla partita.
-- Una frase per ogni momento, tutta ricavata dai dati: «Errore grave. Eri in vantaggio di circa un pedone, ora sei sotto di quattro. Lichess giocava Ae7.»
+- Una frase per ogni mossa, tutta ricavata dai dati e sempre dal mio lato: «Eri in netto vantaggio (+3,5). Ora è in vantaggio l'avversario (−2,2). Meglio Af5.»
 - **Trova la mossa**: torno a prima dell'errore e la cerco, con la linea nascosta. Una mossa diversa la guarda il motore: entro 2 punti dalla migliore «Va bene anche questa», altrimenti «C'è di meglio» con la risposta avversaria.
 
 ### Allenati
 Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, al massimo 15 posizioni.
-- **I miei errori:** gli errori che Lichess ha trovato nelle mie partite diventano esercizi che ritornano dopo 1, 3, 7, 16 e 35 giorni finché non li so.
+- **I miei errori:** gli Errori e gli Errori gravi delle mie partite diventano esercizi che ritornano dopo 1, 3, 7, 16 e 35 giorni finché non li so.
 - **Puzzle di Lichess** sui temi dove rendo meno. Contano sul mio punteggio puzzle solo se accendo l'interruttore.
 - **Le etichette si guadagnano anche qui:** Geniale (puzzle con sacrificio risolto al primo colpo), Grande mossa (puzzle 200 punti sopra di me), La migliore (trovo la mossa dell'analisi in un mio errore), Scacco matto. In un mio errore una mossa diversa la guarda il motore: «Va bene anche questa» vale come giusta.
 - **Si riempie da sola:** quando l'app è ferma il motore analizza le ultime 20 partite rimaste senza analisi, una alla volta e con un solo worker (interruttore in Aspetto, spento sul telefono).
@@ -164,7 +164,7 @@ src/
   board/      scacchiera, effetti, input
   lichess/    login, coda delle richieste, stream, tipi
   review/     lettura dell'analisi, momenti, frasi
-  engine/     Stockfish nel browser: worker, due passate, giudizi con le formule di Lichess
+  engine/     Stockfish nel browser: worker, due passate, probabilità di Lichess e scala dei giudizi dell'app
   train/      esercizi, ripetizione nel tempo, puzzle, finali, statistiche
   openings/   catalogo, scaffale, studio di una linea, tre vie
   watch/      trasmissioni
@@ -210,7 +210,7 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 | **4. Aperture** | Catalogo, studio delle linee, tre vie | Trovo un'apertura, la studio fino in fondo e vedo a che mossa mi stacco dai maestri |
 | **5. Osserva e corrispondenza** | Parete delle partite, scrivania per corrispondenza (rimandata: dopo la prova della partita dal vivo con un account vero) | Trenta partite si muovono insieme senza scatti |
 | **6. Unione** | Il cerchio gioco, rivedo, mi alleno, rigioco; ricerca; i miei dati | Si percorre senza mai cercare un pulsante |
-| **7. Motore** | Stockfish nel browser a partita finita: giudizi con le formule di Lichess, etichette positive, «Va bene anche questa», «Come ti punisce», «Prova qui», partite vecchie in sottofondo | Finisco una partita, premo «Rivedi» e l'analisi è lì; durante una partita il motore non esiste |
+| **7. Motore** | Stockfish nel browser a partita finita: giudizi dai punti di probabilità persi, etichette positive, «Va bene anche questa», «Come ti punisce», «Prova qui», partite vecchie in sottofondo | Finisco una partita, premo «Rivedi» e l'analisi è lì; durante una partita il motore non esiste |
 
 Dalla fase 2 in poi si lavora senza fermarsi: una pull request per passo, unita a `main` con la CI verde. Una sezione si accende nella barra solo quando è finita.
 

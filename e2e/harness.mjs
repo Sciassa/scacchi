@@ -243,6 +243,28 @@ export function piecesOf(pos) {
 /* ---------- layout ---------- */
 
 /** The sizes of the layout skill: 21:9, with a browser bar, docked windows, 16:9, laptop, phone. */
+/**
+ * The scale of the app, worked out again here from the values Lichess wrote for a game (the app's own
+ * is `engine/judge.ts`): the points of winning chance, out of 100, the move at `ply` gave up for who
+ * played it. A mate, and anything beyond ten pawns, counts as ten pawns. Null where a value is missing.
+ */
+const chanceOf = (entry) => {
+  const cp = entry.mate !== undefined ? (entry.mate > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, entry.eval));
+  return 50 + 50 * Math.max(-1, Math.min(1, 2 / (1 + Math.exp(-0.00368208 * cp)) - 1));
+};
+export function pointsLostAt(analysis, ply) {
+  const before = ply === 0 ? { eval: 15 } : analysis[ply - 1];
+  const after = analysis[ply];
+  if (!before || !after || (before.eval === undefined && before.mate === undefined) || (after.eval === undefined && after.mate === undefined)) return null;
+  const lost = chanceOf(before) - chanceOf(after);
+  return ply % 2 === 0 ? lost : -lost;
+}
+/** The error a move is on that scale: from 5 points an Imprecisione, from 10 an Errore, from 20 an Errore grave. */
+export function gradeAt(analysis, ply) {
+  const lost = pointsLostAt(analysis, ply);
+  return lost === null || lost < 5 ? null : lost < 10 ? 'Imprecisione' : lost < 20 ? 'Errore' : 'Errore grave';
+}
+
 export const SIZES = [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]];
 
 /**

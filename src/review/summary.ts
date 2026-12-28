@@ -56,8 +56,14 @@ export type Exercise =
 
 /** Under this accuracy a middlegame or an endgame without errors to train sends to the puzzles of that phase. */
 export const LOW_ACCURACY = 75;
-/** An opening is left early when the moves Lichess names end before move 5. */
-export const EARLY = 8;
+/**
+ * An opening is left early when the moves Lichess has a name for end within
+ * the first two of each side. (In the games of a club player they seldom go
+ * beyond the fourth: a wider rule would send every game back to its opening.)
+ */
+export const EARLY = 5;
+/** An opening went wrong with one Errore or Errore grave of mine in it, or with this many slips. */
+export const SLIPS = 2;
 
 /**
  * The one exercise of a phase. `errors`: how many errors of mine in it are
@@ -70,7 +76,7 @@ export function exerciseOf(
   has: { readonly errors: number; readonly trainable: number; readonly openings: boolean; readonly puzzles: boolean },
 ): Exercise | null {
   if (!phase.reached) return null;
-  if (phase.id === 'opening' && has.openings && game.opening && (phase.slips > 0 || game.opening.ply < EARLY) && phase.accuracy !== null) return { kind: 'opening' };
+  if (phase.id === 'opening' && has.openings && game.opening && (phase.errors.length > 0 || phase.slips >= SLIPS || game.opening.ply < EARLY) && phase.accuracy !== null) return { kind: 'opening' };
   if (!has.puzzles) return null;
   // A phase with exercises of its own offers those, and nothing else once they are done for today.
   if (has.errors > 0) return has.trainable > 0 ? { kind: 'errors', count: has.trainable } : null;

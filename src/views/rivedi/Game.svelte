@@ -558,7 +558,16 @@
   const whose = $derived.by((): string => {
     if (!game?.analysis) return '';
     if (source === 'Stockfish') return 'Analisi di Stockfish, in questo browser.';
-    const extra = judgment?.by === 'Stockfish' ? ' La mossa migliore è di Stockfish.' : praise ? '' : reply?.ply === ply ? ` «${myMove ? 'Come ti punisce' : 'Come punirla'}» è la linea di Stockfish.` : '';
+    const extra =
+      judgment?.by === 'Stockfish'
+        ? ' La mossa migliore è di Stockfish.'
+        : praise
+          ? ''
+          : told === 'best'
+            ? ' La prima scelta è quella di Stockfish.'
+            : reply?.ply === ply
+              ? ` «${myMove ? 'Come ti punisce' : 'Come punirla'}» è di Stockfish.`
+              : '';
     return `Analisi di Lichess.${extra}`;
   });
   const facts = $derived.by(() => {
@@ -1033,16 +1042,21 @@
     font-size: 0.62em;
   }
   /* Who judged, once and small, with the way to how it is decided. */
+  /* Who judges, once and small; «Come si decide?» follows it on the same line, as words do. */
   .by {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 var(--s3);
+    text-wrap: pretty;
   }
   .how {
+    display: inline;
     min-height: 0;
-    padding-block: 0.2rem;
+    margin-left: var(--s1);
     font-size: 1rem;
+    white-space: nowrap;
+  }
+  .how :global(.icon) {
+    display: inline-block;
+    margin-right: 0.3rem;
+    vertical-align: -0.22em;
   }
   .actions {
     display: flex;
@@ -1130,12 +1144,16 @@
   .zone.right.review {
     gap: var(--s3);
   }
+  /* As tall as a control when it is one line; on two, in a very narrow zone, it keeps its own height. */
   h3 {
+    flex: none;
     min-height: var(--hit);
+    padding-block: calc((var(--hit) - 1.2em) / 2);
     font-size: 1.35rem;
     font-weight: 640;
     font-stretch: 108%;
-    line-height: var(--hit);
+    line-height: 1.2;
+    text-wrap: balance;
   }
   .hidden-line {
     margin-top: var(--s7);
@@ -1216,6 +1234,7 @@
     display: none;
     font-size: 1.05rem;
     font-weight: 640;
+    white-space: nowrap;
   }
   .points button {
     width: 100%;
@@ -1303,6 +1322,13 @@
     .words,
     .facts {
       gap: var(--s1);
+    }
+    .by {
+      font-size: 0.875rem;
+      line-height: 1.35;
+    }
+    .by .how {
+      font-size: 0.875rem;
     }
     .headline {
       font-size: clamp(1.8rem, 100cqw / 10, 2.6rem);
@@ -1435,11 +1461,27 @@
       min-height: 2.6rem;
       padding-inline: 1rem;
     }
+    .span {
+      white-space: nowrap;
+    }
     /* Nothing beside it: the exercise takes the row. */
     .phase:not(:has(.bad)) > .b,
     .phase:not(:has(.bad)) > .done {
       grid-column: 1 / -1;
       justify-self: start;
+    }
+  }
+
+  /* Narrower still: the exercise goes under the moves it is about. */
+  @container (max-width: 19rem) {
+    .bad,
+    .phase > .b,
+    .done {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .phase > .b {
+      margin-top: var(--s1);
     }
   }
 
@@ -1468,6 +1510,12 @@
   }
   :global(.narrow-layout) .phases {
     overflow: visible;
+  }
+  /* Under a finger the question is as tall as any other control. */
+  :global(.narrow-layout) .how {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit);
   }
   /* In one column there is all the height the page wants: the whole lines again. */
   :global(.narrow-layout) .bad {

@@ -15,7 +15,7 @@ import { parseSan } from 'chessops/san';
 import { makeSquare, makeUci, parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { animatedProps, check, clickMove, failed, grouping, launch, login, measureLayout, openPage, pieces, piecesOf, point, problems, reportLayout, ROOT, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { animatedProps, check, clickMove, failed, grouping, launch, login, measureLayout, openPage, pieces, piecesOf, point, problems, reportLayout, ROOT, says, settles, SHOTS, SIZES, sleep, startApp, gradeAt } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4182);
@@ -92,7 +92,8 @@ async function start(options = {}) {
   return opened;
 }
 
-/** The rule of the brief, written again here: my Mistakes and Blunders with a move of Lichess, in a game not yet decided. */
+/** The rule, written again here: my moves that are an Errore or an Errore grave on the scale of the app (10 points of winning chance or more), with a better move of Lichess, in a game not yet decided. */
+const isError = (game, ply) => ['Errore', 'Errore grave'].includes(gradeAt(game.analysis, ply));
 function expectedExercises() {
   const ids = new Set();
   for (const id of fake.sample.games.ids) {
@@ -105,7 +106,7 @@ function expectedExercises() {
       const before = ply > 0 ? game.analysis[ply - 1] : undefined;
       const mine = (ply % 2 === 0) === (me === 'white');
       const open = before && before.mate === undefined && typeof before.eval === 'number' && Math.abs(before.eval) <= 500;
-      if (mine && ['Mistake', 'Blunder'].includes(entry?.judgment?.name) && entry.best && open) ids.add(key(pos));
+      if (mine && entry?.best && isError(game, ply) && open) ids.add(key(pos));
       pos.play(parseSan(pos, san));
     });
   }
@@ -218,9 +219,9 @@ await group('My errors become exercises', async () => {
     const game = raw(row.gameId);
     const entry = game.analysis[row.ply];
     const mine = (row.ply % 2 === 0) === (sideOfMe(game) === 'white');
-    return !mine || entry.best !== row.best || !['Mistake', 'Blunder'].includes(entry.judgment?.name);
+    return !mine || entry.best !== row.best || !isError(game, row.ply) || row.severity !== (gradeAt(game.analysis, row.ply) === 'Errore grave' ? 'blunder' : 'mistake');
   });
-  check('each one: a Mistake or Blunder of mine, with the move Lichess gave', wrong.length === 0, wrong.slice(0, 3).map((row) => `${row.gameId}/${row.ply}`).join(' '));
+  check('each one: an Errore or Errore grave of mine on the scale of the app, with the move Lichess gave', wrong.length === 0, wrong.slice(0, 3).map((row) => `${row.gameId}/${row.ply}`).join(' '));
   check('each one leads to its game', rows.every((row) => fake.sample.games.ids.includes(row.gameId)));
   check('the way in counts them', (await way(page, 'I miei errori')).includes(`0 in scadenza · ${rows.length} nuovi`), await way(page, 'I miei errori'));
 
@@ -674,14 +675,14 @@ await group('Where the time goes', async () => {
   for (const game of games) {
     const me = sideOfMe(game);
     game.analysis.forEach((entry, ply) => {
-      if ((ply % 2 === 0) === (me === 'white') && ['Mistake', 'Blunder'].includes(entry.judgment?.name)) errors++;
+      if ((ply % 2 === 0) === (me === 'white') && entry.best && isError(game, ply)) errors++;
     });
   }
   const lost = games.filter((game) => game.winner && game.winner !== sideOfMe(game));
   const flagged = lost.filter((game) => game.status === 'outoftime');
   check(`on the analysed games only (${games.length})`, (await page.locator('.time .over').innerText()).includes(`Su ${games.length} partite analizzate.`), await page.locator('.time .over').innerText());
   const perPhase = (await page.locator('.time table .num').allInnerTexts()).map(Number);
-  check(`the errors per phase are my Mistakes and Blunders (${errors})`, perPhase.reduce((sum, n) => sum + n, 0) === errors, perPhase.join('+'));
+  check(`the errors per phase are my Errori and Errori gravi on the scale of the app (${errors})`, perPhase.reduce((sum, n) => sum + n, 0) === errors, perPhase.join('+'));
   const pace = (await page.locator('.time .split').first().locator('b').allInnerTexts()).map(Number);
   check('in a hurry or after thinking: the same errors, split in two', pace[0] + pace[1] === errors, pace.join('+'));
   const losses = (await page.locator('.time .split').nth(1).locator('b').allInnerTexts()).map(Number);
