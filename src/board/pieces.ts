@@ -70,9 +70,35 @@ export function pieceUrl(set: PieceSetId, code: PieceCode): string {
   return url;
 }
 
-/** Points the board's CSS variables at a piece set. */
+let sheet: HTMLStyleElement | null = null;
+
+/**
+ * Writes the pictures of a set where the boards read them: one rule for each
+ * piece, with its picture and, when there is one, the picture of its shadow
+ * (`shade.ts`). Rules, not variables: a picture is tens of thousands of
+ * characters, and a variable that long is read again every time the style of
+ * a piece is worked out, which while a piece is dragged is every frame.
+ */
+export function paintPieces(set: PieceSetId, shades: Partial<Record<PieceCode, string>> = {}): void {
+  if (typeof document === 'undefined') return;
+  if (!sheet) {
+    sheet = document.createElement('style');
+    sheet.id = 'cb-set';
+  }
+  if (!sheet.isConnected) document.head.append(sheet);
+  sheet.textContent = PIECE_CODES.map((code) => {
+    const shade = shades[code];
+    return `.cb-pc.${code},.cb-cast.${code}{background-image:url("${pieceUrl(set, code)}")${shade ? `,url("${shade}")` : ''}}`;
+  }).join('\n');
+}
+
+/**
+ * Chooses a piece set: for the boards (`paintPieces`), and as `--pc-wk` and
+ * the others for the few places that show a piece outside a board.
+ */
 export function applyPieceSet(set: PieceSetId, root: HTMLElement = document.documentElement): void {
   for (const code of PIECE_CODES) {
     root.style.setProperty(`--pc-${code}`, `url("${pieceUrl(set, code)}")`);
   }
+  paintPieces(set);
 }

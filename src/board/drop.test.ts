@@ -1,8 +1,46 @@
 import { describe, expect, it } from 'vitest';
 
-import { DROP_STYLES, HELD_SCALE, landing, LANDING_TIME, landingTime, MAX_TILT, push, sway, type Lean } from './drop';
+import { DROP_STYLES, HELD_SCALE, heldScale, landing, LANDING_TIME, landingTime, LIFT_TIME, lifting, MAX_TILT, push, sway, type Lean } from './drop';
 
 const angles = (frames: Keyframe[]): number[] => frames.map((frame) => Number(/rotate\((-?[\d.]+)deg\)/.exec(String(frame.transform))?.[1] ?? 0));
+
+describe('a piece picked up', () => {
+  it('is 1.1 times bigger in the hand, less with the sober effects, and its own size with none', () => {
+    expect(heldScale()).toBe(HELD_SCALE);
+    expect(heldScale(0.45)).toBeCloseTo(1.045, 6);
+    expect(heldScale(0)).toBe(1);
+  });
+
+  it('rises in 120 to 160 ms, in every style', () => {
+    expect(LIFT_TIME).toBeGreaterThanOrEqual(120);
+    expect(LIFT_TIME).toBeLessThanOrEqual(160);
+    for (const style of DROP_STYLES) expect(lifting(style).duration).toBe(LIFT_TIME);
+  });
+
+  it('starts from the size the piece has on its square and ends on nothing: what carries it is not disturbed', () => {
+    for (const style of DROP_STYLES) {
+      for (const force of [1, 0.45]) {
+        const { frames } = lifting(style, force);
+        // The piece is already drawn at its size in the hand: the first frame brings it back to the square.
+        expect(frames[0]!.transform).toBe(`scale(${Math.round(1000 / heldScale(force)) / 1000})`);
+        expect(frames.at(-1)).toEqual({ transform: 'none' });
+        for (const frame of frames) expect(Object.keys(frame).filter((key) => !['transform', 'offset', 'easing'].includes(key))).toEqual([]);
+      }
+    }
+  });
+
+  it('follows the style chosen: a press, a swing, a bounce, each backwards', () => {
+    const turn = (style: (typeof DROP_STYLES)[number]): string => lifting(style).frames.map((frame) => String(frame.transform)).join(' ');
+    expect(turn('oscillazione')).toMatch(/rotate\(-3deg\).*rotate\(1\.2deg\)/);
+    expect(turn('appoggio')).not.toMatch(/rotate/);
+    // The bounce squashes first: wider than tall.
+    const squash = /scale\(([\d.]+),([\d.]+)\)/.exec(String(lifting('rimbalzo').frames[1]!.transform))!;
+    expect(Number(squash[1])).toBeGreaterThan(Number(squash[2]));
+    expect(turn('appoggio')).not.toBe(turn('rimbalzo'));
+    // Sober: the same, with less of it.
+    expect(lifting('oscillazione', 0.45).frames.map((frame) => String(frame.transform)).join(' ')).toMatch(/rotate\(-1\.35deg\)/);
+  });
+});
 
 describe('a piece let go', () => {
   it('lasts what was asked: 230, 460 and 340 ms, after a glide of 90 to 130', () => {
@@ -24,9 +62,9 @@ describe('a piece let go', () => {
     }
   });
 
-  it('appoggio: comes down from 1.12, presses to 0.95, stops', () => {
+  it('appoggio: comes down from 1.12 and from a little above, presses to 0.95, stops', () => {
     const { frames, pivot } = landing('appoggio', 0);
-    expect(frames.map((frame) => frame.transform)).toEqual(['scale(1.12)', 'scale(0.95)', 'scale(1.015)', 'none']);
+    expect(frames.map((frame) => frame.transform)).toEqual(['translateY(-2.6%) scale(1.12)', 'scale(0.95)', 'scale(1.015)', 'none']);
     expect(pivot).toBe('cb-land-press');
   });
 

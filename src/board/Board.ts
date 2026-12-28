@@ -2,7 +2,7 @@
  * The board. Plain DOM, driven imperatively: Svelte never re-renders it, so
  * effects keep full control of every element they animate.
  *
- * Layers, bottom to top: squares, cracks, piece shadow, pieces, the arrows
+ * Layers, bottom to top: squares, cracks and the shadows of lifted pieces, pieces, the arrows
  * and circles I draw, colour overlays, veil, lifted pieces, lines, label.
  */
 import './board.css';
@@ -15,7 +15,7 @@ import { makeSquare, makeUci, roleToChar } from 'chessops/util';
 
 import { arrowPath, FADE_FROM, fadeOf, RING_RADIUS, RING_WIDTH, HAIRLINE } from './arrows';
 import { briefRate, slideTime } from './brief';
-import { drop, GLIDE_EASING, landing, landingTime, PIVOTS, type Release } from './drop';
+import { BASE, drop, GLIDE_EASING, heldScale, landing, landingTime, lifting, PIVOTS, type Release } from './drop';
 import * as fx from './effects';
 import { cellIndex, cellOf, isDarkCell, ringDistances, type Cell } from './geometry';
 import { hasLabel, KINDS, kindColor, type MoveKind } from './kinds';
@@ -78,6 +78,17 @@ const COLOR_NAME: Readonly<Record<Color, string>> = { white: 'Bianco', black: 'N
 
 const pieceClass = (p: Piece): string => `cb-pc ${p.color[0]}${roleToChar(p.role)}`;
 
+/** How long the badge of a checkmate stays when nothing is animated: as long as its name would. */
+const MATE_SAYS = 2100;
+/** The shadow of a piece in the hand: how much wider than the piece it gets, how far it falls (in squares), how light. */
+const CAST_GROWTH = 0.07;
+const CAST_FALL = 0.075;
+const CAST_LIGHT = 0.62;
+/** Where a piece that is put down without having been carried is: on its square. */
+const AT_REST = { x: 0, y: 0, tilt: 0, cell: 0, fresh: false } as const satisfies Release;
+/** The classes of a piece in the hand: drawn at its real size, standing on its base, its short shadow gone. */
+const UP = ['cb-true', 'cb-held', 'cb-bare'] as const;
+
 export class Board {
   readonly host: HTMLElement;
   readonly mini: boolean;
@@ -96,6 +107,10 @@ export class Board {
   readonly #live: HTMLElement | null;
   #verdict: ((target: Target) => 'win' | 'draw' | 'loss' | null) | null = null;
   #premove: { from: Square; to: Square } | null = null;
+  /** The piece chosen: its square is lit and the piece is in the hand. */
+  #chosen: { square: Square; el: HTMLElement | undefined } | null = null;
+  /** The shadow of each piece that is up, or on its way down. */
+  readonly #casts = new Map<HTMLElement, HTMLElement>();
   readonly #draw: SVGSVGElement | null;
   #shapes: Shape[] = [];
   readonly #shapeNodes = new Map<Shape, SVGGElement>();
@@ -244,6 +259,102 @@ export class Board {
 
   get premove(): { from: Square; to: Square } | null {
     return this.#premove;
+  }
+
+  /* ---------- the piece in the hand ---------- */
+
+  /**
+   * A piece is chosen: its square lights up and the piece rises, as a hand
+   * would take it. Null lets it go: the square goes dark and the piece comes
+   * down the way chosen in Aspetto, from where it was left (`from`) or from
+   * above its square. `wish`: the move is a premove, and the square takes its
+   * colour. `still`: no rising, the piece is simply up (it was already,
+   * before the position changed under it).
+   */
+  choose(square: Square | null, options: { wish?: boolean; still?: boolean; from?: Release } = {}): void {
+    const was = this.#chosen;
+    if (was && square === was.square) {
+      this.#square(square).classList.toggle('wish', options.wish === true);
+      return;
+    }
+    this.#chosen = null;
+    if (was) {
+      this.#square(was.square).classList.remove('sel', 'wish');
+      // Still up: nobody has played it. It comes down while the next one rises.
+      if (was.el?.classList.contains('cb-held')) this.land(was.el, options.from ?? AT_REST);
+    }
+    if (square === null) return;
+    const el = this.#at.get(square)?.el;
+    this.#chosen = { square, el };
+    const lit = this.#square(square).classList;
+    lit.add('sel');
+    lit.toggle('wish', options.wish === true);
+    if (el && !this.mini) this.#lift(el, options.still !== true);
+  }
+
+  /** The square of the piece chosen, if there is one. */
+  get chosen(): Square | null {
+    return this.#chosen?.square ?? null;
+  }
+
+  /** The shadow of a piece that is up: whoever carries the piece carries it too. */
+  castOf(el: HTMLElement): HTMLElement | undefined {
+    return this.#casts.get(el);
+  }
+
+  #lift(el: HTMLElement, rising: boolean): void {
+    // With no effects nothing rises: the lit square alone says which piece is chosen.
+    if (motion.calm) return;
+    const stage = this.#stage;
+    const force = motion.force;
+    // Whatever was moving it (a landing not yet over) ends here.
+    fx.cancelOn(stage, el);
+    el.classList.remove('cb-moving', ...PIVOTS);
+    el.style.setProperty('--held', String(heldScale(force)));
+    el.classList.add(...UP);
+    const cast = this.#cast(el, force);
+    if (!rising) return;
+    const plan = lifting(drop.style, force);
+    fx.run(stage, el, plan.frames, { duration: plan.duration, easing: plan.easing, composite: 'add' });
+    // The shadow starts where the short one was, and moves away as the piece comes up.
+    fx.run(stage, cast, [{ transform: cast.dataset.near! }, { transform: 'none' }], { duration: plan.duration, easing: 'ease-out', composite: 'add' });
+    fx.run(stage, cast, [{ opacity: 1 }, { opacity: CAST_LIGHT }], { duration: plan.duration, easing: 'ease-out' });
+  }
+
+  /**
+   * The shadow of a piece that is off its square: the same picture as the
+   * short one, laid out wider and lower. It is drawn there once; what moves
+   * it is a `transform`, like the piece.
+   */
+  #cast(el: HTMLElement, force: number): HTMLElement {
+    const old = this.#casts.get(el);
+    if (old) {
+      fx.cancelOn(this.#stage, old);
+      old.style.transform = '';
+      return old;
+    }
+    const cast = document.createElement('b');
+    const wide = heldScale(force) * (1 + CAST_GROWTH * force);
+    const fall = CAST_FALL * force;
+    cast.className = `cb-cast ${el.classList.item(1) ?? ''}`;
+    cast.style.left = el.style.left;
+    cast.style.top = el.style.top;
+    cast.style.width = cast.style.height = `${12.5 * wide}%`;
+    cast.style.marginLeft = `${-6.25 * (wide - 1)}%`;
+    cast.style.marginTop = `${12.5 * (fall - BASE * (wide - 1))}%`;
+    // What brings it back under the piece on its square, added to whatever carries it.
+    cast.dataset.near = `translateY(${(-fall / wide) * 100}%) scale(${1 / wide})`;
+    this.#stage.underLayer.append(cast);
+    this.#casts.set(el, cast);
+    return cast;
+  }
+
+  /** A piece is no longer in the hand, at once: no landing. */
+  #settle(el: HTMLElement): void {
+    el.classList.remove(...UP);
+    el.style.removeProperty('--held');
+    this.#casts.get(el)?.remove();
+    this.#casts.delete(el);
   }
 
   /* ---------- what I draw: arrows and circles ---------- */
@@ -426,9 +537,14 @@ export class Board {
     this.#stage.underLayer.replaceChildren();
     // Pieces lifted above the veil go back to their layer.
     this.#piecesLayer.append(...this.#stage.topLayer.children);
-    for (const el of this.#piecesLayer.querySelectorAll('.cb-moving, .cb-high, .cb-pivot, .cb-land-press, .cb-land-rock, .cb-land-bounce')) {
-      el.classList.remove('cb-moving', 'cb-high', 'cb-pivot', ...PIVOTS);
+    for (const el of this.#piecesLayer.querySelectorAll<HTMLElement>('.cb-moving, .cb-high, .cb-pivot, .cb-land-press, .cb-land-rock, .cb-land-bounce, .cb-true, .cb-bare')) {
+      el.classList.remove('cb-moving', 'cb-high', 'cb-pivot', ...PIVOTS, ...UP);
+      el.style.removeProperty('--held');
     }
+    // The shadows of the pieces that were up went with the layer under the pieces.
+    this.#casts.clear();
+    if (this.#chosen) this.#square(this.#chosen.square).classList.remove('sel', 'wish');
+    this.#chosen = null;
     this.#tag?.remove();
     this.#tag = null;
     this.clearTargets();
@@ -471,14 +587,33 @@ export class Board {
    * picked up from. Two animations added together, both cancelled by stop().
    */
   land(el: HTMLElement, release: Release, shift: { col: number; row: number } = { col: 0, row: 0 }): void {
-    if (motion.calm) return;
+    if (motion.calm || this.mini) return this.#settle(el);
+    const stage = this.#stage;
     const plan = landing(drop.style, release.tilt, motion.force);
     const x = release.x - shift.col * release.cell;
     const y = release.y - shift.row * release.cell;
-    el.classList.add('cb-moving', plan.pivot);
+    // Its shadow comes down with it: the short one is back only when the two meet.
+    const cast = this.#cast(el, motion.force);
+    cast.style.left = el.style.left;
+    cast.style.top = el.style.top;
+    fx.cancelOn(stage, el);
+    el.classList.remove('cb-true', 'cb-held', ...PIVOTS);
+    el.style.removeProperty('--held');
+    el.classList.add('cb-moving', 'cb-bare', plan.pivot);
     const done = (): void => el.classList.remove('cb-moving', plan.pivot);
-    fx.run(this.#stage, el, [{ transform: `translate(${x}px,${y}px)` }, { transform: 'translate(0px,0px)' }], { duration: plan.glide, easing: GLIDE_EASING });
-    fx.run(this.#stage, el, plan.frames, { duration: plan.duration, easing: plan.easing, composite: 'add' }).finished.then(done, done);
+    const from = `translate(${x}px,${y}px)`;
+    fx.run(stage, el, [{ transform: from }, { transform: 'translate(0px,0px)' }], { duration: plan.glide, easing: GLIDE_EASING });
+    fx.run(stage, el, plan.frames, { duration: plan.duration, easing: plan.easing, composite: 'add' }).finished.then(done, done);
+    const close = Math.max(plan.glide, 120);
+    const met = (): void => {
+      if (this.#casts.get(el) !== cast) return;
+      el.classList.remove('cb-bare');
+      this.#casts.delete(el);
+      cast.remove();
+    };
+    fx.run(stage, cast, [{ transform: from }, { transform: 'translate(0px,0px)' }], { duration: plan.glide, easing: GLIDE_EASING });
+    fx.run(stage, cast, [{ transform: 'none' }, { transform: cast.dataset.near! }], { duration: close, easing: 'ease-in', composite: 'add', fill: 'forwards' });
+    fx.run(stage, cast, [{ opacity: CAST_LIGHT }, { opacity: 1 }], { duration: close, easing: 'ease-in', fill: 'forwards' }).finished.then(met, () => {});
   }
 
   /** Says something to screen readers through the board's live region. */
@@ -503,6 +638,8 @@ export class Board {
     const piece = this.#pos.board.get(move.from);
     if (!piece || !this.#pos.isLegal(move)) throw new Error(`Illegal move: ${makeUci(move)}`);
 
+    // Chosen with a click and still in the hand: its journey starts from up there.
+    const up = this.#chosen?.square === move.from && this.#at.get(move.from)?.el.classList.contains('cb-held') === true;
     const me = this.stop();
     const alive = (): boolean => me === this.#stage.epoch;
     const plan = planMove(this.#pos, move);
@@ -535,6 +672,15 @@ export class Board {
       this.#place(mover.el, plan.dest);
       if (plan.rook && rook) this.#place(rook.el, plan.rook.to);
       this.#restoreMarks();
+      if (kind === 'mate' && !this.mini) {
+        // Said once here too: the badge is there for as long as it would have been, then goes.
+        const tag = (this.#tag = fx.label(this.#stage, this.cellOf(plan.dest), kind, false));
+        void fx.wait(MATE_SAYS).then(() => {
+          if (this.#tag !== tag) return;
+          tag.remove();
+          this.#tag = null;
+        });
+      }
       playSound(victim ? 'cap' : 'tap');
       return;
     }
@@ -557,6 +703,8 @@ export class Board {
         : 1;
     this.#stage.rate = rate;
     const origin = dropped ? 'none' : `translate(${-dx * 100}%,${-dy * 100}%)`;
+    const held = heldScale(motion.force);
+    const start = up && !dropped ? `translate(${-dx * 100}%,${-dy * 100 - BASE * 100 * (held - 1) + 50 * (held - 1)}%) scale(${held})` : origin;
     const el = mover.el;
     const land = (): void => playSound(victim ? 'cap' : 'tap');
 
@@ -604,7 +752,7 @@ export class Board {
       if (kind === 'great') fx.line(this.#stage, from, to, kindColor(kind), slide + 430);
       fx.run(this.#stage, slider, 
         [
-          { transform: origin },
+          { transform: start },
           { transform: `translate(${-dx * 48}%,${-dy * 48}%) scale(${scaleBy(1.09)})`, offset: 0.5 },
           { transform: 'none' },
         ],
@@ -677,6 +825,8 @@ export class Board {
   wrong(move: { from: Square; to: Square }): void {
     const el = this.#at.get(move.from)?.el;
     if (!el) return;
+    // The piece tried is no longer in the hand: it does the shaking itself.
+    this.#settle(el);
     playSound('bad');
     if (motion.calm) return;
     const a = this.cellOf(move.from);
@@ -741,17 +891,26 @@ export class Board {
       ],
       { duration: 900, easing: 'ease-out' },
     );
-    fx.run(this.#stage, el, 
+    // While it hangs the piece is drawn at the size it has up there, and scaled down on the way:
+    // a picture stretched to one and a half times its size would lose its edges.
+    const big = scaleBy(1.46);
+    el.style.setProperty('--held', String(big));
+    el.classList.add('cb-true', 'cb-bare');
+    const start = origin === 'none' ? '' : `translate(${(-dx * 100) / big}%,${(-dy * 100) / big}%) `;
+    const rise = fx.run(this.#stage, el, 
       [
-        { transform: origin, easing: 'cubic-bezier(.3,0,.1,1)' },
-        { transform: `translateY(${-up}%) scale(${scaleBy(1.42)})`, offset: 0.5, easing: 'ease-in-out' },
-        { transform: `translateY(${-up - amp(7)}%) scale(${scaleBy(1.46)})`, offset: 0.87, easing: 'cubic-bezier(.7,0,1,.6)' },
-        { transform: 'none' },
+        { transform: `${start}scale(${1 / big})`, easing: 'cubic-bezier(.3,0,.1,1)' },
+        { transform: `translateY(${-up / big}%) scale(${scaleBy(1.42) / big})`, offset: 0.5, easing: 'ease-in-out' },
+        { transform: `translateY(${(-up - amp(7)) / big}%)`, offset: 0.87, easing: 'cubic-bezier(.7,0,1,.6)' },
+        { transform: `scale(${1 / big})` },
       ],
-      { duration: 900 },
+      { duration: 900, fill: 'forwards' },
     );
     await fx.wait(900);
     if (!alive()) return;
+    rise.cancel();
+    el.classList.remove('cb-true', 'cb-bare');
+    el.style.removeProperty('--held');
 
     playSound('slam');
     if (victim) fx.flyOut(stage, victim, dx, dy, 1.7);
@@ -942,7 +1101,8 @@ export class Board {
     this.#tag = null;
     if (this.#last) {
       this.#markMove(this.#last.from, this.#last.to, this.#last.kind);
-      if (hasLabel(this.#last.kind) && !this.mini) {
+      // A checkmate says its name once, when it is given: its badge does not come back with the position.
+      if (hasLabel(this.#last.kind) && this.#last.kind !== 'mate' && !this.mini) {
         this.#tag = fx.label(this.#stage, this.cellOf(this.#last.to), this.#last.kind, false);
       }
     }

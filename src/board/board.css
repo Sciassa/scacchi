@@ -122,6 +122,35 @@
   box-shadow: inset 0 0 0 0.45cqw #16232f;
   opacity: 0.62;
 }
+/*
+ * The square of the piece chosen: lit for as long as the piece is in the hand.
+ * Brighter than the move just played and framed, so the two never look alike;
+ * whatever else colours the square (the last move, a check) stays inside the frame.
+ */
+.cb-sq.sel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--chosen, #fff6a6);
+  box-shadow: inset 0 0 0 0.5cqw var(--chosen-edge, #fffdf0);
+}
+.cb-sq.sel > u {
+  inset: 0.5cqw;
+  border-radius: 0;
+}
+.cb-sq.sel span {
+  color: #000;
+}
+/* Chosen for a premove: the colour of a premove. */
+.cb-sq.sel.wish::before {
+  background: #22364a;
+  box-shadow: inset 0 0 0 0.5cqw #16232f;
+  opacity: 0.74;
+}
+.cb-sq.sel.wish span {
+  color: #fff;
+}
 .cb-sq.cap::after {
   inset: 4%;
   background: none;
@@ -156,10 +185,16 @@
   background: var(--tb-loss);
   color: #fff;
 }
+/*
+ * Letters and numbers stand in the very corner of their square, narrow: the
+ * one strip that no piece of any set reaches (`measureCoords` in the checks
+ * lays every piece on every one of them).
+ */
 .cb-sq span {
   position: absolute;
-  font-size: max(1.75cqw, 13px);
-  font-weight: 600;
+  font-size: max(1.6cqw, 13px);
+  font-weight: 650;
+  font-stretch: 78%;
   line-height: 1;
   color: var(--coord-on-light);
 }
@@ -174,18 +209,18 @@
   color: #fff;
 }
 .cb-sq .f {
-  right: 0.6cqw;
-  bottom: 0.6cqw;
+  right: 0.24cqw;
+  bottom: 0.3cqw;
 }
 .cb-sq .r {
-  left: 0.6cqw;
-  top: 0.6cqw;
+  left: 0.3cqw;
+  top: 0.3cqw;
 }
 .no-coords .cb-sq span {
   display: none;
 }
 /* On a board this small a readable coordinate would cover the pieces. */
-@container (max-width: 480px) {
+@container (max-width: 510px) {
   .cb-sq span {
     display: none;
   }
@@ -290,24 +325,75 @@
 }
 
 /* pieces */
+/*
+ * A piece and, under it, its shadow: a picture blurred once when the set is
+ * chosen (`shade.ts`), wider than the piece by the room the blur needs. It is
+ * a second background, so it is painted with the piece and moves with it.
+ * The pictures themselves come from rules written when the set is chosen
+ * (`paintPieces`): `.cb-pc.wk { background-image: piece, shadow }`.
+ */
 .cb-pc {
   position: absolute;
   width: 12.5%;
   height: 12.5%;
-  background: 50% / 94% no-repeat;
+  background-repeat: no-repeat;
+  background-position: 50%;
+  background-size: var(--pc-fill, 94%), var(--sh-fill, 112.8%);
 }
-.cb-pc.wk { background-image: var(--pc-wk); }
-.cb-pc.wq { background-image: var(--pc-wq); }
-.cb-pc.wr { background-image: var(--pc-wr); }
-.cb-pc.wb { background-image: var(--pc-wb); }
-.cb-pc.wn { background-image: var(--pc-wn); }
-.cb-pc.wp { background-image: var(--pc-wp); }
-.cb-pc.bk { background-image: var(--pc-bk); }
-.cb-pc.bq { background-image: var(--pc-bq); }
-.cb-pc.br { background-image: var(--pc-br); }
-.cb-pc.bb { background-image: var(--pc-bb); }
-.cb-pc.bn { background-image: var(--pc-bn); }
-.cb-pc.bp { background-image: var(--pc-bp); }
+/*
+ * No shadow of its own: off its square a piece has it apart, on the board;
+ * the pieces to choose from when a pawn promotes have none; nor have the
+ * small boards (a wall of games, a row of exercises), where it would only
+ * smudge the pieces, thirty boards at a time.
+ */
+.cb-pc.cb-bare,
+.cb-promo .cb-pc,
+.cb-mini .cb-pc {
+  background-size: var(--pc-fill, 94%), 0 0;
+}
+/*
+ * A board of a laptop window: a readable number is a bigger part of its
+ * square, and the pieces give it the room (the queen's crown reached it).
+ */
+@container (min-width: 511px) and (max-width: 660px) {
+  .cb-tilt {
+    --pc-fill: 89%;
+    --sh-fill: 106.8%;
+  }
+}
+@container (min-width: 511px) and (max-width: 580px) {
+  .cb-tilt {
+    --pc-fill: 85%;
+    --sh-fill: 102%;
+  }
+}
+/*
+ * A piece drawn bigger than its square (`--held` times): a bigger box, never
+ * a stretched picture, so that it is as sharp up there as on its square.
+ * In the hand it stands on its base, which stays where it was.
+ */
+.cb-pc.cb-true {
+  width: calc(12.5% * var(--held, 1));
+  height: calc(12.5% * var(--held, 1));
+  margin: calc(-6.25% * (var(--held, 1) - 1));
+}
+.cb-pc.cb-held {
+  margin-top: calc(-11% * (var(--held, 1) - 1));
+  transform-origin: 50% 88%;
+  z-index: 2;
+}
+/* The shadow of a piece in the hand: wider, lower, lighter; laid out by the board. */
+.cb-cast {
+  position: absolute;
+  background-repeat: no-repeat;
+  background-position: 50%;
+  /* The same two pictures as its piece: only the second is drawn. */
+  background-size: 0 0, var(--sh-fill, 112.8%);
+  transform-origin: 50% 88%;
+  opacity: 0.62;
+  /* It is there only while its piece is up, and moves with it. */
+  will-change: transform;
+}
 .cb-pc.cb-moving {
   z-index: 2;
   /* The class is there only while the piece travels. */

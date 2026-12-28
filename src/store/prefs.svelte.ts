@@ -3,6 +3,7 @@ import { alphasFor, CREAM, INK } from '../board/arrows';
 import { drop } from '../board/drop';
 import { applyMotionLevel } from '../board/motion';
 import { applyPieceSet } from '../board/pieces';
+import { applyPieceShadows } from '../board/shade';
 import { setSoundEnabled, setSoundVolume } from '../board/sound';
 import { readableOn, textOnLight } from '../ui/color';
 import { glowFor } from '../ui/light';
@@ -71,6 +72,7 @@ export function initPrefs(): void {
       document.documentElement.classList.toggle('calm', system.reducedMotion || prefs.motion === 'spente');
     });
     $effect(() => applyPieceSet(prefs.pieces));
+    $effect(() => applyPieceShadows(prefs.pieces));
     $effect(() => applyMotionLevel(prefs.motion, system.reducedMotion));
     $effect(() => {
       drop.style = prefs.drop;

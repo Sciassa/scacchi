@@ -342,7 +342,8 @@ export function crack(stage: Stage, cell: Cell): void {
 /**
  * The label of a judged move: a small badge on the corner of the square that
  * opens into a pill with the name, then closes back. The badge never moves;
- * the name slides out from under it inside a clipped slot.
+ * the name slides out from under it inside a clipped slot. The badge of a
+ * checkmate fades as its name closes, and is gone.
  */
 export function label(stage: Stage, cell: Cell, kind: MoveKind, animated: boolean): HTMLElement {
   const info = KINDS[kind];
@@ -379,6 +380,12 @@ export function label(stage: Stage, cell: Cell, kind: MoveKind, animated: boolea
     ],
     { duration: hold, delay: 200 },
   );
+  if (kind === 'mate') {
+    // Checkmate is said once: the badge goes with its name, and does not stay on the board.
+    tag.style.opacity = '0';
+    const gone = (): void => tag.remove();
+    run(stage, tag, [{ opacity: 1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 200 + hold, fill: 'backwards' }).finished.then(gone, gone);
+  }
   return tag;
 }
 
