@@ -14,6 +14,7 @@
     { keys: ['Spazio'], does: 'Fai scorrere le mosse, o ferma' },
     { keys: ['Maiusc', '←', '→'], does: 'In Rivedi: la seconda scacchiera (Maiusc e Spazio la ferma)' },
     { keys: ['Tab', 'Invio'], does: 'Sulla scacchiera: frecce per le case, Invio prende e posa' },
+    { keys: ['Tasto destro'], does: 'Sulla scacchiera: trascina per una freccia, clic per un cerchio (Maiusc: l’altro colore)' },
     { keys: ['Invio'], does: 'In un esercizio finito: passa al prossimo' },
   ];
 

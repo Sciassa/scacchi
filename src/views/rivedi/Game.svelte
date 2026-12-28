@@ -225,6 +225,8 @@
 
   /* ---------- the board and the light ---------- */
   let stopLight = (): void => {};
+  // What I draw with the right button stays with its move for as long as this game is open.
+  $effect(() => stage.board?.rememberShapes());
 
   /** Puts the board on a move without playing it. */
   function place(at: number): void {

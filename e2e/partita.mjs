@@ -1328,6 +1328,83 @@ await group('The demo, with an account and without', async () => {
   await anon.context.close();
 });
 
+await group('Arrows and circles in a game: mine only', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'white' });
+  const drawnNow = () => page.locator('.stage .cb-draw').evaluate((el) => [...el.children].map((n) => `${n.dataset.shape}${n.classList.contains('alt') ? '*' : ''}`).sort().join(' '));
+  const drawn = (wanted) => settles(async () => (await drawnNow()) === wanted, 3000);
+  const pre = () => page.locator('.cb-sq.pre').count();
+  const rightDrag = async (from, to) => {
+    const a = await point(page, from);
+    const b = await point(page, to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(b.x, b.y, { steps: 6 });
+    await page.mouse.up({ button: 'right' });
+  };
+  const rightClick = async (square) => {
+    const at = await point(page, square);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+  };
+  // Everything asked of Lichess from here on must be of the game: its moves and its stream.
+  const from = fake.log.length;
+  const others = () => fake.log.slice(from).filter((e) => !/^\/api\/(board\/game\/|stream\/event)/.test(e.path)).map((e) => `${e.method} ${e.path}`);
+  const bodies = () => fake.log.slice(from).map((e) => `${e.path} ${JSON.stringify(e.body ?? '')}`).join('\n');
+
+  await rightDrag('g1', 'f3');
+  await rightClick('e4');
+  check('on my turn I draw an arrow and a circle', await drawn('e4 g1f3'), await drawnNow());
+  check('drawing plays nothing', sent(g).length === 0 && g.moves.length === 0);
+  await mine(page, 'e2e4');
+  check('my move wipes them', await drawn(''), await drawnNow());
+
+  // The opponent thinks: a premove waits, and I draw around it.
+  await clickMove(page, 'g1', 'f3');
+  await settles(async () => (await pre()) === 2);
+  await rightDrag('f1', 'c4');
+  check('a right drag draws, and leaves the premove where it is', (await drawn('f1c4')) && (await pre()) === 2, `${await drawnNow()} ${await pre()}`);
+  await rightDrag('d2', 'd4');
+  check('…as many times as I like', (await drawn('d2d4 f1c4')) && (await pre()) === 2);
+  await rightClick('a5');
+  check('a right click takes the premove back, and draws no circle', (await settles(async () => (await pre()) === 0)) && (await drawnNow()) === 'd2d4 f1c4', `${await drawnNow()} ${await pre()}`);
+  await rightClick('a5');
+  check('with nothing to take back, the same click draws the circle', await drawn('a5 d2d4 f1c4'), await drawnNow());
+  check('none of this sent a move', sent(g).length === 1);
+
+  // A piece chosen: the right click puts it down first.
+  await theirs(page, 'e7e5');
+  check('the opponent\'s move wipes what I drew', await drawn(''), await drawnNow());
+  const piece = await point(page, 'g1');
+  await page.mouse.click(piece.x, piece.y);
+  check('a piece chosen shows where it can go', await settles(async () => (await page.locator('.cb-sq.dot').count()) > 0));
+  await rightClick('h5');
+  check('a right click puts the piece down, and draws no circle', (await settles(async () => (await page.locator('.cb-sq.dot').count()) === 0)) && (await drawnNow()) === '', await drawnNow());
+  await rightDrag('g1', 'f3');
+  await drawn('g1f3');
+  await page.screenshot({ path: `${SHOTS}/lichess-frecce.png` });
+
+  // The premove fires with arrows on the board, once, and they go with the position.
+  await mine(page, 'g1f3');
+  await clickMove(page, 'f1', 'c4');
+  await settles(async () => (await pre()) === 2);
+  await rightDrag('c4', 'f7');
+  await drawn('c4f7');
+  await theirs(page, 'b8c6');
+  check('the premove still fires, once, with arrows on the board', (await settles(() => g.moves.length === 4 && g.moves[3] === 'f1c4', 4000)) && sent(g).filter((m) => m === 'f1c4').length === 1, g.moves.join(' '));
+  check('…and the arrows are gone with the position', await drawn(''), await drawnNow());
+  check('the board agrees with Lichess', await agrees(page, g));
+
+  // Mine only: nothing about them ever reaches Lichess.
+  await rightDrag('d8', 'h4');
+  await rightClick('f7');
+  await sleep(600);
+  check('no request beside the game\'s own', others().length === 0, others().join(', '));
+  check('what I drew is in no request', !/shape|arrow|circle|brush/i.test(bodies()) && sent(g).join(' ') === 'e2e4 g1f3 f1c4', sent(g).join(' '));
+  check('no engine, no help', page.workers().filter((w) => /stockfish/.test(w.url())).length === 0);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
 await group('Looking back at the moves already played', async () => {
   const { context, page, seen } = await start();
   const g = await paired(page, { color: 'white' });

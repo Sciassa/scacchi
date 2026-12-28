@@ -1,4 +1,5 @@
 /** Reactive preferences, kept in localStorage and applied to the page. */
+import { alphasFor, CREAM, INK } from '../board/arrows';
 import { drop } from '../board/drop';
 import { applyMotionLevel } from '../board/motion';
 import { applyPieceSet } from '../board/pieces';
@@ -46,6 +47,17 @@ export function initPrefs(): void {
       root.style.setProperty('--coord-on-light', readableOn(prefs.light, prefs.dark));
       root.style.setProperty('--coord-on-dark', readableOn(prefs.dark, prefs.light));
       root.classList.toggle('no-coords', !prefs.coords);
+      // What I draw on the board reads on these colours: more opaque where it must, never thicker.
+      const ink = alphasFor(INK, prefs.light, prefs.dark);
+      const cream = alphasFor(CREAM, prefs.light, prefs.dark);
+      root.style.setProperty('--arrow-fill', String(ink.fill));
+      root.style.setProperty('--arrow-line', String(ink.line));
+      root.style.setProperty('--ring', String(ink.ring));
+      root.style.setProperty('--ring-line', String(ink.ringLine));
+      root.style.setProperty('--arrow2-fill', String(cream.fill));
+      root.style.setProperty('--arrow2-line', String(cream.line));
+      root.style.setProperty('--ring2', String(cream.ring));
+      root.style.setProperty('--ring2-line', String(cream.ringLine));
       // The whole app wears the board: the main action takes the light squares,
       // the light beside the board takes the dark ones, as strong as text allows.
       root.style.setProperty('--on-light', textOnLight(prefs.light));

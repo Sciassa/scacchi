@@ -55,6 +55,8 @@ Non si può mostrare: giudizi sulle mosse, valutazione, pezzi minacciati o indif
 
 **Riguardare le mosse già giocate** si può, con le frecce, l'elenco o i pulsanti piccoli: sono posizioni della partita, che anche Lichess lascia scorrere. Nient'altro: nessuna richiesta, nessun motore, nessun giudizio, e da una posizione passata non si gioca mai (il primo tocco riporta alla posizione attuale). Lo prova `e2e/partita.mjs` («Looking back»).
 
+**Frecce e cerchi col tasto destro** si possono disegnare anche in partita: li traccia solo la mia mano, restano nel browser e spariscono con la mossa. L'app non ne disegna mai uno da sola, non ne propone, non li colora con i giudizi e non li manda a Lichess. Lo prova `e2e/partita.mjs` («Arrows and circles in a game»).
+
 **La luce ai lati della scacchiera** durante una partita dal vivo mostra solo il tempo: niente colore di giudizio, niente lampo. Lo decide `allowedScene` in `src/ui/light.ts`, con i suoi test.
 
 ## Test obbligatori
