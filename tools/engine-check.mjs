@@ -3,9 +3,13 @@
  * installed, at the source and at the build to see that it has no other.
  * Part of `npm run verify`.
  *
- *   - one engine: Stockfish, the small single-thread build, at one version;
- *   - in the build exactly its two files, copied as they are, about 1.8 MB:
- *     never the complete builds (about 100 MB), never inside the app's code;
+ *   - one engine: Stockfish, single-thread, at one version, in two editions:
+ *     the light one (about 1.8 MB) and the complete one (about 99 MB);
+ *   - in the build exactly their four files, copied as they are from the
+ *     package: never in the repository, never inside the app's code, never
+ *     the threaded builds;
+ *   - the size the download of the complete edition counts up to is the size
+ *     of its files;
  *   - nothing loads it when the page opens;
  *   - one place creates its workers (`src/engine/pool.ts`), and it asks
  *     `assistance` before it does;
@@ -14,13 +18,16 @@
  * That no worker exists and the file is not even requested during a game is
  * seen in the browser, by `e2e/motore.mjs`.
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const problems = [];
-const FILES = ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm'];
+const LITE = ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm'];
+const FULL = ['stockfish-19-single.js', 'stockfish-19-single.wasm'];
+const FILES = [...LITE, ...FULL];
 const VERSION = '19.0.2';
 
 // 1. One engine among the dependencies, at one version.
@@ -52,6 +59,12 @@ const creates = pool.indexOf('new Worker(');
 if (asks < 0 || creates < 0 || asks > creates) problems.push("src/engine/pool.ts must ask allowed('engine') before it creates a worker");
 if ((pool.match(/new Worker\(/g) ?? []).length !== 1) problems.push('src/engine/pool.ts must create the worker in one place');
 if (!/onEngineStop\(closeEngines\)/.test(pool)) problems.push('src/engine/pool.ts must give assistance the way to end every engine');
+// The download of the complete edition is a request for the engine's files: fair play holds for it too.
+const download = readFileSync(join(root, 'src/engine/full.svelte.ts'), 'utf8');
+const mayFetch = download.indexOf("allowed('engine')");
+if (mayFetch < 0 || mayFetch > download.indexOf('await fetch(')) problems.push("src/engine/full.svelte.ts must ask allowed('engine') before it downloads");
+if (!/onEnginesClosed\(\(\) => cut\?\.abort\(\)\)/.test(download)) problems.push('src/engine/full.svelte.ts must cut the download when the engines are closed');
+if (!/for \(const stop of closing\) stop\(\)/.test(pool)) problems.push('closeEngines must also stop whatever else asked to be stopped');
 for (const file of source) {
   const text = readFileSync(file, 'utf8');
   if (/\bgo (infinite|movetime|depth|wtime|ponder)\b/.test(text)) problems.push(`${relative(root, file)} asks the engine by time or without an end`);
@@ -72,8 +85,17 @@ for (const name of FILES) {
   const to = join(engineDir, name);
   if (existsSync(from) && existsSync(to) && !readFileSync(from).equals(readFileSync(to))) problems.push(`dist/engine/${name} is not the file of the package`);
 }
-const engineBytes = inEngine.reduce((sum, name) => sum + statSync(join(engineDir, name)).size, 0);
-if (engineBytes > 2_500_000) problems.push(`the engine is ${(engineBytes / 1e6).toFixed(1)} MB: only the small build is allowed`);
+const bytesOf = (names) => names.reduce((sum, name) => sum + (existsSync(join(engineDir, name)) ? statSync(join(engineDir, name)).size : 0), 0);
+const liteBytes = bytesOf(LITE);
+const fullBytes = bytesOf(FULL);
+if (liteBytes > 2_500_000) problems.push(`the light edition is ${(liteBytes / 1e6).toFixed(1)} MB: it must stay small, it is what a phone downloads`);
+// GitHub refuses a file of 100 MB or more.
+for (const name of FULL) if (existsSync(join(engineDir, name)) && statSync(join(engineDir, name)).size >= 100_000_000) problems.push(`dist/engine/${name} is 100 MB or more`);
+const counted = Number(/FULL_BYTES = ([\d_]+)/.exec(pool)?.[1]?.replaceAll('_', ''));
+if (counted !== fullBytes) problems.push(`src/engine/pool.ts says the complete edition is ${counted} bytes, its files are ${fullBytes}`);
+// The files are not in the repository: they come from the package at every build.
+const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n');
+for (const file of tracked) if (/stockfish[\w-]*\.(js|wasm)$|\.(wasm|nnue)$/.test(file)) problems.push(`${file} is in the repository: the engine comes from node_modules at the build`);
 for (const file of built) {
   const short = relative(root, file);
   if (file.startsWith(engineDir)) continue;
@@ -94,4 +116,4 @@ if (problems.length) {
   console.error(`engine-check: ${problems.length} problem(s)\n` + problems.map((p) => `  - ${p}`).join('\n'));
   process.exit(1);
 }
-console.log(`engine-check: one engine (stockfish ${VERSION}, ${(engineBytes / 1e6).toFixed(2)} MB), in its own files, created in one place.`);
+console.log(`engine-check: one engine (stockfish ${VERSION}), light ${(liteBytes / 1e6).toFixed(2)} MB and complete ${(fullBytes / 1e6).toFixed(1)} MB, in its own files, created in one place.`);

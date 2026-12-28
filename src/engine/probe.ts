@@ -15,6 +15,7 @@ import { parseUci } from 'chessops/util';
 
 import { allowed } from '../play/assistance.svelte';
 
+import { editionNow } from './full.svelte';
 import { asGood } from './labels';
 import { openEngine } from './pool';
 import { FIRST_NODES, sanLine, SECOND_NODES } from './record';
@@ -62,7 +63,9 @@ export function probe(fen: string, nodes: number = FIRST_NODES, lines = 1): Prom
     const again = known.get(key);
     if (again) return again;
     clearTimeout(closing);
-    engine ??= await openEngine();
+    // The engine in use; if the complete ones are all at work on a game, or it does not start, the light one answers.
+    const wanted = editionNow();
+    engine ??= (await openEngine(wanted, 'probe')) ?? (wanted === 'full' ? await openEngine('lite', 'probe') : null);
     if (!engine) return null;
     const found = await engine.evaluate(fen, fen.split(' ')[1] === 'b' ? 'black' : 'white', nodes, lines);
     if (!found) {

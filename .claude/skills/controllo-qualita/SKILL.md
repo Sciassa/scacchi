@@ -41,7 +41,7 @@ Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò ch
 - Nessun token o dato personale nella repo e nella cronologia.
 - Nessuna richiesta a domini diversi da quello dell'app e da `lichess.org` con i suoi sottodomini.
 - I test della skill `fair-play` passano, compreso il gruppo «Fair play» di `e2e/motore.mjs`: durante una partita nessun worker del motore e nessuna richiesta dei suoi file.
-- `npm run verify` passa: comprende `tools/engine-check.mjs` (un solo motore, la versione piccola, fuori dal codice dell'app, creato in un solo punto).
-- Se hai toccato `src/engine/`: `npm run test:engine` (motore vero, alcuni minuti) conferma l'accordo con Lichess, rilegge Morphy ed elenca Geniali e Grandi mosse di venti partite d'esempio. **Leggi quell'elenco**: se i Geniali crescono o uno non lo è, la regola è peggiorata.
+- `npm run verify` passa: comprende `tools/engine-check.mjs` (un solo motore in due edizioni, i suoi quattro file solo nella build e mai nella repo, fuori dal codice dell'app, creato in un solo punto).
+- Se hai toccato `src/engine/`: `EDITION=full node e2e/motore.mjs` ripete tutta la serie del motore con l'edizione completa, e `npm run test:engine` (motore vero, tutte e due le edizioni, circa mezz'ora) conferma l'accordo con Lichess, rilegge Morphy ed elenca Geniali e Grandi mosse di venti partite d'esempio. **Leggi quell'elenco**: se i Geniali crescono o uno non lo è, la regola è peggiorata.
 - Le etichette positive in Rivedi, «Va bene anche questa», «Come ti punisce», «Prova qui» e le partite vecchie hanno i loro gruppi in `e2e/motore.mjs`, con il motore vero.
 - Crediti e licenze aggiornati.

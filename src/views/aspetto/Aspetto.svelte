@@ -21,7 +21,9 @@
   import { playSound } from '../../board/sound';
   import { DEMO_GAME } from '../../demo/game';
   import { replay } from '../../board/replay';
+  import { chooseEdition, editionNow, fetchFull, full, FULL_MB, lookForFull } from '../../engine/full.svelte';
   import { LAST, old, setOld } from '../../engine/old.svelte';
+  import type { Edition } from '../../engine/record';
   import { BOARD_THEMES } from '../../store/prefs';
   import { DEMO_OWNER, deleteMine, exportMine, importMine } from '../../store/mine.svelte';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
@@ -33,6 +35,7 @@
   import { showLight } from '../../ui/light.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
   import { hrefFor } from '../../ui/route';
+  import Retry from '../../ui/Retry.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import { stage } from '../../ui/stage.svelte';
   import Strip, { type Sample } from '../../ui/Strip.svelte';
@@ -236,6 +239,40 @@
   }
 
   let clearing = $state(false);
+
+  /* ---------- the engine ---------- */
+  const EDITIONS: readonly { id: Edition; name: string }[] = [
+    { id: 'full', name: 'Completo' },
+    { id: 'lite', name: 'Leggero' },
+  ];
+  $effect(() => void lookForFull());
+  const megabytes = (bytes: number): number => Math.floor(bytes / 1e6);
+  /** Which engine analyses now, and what is happening to the complete one. */
+  const engineState = $derived(
+    full.phone ? 'phone' : full.choice === 'lite' ? 'lite' : full.fell !== '' ? 'fell' : full.kept ? (editionNow() === 'full' ? 'full' : 'reload') : full.loading ? 'loading' : full.problem !== '' ? 'problem' : allowed('engine') ? 'coming' : 'held',
+  );
+  const engineSays = $derived.by(() => {
+    switch (engineState) {
+      case 'phone':
+        return 'Sul telefono analizza Stockfish 19 leggero.';
+      case 'lite':
+        return 'In uso: Stockfish 19 leggero.';
+      case 'fell':
+        return full.fell;
+      case 'full':
+        return 'In uso: Stockfish 19 completo.';
+      case 'reload':
+        return 'Il completo è qui, ma dopo una ricarica forzata analizza il leggero: ricarica la pagina normalmente.';
+      case 'loading':
+        return `Scarico il completo: ${megabytes(full.got)} di ${FULL_MB} MB. Intanto analizza il leggero.`;
+      case 'problem':
+        return full.problem;
+      case 'held':
+        return 'Il completo si scarica a partita finita, mai durante. Intanto: leggero.';
+      default:
+        return `Il completo (${FULL_MB} MB) si scarica una volta sola. Intanto analizza il leggero.`;
+    }
+  });
   async function askDelete(): Promise<void> {
     clearTimeout(deletingTimer);
     if (!deleting) {
@@ -263,6 +300,8 @@
         <label title="Case chiare"><input type="color" aria-label="Case chiare" bind:value={prefs.light} /></label>
         <label title="Case scure"><input type="color" aria-label="Case scure" bind:value={prefs.dark} /></label>
       </div>
+      <!-- Of the board, like its colours: beside them. -->
+      <Switch checked={prefs.coords} onchange={(on) => (prefs.coords = on)}>Coordinate</Switch>
     </header>
     <Strip label="Scacchiera" items={boards} value={theme} onpick={pickBoard} />
   </div>
@@ -310,6 +349,21 @@
   <div class="block">
     <header>
       <h2>Effetti delle mosse</h2>
+      <!-- The sounds are of the moves: with them. -->
+      <div class="sound">
+        <Switch checked={prefs.sounds} onchange={setSounds}>Suoni</Switch>
+        <input
+        class="volume"
+        type="range"
+        aria-label="Volume"
+        min="0"
+        max="1"
+        step="0.05"
+        disabled={!prefs.sounds}
+        bind:value={prefs.volume}
+        onchange={() => playSound('tap')}
+      />
+      </div>
       {#if !free}
         <p class="aside soft" role="status">Spenti durante la partita: tornano quando finisce.</p>
       {/if}
@@ -345,22 +399,17 @@
 
   <div class="row">
     <Segmented label="Intensità delle animazioni" options={MOTION} value={prefs.motion} onchange={setMotion} />
-    <Switch checked={prefs.coords} onchange={(on) => (prefs.coords = on)}>Coordinate</Switch>
-    <span title="Quando l’app è ferma Stockfish analizza qui, una alla volta, le ultime {LAST} partite che nessuno ha analizzato. Mai durante una partita."><Switch checked={old.on} onchange={setOld}>Analizza le partite vecchie</Switch></span>
-    <div class="sound">
-      <Switch checked={prefs.sounds} onchange={setSounds}>Suoni</Switch>
-      <input
-      class="volume"
-      type="range"
-      aria-label="Volume"
-      min="0"
-      max="1"
-      step="0.05"
-      disabled={!prefs.sounds}
-      bind:value={prefs.volume}
-      onchange={() => playSound('tap')}
-    />
+    <!-- Which Stockfish analyses here: the choice, and beside it, in words, what the engine is doing. -->
+    <div class="edition">
+      {#if !full.phone}
+        <Segmented label="Edizione di Stockfish" options={EDITIONS} value={full.choice} onchange={chooseEdition} />
+      {/if}
+      <p class="using motor" role="status" data-engine={engineState}>
+        {engineSays}
+        {#if engineState === 'problem'}<Retry inline name="full" busy={full.loading} onclick={() => void fetchFull()} />{/if}
+      </p>
     </div>
+    <span title="Quando l’app è ferma Stockfish analizza qui, una alla volta, le ultime {LAST} partite che nessuno ha analizzato. Mai durante una partita."><Switch checked={old.on} onchange={setOld}>Analizza le partite vecchie</Switch></span>
     {#if system.reducedMotion}
       <p class="soft note">Il sistema chiede meno movimento: qui gli effetti restano spenti.</p>
     {/if}
@@ -588,6 +637,30 @@
     align-items: center;
     gap: 0.6rem 2.4rem;
   }
+  /* The engine: its choice, and the sentence that says what it is doing, which is also its label. */
+  .edition {
+    display: flex;
+    flex: 1 1 30rem;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+  .edition :global(.seg) {
+    flex: none;
+    width: 14.5rem;
+  }
+  .using {
+    flex: 1 1 12rem;
+    min-width: 0;
+    margin: 0;
+    color: var(--soft);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+  }
+  /* A switch beside a heading keeps its hit area without making the heading taller. */
+  header :global(.switch) {
+    margin-block: -0.4rem;
+  }
   .row.last {
     gap: 0 0.9rem;
     margin-top: -0.7rem;
@@ -718,6 +791,29 @@
     }
     .row.last {
       margin-top: -0.3rem;
+    }
+    /* The two choices share a line: the sentence under them says which one is the engine's. */
+    .row {
+      column-gap: 0.8rem;
+    }
+    .row > :global(.seg) {
+      flex: 3 1 14rem;
+      width: auto;
+    }
+    /* Here the sentence takes a line of its own, under the two choices. */
+    .edition {
+      display: contents;
+    }
+    .edition :global(.seg) {
+      flex: 2 1 10.5rem;
+      width: auto;
+    }
+    .using {
+      flex: 1 1 100%;
+    }
+    /* A long sentence of the engine takes its lines from the samples, not from the screen. */
+    .aspetto :global(.strip .tiles) {
+      min-height: 3.6rem;
     }
   }
 </style>

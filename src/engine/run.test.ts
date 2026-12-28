@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { againOf, emptyRecord, entriesOf, labelsOf, needsEngine, progressOf, sameMove, sanLine, spotsOf, usable, wideOf, withEngine, wholeGame, ENGINE_VERSION, SECOND_NODES, type EngineRecord } from './record';
+import { againOf, begun, editionOf, emptyRecord, ENGINE_VERSIONS, entriesOf, recordFor, labelsOf, needsEngine, progressOf, sameMove, sanLine, spotsOf, usable, wideOf, withEngine, wholeGame, ENGINE_VERSION, SECOND_NODES, type EngineRecord } from './record';
 import { analyseGame, LABEL_LINES, positionKey, RUN, type Evaluator, type Hooks } from './run';
 import type { Found } from './uci';
 import type { StoredGame } from '../review/game';
@@ -276,6 +276,33 @@ describe('the game with the analysis of the engine', () => {
     expect(record.version).toBe(ENGINE_VERSION);
     const other = game(QUIET);
     expect(withEngine(other, record)).toBe(other);
+  });
+
+  it('a record of either edition is good: what was analysed before the complete one stays valid', async () => {
+    const record = await analysed(SCHOLAR);
+    expect(editionOf(record.version)).toBe('lite');
+    expect(usable({ ...record, version: ENGINE_VERSIONS.full }, SCHOLAR)).toBe(true);
+    expect(editionOf(ENGINE_VERSIONS.full)).toBe('full');
+    expect(editionOf('stockfish-18/1')).toBeNull();
+    expect(emptyRecord('abcdefgh', SCHOLAR, 5, 'full').version).toBe(ENGINE_VERSIONS.full);
+  });
+
+  it('one engine for a game, from start to end', async () => {
+    const empty = emptyRecord('abcdefgh', SCHOLAR, 5);
+    // Nothing found yet: the game takes the engine in use now.
+    expect(recordFor(empty, SCHOLAR, 'full', 9).version).toBe(ENGINE_VERSIONS.full);
+    expect(recordFor(empty, SCHOLAR, 'lite', 9)).toBe(empty);
+    // Begun by the light one: it goes on with it, even when the complete one has arrived.
+    const light = await analysed(SCHOLAR);
+    expect(begun(light)).toBe(true);
+    expect(recordFor(light, SCHOLAR, 'full', 9)).toBe(light);
+    // Begun by the complete one, which is not there any more: from the start, with the light one.
+    const complete = { ...light, version: ENGINE_VERSIONS.full };
+    expect(recordFor(complete, SCHOLAR, 'full', 9)).toBe(complete);
+    const again = recordFor(complete, SCHOLAR, 'lite', 9);
+    expect(again.version).toBe(ENGINE_VERSIONS.lite);
+    expect(begun(again)).toBe(false);
+    expect(again.at).toBe(9);
   });
 });
 

@@ -43,7 +43,8 @@ function contentSecurityPolicy(): Plugin {
  * the first time an analysis starts, never before. The script looks for its
  * `.wasm` beside itself, so the two keep their names.
  */
-const ENGINE_FILES = ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm'] as const;
+// The light edition (about 1.8 MB) and the complete one (about 99 MB): from the package to the build, never into the repository.
+const ENGINE_FILES = ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm', 'stockfish-19-single.js', 'stockfish-19-single.wasm'] as const;
 const ENGINE_FROM = fileURLToPath(new URL('./node_modules/stockfish/bin/', import.meta.url));
 
 function engineFiles(): Plugin {
