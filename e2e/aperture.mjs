@@ -8,8 +8,10 @@
  *
  *   npm run build && node e2e/aperture.mjs [filter]
  */
-import { animatedProps, check, clickMove, failed, grouping, launch, login, measureLayout, openPage, pieces, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { animatedProps, check, clickMove, failed, grouping, launch, login, measureLayout, openPage, pieces, piecesOf, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
 import { startFakeLichess } from './fake-lichess.mjs';
+import { Chess } from 'chessops/chess';
+import { parseUci } from 'chessops/util';
 
 const fake = await startFakeLichess();
 const app = await startApp(4183);
@@ -101,6 +103,12 @@ const card = (page) => page.locator('.catalogue article.it');
 const NAJDORF = 'e2e4-c7c5-g1f3-d7d6-d2d4-c5d4-f3d4-g8f6-b1c3-a7a6';
 
 /* ---------- a line being studied ---------- */
+/** The pieces on the board after these moves, written as Lichess writes them. */
+const piecesAfter = (ucis) => {
+  const pos = Chess.default();
+  for (const uci of ucis) pos.play(parseUci(uci));
+  return piecesOf(pos);
+};
 const studying = (page) => page.locator('.zone.right.study');
 const studyIs = (page, name) => studying(page).getAttribute(`data-${name}`);
 /** Where to click for a move of the line: castling is the king going two squares. */
@@ -480,6 +488,68 @@ await group('Studying a line to its end', async () => {
   check('…and each added move is the one the masters play most there', shown.slice(4).every((uci, i) => masters(shown.slice(0, 4 + i).join(',')).moves[0].uci === uci), shown.join('-'));
   await page.screenshot({ path: `${SHOTS}/catalogo-studio-guarda.png` });
 
+  // It stands still on its first move: from here I go, at my pace.
+  const at = () => studyIs(page, 'at').then(Number);
+  const reaches = (n) => settles(async () => (await at()) === n, 3000);
+  const onBoard = (count, line = shown) => settles(async () => JSON.stringify(await pieces(page)) === JSON.stringify(piecesAfter(line.slice(0, count))), 4000);
+  const steps = studying(page).getByRole('group', { name: 'Le mosse della linea' });
+  const beside = () => studying(page).locator('.beside').innerText();
+  const count = (n) => (String(n).length < 5 ? String(n) : String(n).replace(/\B(?=(\d{3})+$)/g, '.'));
+  await sleep(1800);
+  check('the line stands still on its first move: nothing plays by itself', (await at()) === 1 && (await studyIs(page, 'playing')) === 'false' && (await onBoard(1)));
+  check('all the moves of the line are there, each one a button', (await studying(page).locator('.moves button').count()) === shown.length && (await studying(page).locator('.moves [aria-current=step]').innerText()).replace(/\s+/g, ' ').trim() === '1. e4');
+  check('«Tocca a me» is there from the start', await studying(page).getByRole('button', { name: 'Tocca a me' }).isEnabled());
+  await page.keyboard.press('ArrowRight');
+  check('→: the next move of the line', (await reaches(2)) && (await onBoard(2)));
+  await page.keyboard.press('ArrowLeft');
+  check('←: the move before', (await reaches(1)) && (await onBoard(1)));
+  await page.keyboard.press('ArrowUp');
+  check('↑: the starting position', (await reaches(0)) && (await onBoard(0)));
+  await page.keyboard.press('ArrowDown');
+  check('↓: the end of the line', (await reaches(shown.length)) && (await onBoard(shown.length)));
+  await page.keyboard.press('Home');
+  await reaches(0);
+  await studying(page).locator('.moves button').nth(3).click();
+  check('a move of the line can be clicked', (await reaches(4)) && (await onBoard(4)));
+  check('beside: the move, the name its position has, the other moves that have a name', /2… d5/.test(await beside()) && /Caro-Kann/.test(await beside()) && /Al suo posto si gioca anche/.test(await beside()) && (await studying(page).locator('.alts a').count()) > 0, (await beside()).replace(/\n+/g, ' | ').slice(0, 300));
+  await steps.getByRole('button', { name: 'Mossa successiva' }).click();
+  await reaches(5);
+  // A move added by the masters: how often they played it is known already, from the answer that added it.
+  const fifth = masters(shown.slice(0, 4).join(',')).moves[0];
+  const games = fifth.white + fifth.draws + fifth.black;
+  check('beside: how often the masters played the move, where it is known already', (await beside()).replace(/\s+/g, ' ').includes(`I maestri l’hanno giocata in ${count(games)} partite, secondo Lichess.`), (await beside()).replace(/\n+/g, ' | ').slice(0, 300));
+  const askedSoFar = fake.log.length;
+  check('below: the ideas of the opening, with who describes it so', /Le idee/.test(await beside()) && /Il Bianco\./.test(await beside()) && (await studying(page).locator('.beside .ideas a').count()) >= 1, (await beside()).slice(-300));
+  await steps.getByRole('button', { name: 'Mossa precedente' }).click();
+  await reaches(4);
+
+  // «Fai scorrere» plays it; any step by hand is a pause.
+  await page.keyboard.press('Home');
+  await reaches(0);
+  await steps.getByRole('button', { name: 'Fai scorrere' }).click();
+  check('«Fai scorrere»: the line plays by itself', (await settles(async () => (await studyIs(page, 'playing')) === 'true')) && (await settles(async () => (await at()) >= 2, 4000)));
+  await page.keyboard.press('Space');
+  const stopped = await at();
+  await sleep(1800);
+  check('Spazio stops it where it is', (await studyIs(page, 'playing')) === 'false' && (await at()) === stopped && stopped < shown.length, `${stopped}`);
+  await page.keyboard.press('Space');
+  await settles(async () => (await at()) > stopped, 3000);
+  await page.keyboard.press('ArrowLeft');
+  const stepped = await at();
+  await sleep(1600);
+  check('a step by hand is a pause', (await studyIs(page, 'playing')) === 'false' && (await at()) === stepped);
+  await steps.getByRole('button', { name: /Fai scorrere/ }).click();
+  check('left to play, it stops at the end of the line', await settles(async () => (await at()) === shown.length && (await studyIs(page, 'playing')) === 'false', 14_000), `${await at()}`);
+  // An arrow pressed twenty times in a hurry, and one held down.
+  await page.evaluate(() => {
+    for (let i = 0; i < 20; i++) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+  });
+  check('← twenty times at once: the start, and the board agrees', (await reaches(0)) && (await onBoard(0)));
+  for (let i = 0; i < 20; i++) await page.keyboard.down('ArrowRight');
+  await page.keyboard.up('ArrowRight');
+  check('→ held down: the end of the line, and the board agrees', (await reaches(shown.length)) && (await onBoard(shown.length)));
+  check('going through the line asked nothing of Lichess', fake.log.length === askedSoFar, fake.log.slice(askedSoFar).map((e) => e.path).join(' '));
+
   // My first move is 1... c6. Another one is not «wrong».
   const line = await playLine(page, { slipAt: 1, slip: 'e7e5' });
   check('another move is not called wrong: «In questa linea si gioca altro»', Number(await studyIs(page, 'slips')) === 1);
@@ -493,8 +563,36 @@ await group('Studying a line to its end', async () => {
   await page.screenshot({ path: `${SHOTS}/catalogo-studio-finita.png` });
 
   // Once more, without slips; beside, the other answers the opponent had.
+  check('when it is over the whole line can be gone through', (await studying(page).locator('.moves button').count()) === line.length && (await at()) === line.length);
+  await page.keyboard.press('ArrowUp');
+  check('…from its first position', (await reaches(0)) && (await onBoard(0, line)));
+  await page.keyboard.press('End');
+  await reaches(line.length);
   await studying(page).getByRole('button', { name: 'Ancora una volta' }).click();
   await settles(async () => (await studyIs(page, 'phase')) === 'play');
+
+  // While I play it again: the moves already made can be looked at, never the ones still to come.
+  await settles(async () => (await studyIs(page, 'turn')) === 'mine' && Number(await studyIs(page, 'ply')) === 1, 5000);
+  await clickMove(page, ...squares(line[1]));
+  await settles(async () => (await studyIs(page, 'turn')) === 'mine' && Number(await studyIs(page, 'ply')) === 3, 5000);
+  check('in the play only the moves made are listed', (await studying(page).locator('.moves button').count()) === 3);
+  await page.keyboard.press('ArrowLeft');
+  check('←: a move already made', (await reaches(2)) && (await onBoard(2, line)) && (await says(page, 'Stai riguardando')));
+  check('looking back: «Torna alla linea» takes the place of «Mostrami la mossa»', (await studying(page).getByRole('button', { name: 'Torna alla linea' }).isVisible()) && (await studying(page).getByRole('button', { name: 'Mostrami la mossa' }).count()) === 0);
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'End']) await page.keyboard.press(key);
+  check('forward never shows the move still to find', (await reaches(3)) && (await onBoard(3, line)) && Number(await studyIs(page, 'ply')) === 3);
+  await page.keyboard.press('ArrowUp');
+  await reaches(0);
+  await clickMove(page, ...squares(line[3]));
+  await sleep(300);
+  check('a touch on the board while looking back: the line comes back, nothing is played or counted', (await reaches(3)) && Number(await studyIs(page, 'ply')) === 3 && Number(await studyIs(page, 'slips')) === 0 && (await studyIs(page, 'turn')) === 'mine');
+  // «Riguarda la linea»: back to looking, then from the start, and it is not an error.
+  await clickMove(page, 'a7', 'a5');
+  await settles(async () => Number(await studyIs(page, 'slips')) === 1);
+  await studying(page).getByRole('button', { name: 'Riguarda la linea' }).click();
+  check('«Riguarda la linea»: the line is looked at again, from its first move', (await settles(async () => (await studyIs(page, 'phase')) === 'watch')) && (await reaches(1)) && (await studying(page).locator('.moves button').count()) === line.length);
+  await studying(page).getByRole('button', { name: 'Tocca a me' }).click();
+  check('…and then it is played from the start, with nothing counted', (await settles(async () => (await studyIs(page, 'phase')) === 'play')) && Number(await studyIs(page, 'slips')) === 0 && Number(await studyIs(page, 'ply')) <= 1);
   check('while I play, beside: the other answers the opponent had, by name', await settles(async () => (await studying(page).locator('.others, .side').innerText().catch(() => '')).includes('poteva giocare') || (await says(page, 'poteva giocare')), 6000));
   await page.screenshot({ path: `${SHOTS}/catalogo-studio-gioca.png` });
   await playLine(page);

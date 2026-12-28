@@ -40,6 +40,8 @@ import xCircle from '@phosphor-icons/core/assets/regular/x-circle.svg?raw';
 import x from '@phosphor-icons/core/assets/regular/x.svg?raw';
 import arrowLeft from '@phosphor-icons/core/assets/regular/arrow-left.svg?raw';
 import caretLeft from '@phosphor-icons/core/assets/regular/caret-left.svg?raw';
+import caretLineLeft from '@phosphor-icons/core/assets/regular/caret-line-left.svg?raw';
+import caretLineRight from '@phosphor-icons/core/assets/regular/caret-line-right.svg?raw';
 import caretRight from '@phosphor-icons/core/assets/regular/caret-right.svg?raw';
 import crosshair from '@phosphor-icons/core/assets/regular/crosshair.svg?raw';
 import eye from '@phosphor-icons/core/assets/regular/eye.svg?raw';
@@ -69,6 +71,8 @@ const SOURCES = {
   plus,
   'arrow-left': arrowLeft,
   'caret-left': caretLeft,
+  'caret-line-left': caretLineLeft,
+  'caret-line-right': caretLineRight,
   'caret-right': caretRight,
   crosshair,
   eye,

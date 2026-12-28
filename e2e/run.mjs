@@ -260,7 +260,7 @@ try {
   await note();
   await sleep(700);
   const clockOf = (zone) => page.locator(`${zone} .clock`).evaluate((el) => el.textContent.replace(/\s/g, ''));
-  check('demo: the main action starts the example game', (await page.locator('.moves b').count()) === 16 && (await page.getByRole('timer').count()) === 2);
+  check('demo: the main action starts the example game', (await page.locator('.moves .mv').count()) === 16 && (await page.getByRole('timer').count()) === 2);
   check('demo: the board shows the game', (await readPieces(page)).length === 28);
   check('the same board is used', await page.evaluate((node) => node === document.querySelector('.stage .cb') && node.isConnected, boardNode));
   check('moves are in Italian notation, narrow type', await page.evaluate(() => {
@@ -307,7 +307,7 @@ try {
   check('out of turn the move is kept as a premove', await settles(async () => (await page.locator('.stage .cb-sq.pre').count()) === 2));
   await page.keyboard.press('Escape');
   check('Esc takes the premove back', await settles(async () => (await page.locator('.stage .cb-sq.pre').count()) === 0));
-  check('the demo opponent answers', await settles(async () => has(await readPieces(page), 'bp', 'b5') && (await page.locator('.moves b').count()) === 18, 6000));
+  check('the demo opponent answers', await settles(async () => has(await readPieces(page), 'bp', 'b5') && (await page.locator('.moves .mv').count()) === 18, 6000));
   await note();
   check('live game: still no judgement, still no lamp', (await page.locator('.stage .cb-tag').count()) === 0 && (await lampsLit()) === 0);
 
@@ -333,14 +333,14 @@ try {
   await page.keyboard.press('1');
   await page.waitForFunction(() => document.querySelector('.stage').getAnimations().length > 0);
   await note();
-  check('the game is still there on the way back', await settles(async () => (await page.locator('.moves b').count()) === 18 && has(await readPieces(page), 'bp', 'b5')));
+  check('the game is still there on the way back', await settles(async () => (await page.locator('.moves .mv').count()) === 18 && has(await readPieces(page), 'bp', 'b5')));
   await page.waitForFunction(() => document.querySelector('.stage').getAnimations().length === 0);
   await note();
 
   await page.getByRole('button', { name: 'Patta' }).click();
   check('the demo opponent refuses a draw, and says so', await settles(() => page.getByText('rifiuta la patta').isVisible()));
   await page.getByRole('button', { name: 'Abbandona' }).click();
-  check('resigning asks first', await settles(async () => (await page.locator('.moves b').count()) === 18 && (await page.getByRole('button', { name: 'Confermi? Abbandona' }).count()) === 1));
+  check('resigning asks first', await settles(async () => (await page.locator('.moves .mv').count()) === 18 && (await page.getByRole('button', { name: 'Confermi? Abbandona' }).count()) === 1));
   await page.getByRole('button', { name: 'Confermi? Abbandona' }).click();
   check('the game ends with a result in words', await settles(async () => (await page.getByText('Hai perso').isVisible()) && (await page.getByText('Hai abbandonato').isVisible())));
   check('after the game no clock runs', await settles(async () => ((cols = await columns()), !cols[0].running && !cols[1].running)));
@@ -674,7 +674,17 @@ try {
 
   // keyboard: the cursor starts on e2
   await page.getByRole('button', { name: 'Posizione iniziale' }).click();
-  await page.locator('.stage .cb').focus();
+  // A board that was clicked keeps the arrows for the moves: the cursor is only for who arrives with Tab.
+  const empty = await point(page, 'a4');
+  await page.mouse.click(empty.x, empty.y);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await sleep(250);
+  check('a board reached with a click: the arrows do not move a cursor', !(await page.locator('.stage .cb').evaluate((el) => el.hasAttribute('data-keys'))) && !((await live(page)) ?? '').includes('pedone bianco'), await live(page));
+  // The click left the focus on the board: away with the keyboard, and back.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  check('Tab reaches the board, and from there the arrows are the cursor\'s', await page.locator('.stage .cb').evaluate((el) => el === document.activeElement && el.hasAttribute('data-keys')));
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowRight');
   check('arrows read the square under the cursor', await says(page, 'e2, pedone bianco'), await live(page));

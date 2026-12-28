@@ -8,7 +8,7 @@
   import { moveNumber, toItalian } from '../../board/notation';
   import { variationName, type Family, type Opening } from '../../openings/catalogue';
   import { mineSentence } from '../../openings/foryou';
-  import { loadIdeas, sourceName, type Ideas } from '../../openings/ideas';
+  import { loadIdeas, type Ideas } from '../../openings/ideas';
   import { gamesOf, library } from '../../openings/library.svelte';
   import { COLOR_NAME, movesText, type Color } from '../../openings/lines';
   import { restOf, studyRest, cardRest } from '../../openings/route';
@@ -17,6 +17,7 @@
   import { inDays, todayIs } from '../../train/schedule';
   import Icon from '../../ui/Icon.svelte';
   import { hrefFor } from '../../ui/route';
+  import IdeaText from './IdeaText.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import { stage } from '../../ui/stage.svelte';
 
@@ -153,15 +154,7 @@
 
   <div class="more">
     {#if idea}
-      <section class="ideas" aria-label="Le idee">
-        <p><b>Il Bianco.</b> {idea.white}</p>
-        <p><b>Il Nero.</b> {idea.black}</p>
-        {#if idea.error}<p><b>L’errore tipico.</b> {idea.error}</p>{/if}
-        <p class="soft small">
-          Così la descrivono
-          {#each idea.sources as source, i (source)}{i > 0 ? (i === idea.sources.length - 1 ? ' e ' : ', ') : ' '}<a href={source} target="_blank" rel="noopener noreferrer">{sourceName(source)}{idea.sources.filter((other) => sourceName(other) === sourceName(source)).length > 1 ? ` (${idea.sources.filter((other) => sourceName(other) === sourceName(source)).indexOf(source) + 1})` : ''}</a>{/each}.
-        </p>
-      </section>
+      <IdeaText {idea} />
     {/if}
 
     {#if games.length > 0}
@@ -333,25 +326,6 @@
     border-top: 1px solid var(--line);
     scrollbar-width: thin;
     scrollbar-color: var(--fill-2) transparent;
-  }
-  .ideas {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s2);
-    max-width: 54ch;
-    font-size: 1.02rem;
-    line-height: 1.45;
-    text-wrap: pretty;
-  }
-  .ideas .small {
-    margin-top: 0;
-  }
-  .ideas a {
-    color: inherit;
-    text-underline-offset: 0.2em;
-  }
-  .ideas a:hover {
-    color: var(--ink);
   }
   h3 {
     margin-bottom: var(--s1);

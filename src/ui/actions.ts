@@ -10,11 +10,4 @@ export async function toggleFullscreen(): Promise<void> {
   }
 }
 
-/** True when the keystroke belongs to a field the user is typing in. */
-export function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
-    return true;
-  }
-  return target instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'button'].includes(target.type);
-}
+export { isTyping } from './keys';

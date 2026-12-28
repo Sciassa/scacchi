@@ -10,6 +10,7 @@
   import { untrack } from 'svelte';
 
   import { attachInput } from '../../board/input';
+  import { replay, type Step } from '../../board/replay';
   import { timeLeft, untilNextTick } from '../../play/clock';
   import { cancelWait, challengeFriend, playComputer, seek } from '../../play/lobby.svelte';
   import { TIME_CONTROLS } from '../../play/options';
@@ -33,10 +34,12 @@
     type Game,
   } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
+  import { navKey, stepTo } from '../../ui/keys';
   import { hrefFor } from '../../ui/route';
   import { isLow } from '../../ui/light';
   import { light, type ColumnState } from '../../ui/light.svelte';
   import { stage } from '../../ui/stage.svelte';
+  import Transport from '../../ui/Transport.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
   import Captured from './Captured.svelte';
   import ClockFace from './ClockFace.svelte';
@@ -95,6 +98,57 @@
     light.columns = { left: column(them), right: column(me) };
   });
 
+  /* ---------- looking back at the moves already played ---------- */
+  /**
+   * How many moves of the game are on the board while I look back; null: the
+   * game as it is now. Only positions that were on this board already: no
+   * engine, no hint, nothing the game has not shown (see the fair-play
+   * skill). Clocks, light, sounds and notices go on as if I were not looking.
+   */
+  let viewing = $state<number | null>(null);
+  const total = $derived(game.sans.length);
+  /** The game as positions. Read only when looking back: nothing is computed for a move that is just played. */
+  const past = (): Step[] => {
+    try {
+      return replay(play.game?.sans ?? []);
+    } catch {
+      return [];
+    }
+  };
+  /** The board as the game is now. */
+  function showNow(): void {
+    const current = play.game;
+    if (current) stage.board?.setPosition(current.fen, current.lastMove, 'good');
+  }
+  /** `quick`: a key is being held down, and the positions go by without an animation each. */
+  function look(to: number, quick = false): void {
+    const board = stage.board;
+    const current = play.game;
+    if (!board || !current) return;
+    const count = current.sans.length;
+    const at = Math.max(0, Math.min(count, to));
+    const from = viewing ?? count;
+    if (at === from) return;
+    const steps = past();
+    const step = steps[at - 1];
+    if (at > 0 && !step) return;
+    viewing = at >= count ? null : at;
+    // One move on from what the board shows is played; anything else is shown at once.
+    if (step && !quick && at === from + 1 && board.fen === step.fenBefore) void board.play(step.move, 'good', { brief: true });
+    else if (at >= count) showNow();
+    else board.setPosition(step ? step.fen : (steps[0]?.fenBefore ?? current.fen), step?.move, 'good');
+  }
+  function backToGame(): void {
+    if (viewing === null) return;
+    viewing = null;
+    showNow();
+  }
+  // Another game: nothing of the one before is being looked at.
+  $effect(() => {
+    void serial;
+    viewing = null;
+  });
+
   /* ---------- board ---------- */
   $effect(() => {
     const board = stage.board;
@@ -104,44 +158,63 @@
     void serial;
     // The position comes from the game only when this screen takes the board;
     // after that every move is played on it, one by one.
-    const show = (): void => {
-      const current = play.game;
-      if (current) board.setPosition(current.fen, current.lastMove, 'good');
-    };
     untrack(() => {
       board.host.setAttribute('aria-label', 'Scacchiera della partita');
       board.setOrientation(game.me);
-      show();
+      showNow();
     });
     const detach = attachInput(board, {
+      // A position of the past is only looked at: nothing can be moved there.
       movable: () => {
         const current = play.game;
-        return current && !current.ending && current.turn === current.me ? current.me : null;
+        return viewing === null && current && !current.ending && current.turn === current.me ? current.me : null;
       },
       onMove: (move, meta) => {
         const kind = playMine(move);
         if (kind) void board.play(move, kind, { ...meta, brief: true });
-        else show();
+        else showNow();
       },
       // While the opponent thinks, one move can be chosen in advance.
       premovable: () => {
         const current = play.game;
-        return current && !current.ending && current.turn !== current.me ? current.me : null;
+        return viewing === null && current && !current.ending && current.turn !== current.me ? current.me : null;
       },
       onPremove: setPremove,
     });
+    // While I look back, the first touch on the board brings the game back and plays nothing.
+    const onTouch = (e: PointerEvent): void => {
+      if (viewing === null || e.button !== 0) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      backToGame();
+    };
+    board.host.addEventListener('pointerdown', onTouch, true);
     const forget = onBoard((event) => {
-      if (event.type === 'sync') show();
+      if (event.type === 'sync') {
+        // The position I am looking at is still one of the game: it stays.
+        if (viewing !== null && viewing < (play.game?.sans.length ?? 0)) return;
+        viewing = null;
+        return showNow();
+      }
+      // A move arrives while I look back: the board goes to where the game was, and the move is played from there.
+      if (viewing !== null) {
+        viewing = null;
+        const steps = past();
+        const before = steps.at(-1);
+        if (before) board.setPosition(before.fenBefore, steps.at(-2)?.move, 'good');
+      }
       // A move may arrive while another one is still on its way: the new one starts at once.
-      else void board.play(event.move, event.kind, { brief: true });
+      void board.play(event.move, event.kind, { brief: true });
     });
     return () => {
       detach();
       forget();
+      board.host.removeEventListener('pointerdown', onTouch, true);
       board.setPremove(null);
     };
   });
-  $effect(() => stage.board?.setPremove(game.premove));
+  // The move chosen in advance is of the game as it is now: on a position of the past it is not drawn.
+  $effect(() => stage.board?.setPremove(viewing === null ? game.premove : null));
 
   // In one column the game starts from the top: the opponent, then the board.
   $effect(() => {
@@ -149,7 +222,16 @@
   });
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.key === 'Escape' && game.premove) setPremove(null);
+    if (e.key === 'Escape') {
+      if (document.querySelector('dialog[open]')) return;
+      if (viewing !== null) backToGame();
+      else if (game.premove) setPremove(null);
+      return;
+    }
+    const key = navKey(e);
+    if (!key || key.second || key.step === 'toggle') return;
+    e.preventDefault();
+    look(stepTo(key.step, viewing ?? total, 0, total), key.held);
   }
 
   /* ---------- actions ---------- */
@@ -229,7 +311,26 @@
 </section>
 
 <section class={['zone right mine', { go: toMove === me }]} aria-label="La tua partita" data-game={game.id ?? 'demo'} in:zoneIn out:zoneOut>
-  <MoveList sans={game.sans} />
+  <MoveList sans={game.sans} shown={viewing ?? total} onpick={(count) => look(count)} />
+  <!--
+    The moves already played can be looked at again, at any moment. While a
+    past position is on the board that is said, with the one way back.
+  -->
+  <div class={['past', { back: viewing !== null }]} data-viewing={viewing ?? ''}>
+    <Transport
+      label="Le mosse già giocate"
+      canBack={(viewing ?? total) > 0}
+      canForward={viewing !== null}
+      onback={() => look((viewing ?? total) - 1)}
+      onforward={() => look((viewing ?? total) + 1)}
+      onstart={() => look(0)}
+      onend={backToGame}
+    />
+    {#if viewing !== null}
+      <p class="where" role="status">{viewing === 0 ? 'Posizione iniziale' : `Mossa ${viewing} di ${total}`}</p>
+      <button type="button" class="b primary" onclick={backToGame}><Icon name="arrow-u-up-left" />{game.ending ? 'Torna alla fine' : 'Torna alla partita'}</button>
+    {/if}
+  </div>
   <div class="self">
     <Captured color={them} roles={game.lost[them]} />
     <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>{game.players[me].name}</p>
@@ -387,6 +488,28 @@
   .self {
     margin-top: var(--s4);
   }
+  /* Looking back: the steps are always there, small; what is being looked at is said beside them. */
+  .past {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2) var(--s3);
+    margin-top: var(--s2);
+  }
+  .past :global(.b.icon) {
+    width: 2.4rem;
+    min-height: 2.4rem;
+    border-radius: 0.7rem;
+  }
+  .past .where {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .past > .b {
+    min-height: 2.4rem;
+    padding-inline: 0.9rem;
+    border-radius: 0.7rem;
+  }
   .mine > :global(.clock) {
     margin: 1.3rem 0 1.2rem;
   }
@@ -519,6 +642,7 @@
     margin: 0;
   }
   :global(.narrow-layout) .mine > :global(.moves),
+  :global(.narrow-layout) .past,
   :global(.narrow-layout) .actions,
   :global(.narrow-layout) .status,
   :global(.narrow-layout) .chat,

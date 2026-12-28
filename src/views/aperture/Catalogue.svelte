@@ -20,7 +20,7 @@
   import { cardRest, positionAt, uciOf } from '../../openings/route';
   import { addGroup, GROUP_NAME_MAX, GROUPS_MAX, nameProblem, removeGroup, renameGroup, STATUS_NAME, STATUSES, toggleStar, withStatus } from '../../openings/shelf';
   import { bringRepertoire, change, linesDue, openShelf, shelves } from '../../openings/shelf.svelte';
-  import { isTyping } from '../../ui/actions';
+  import { isTyping, navKey } from '../../ui/keys';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
   import { notify } from '../../ui/notice.svelte';
@@ -356,16 +356,25 @@
       field?.select();
       return;
     }
+    // The same keys as everywhere moves are gone through; in the lists the arrows are the lists'.
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('[role=radiogroup], .cb, .rows, .vars')) return;
-    if (e.key === 'ArrowLeft') {
+    if (target?.closest('.rows, .vars')) return;
+    const key = navKey(e);
+    if (!key || key.second || key.step === 'toggle') return;
+    if (browsing.board === 'hand') {
+      // Moves made by hand can only be taken back: one, or all of them.
+      if (key.step === 'forward' || key.step === 'end') return;
       e.preventDefault();
-      if (browsing.board === 'hand') takeBack();
-      else stepTo(step - 1);
-    } else if (e.key === 'ArrowRight' && browsing.board === 'card') {
-      e.preventDefault();
-      stepTo(step + 1);
+      if (key.step === 'back') takeBack();
+      else {
+        browsing.moves = [];
+        browsing.board = 'card';
+      }
+      return;
     }
+    if (!selected) return;
+    e.preventDefault();
+    stepTo(key.step === 'back' ? step - 1 : key.step === 'forward' ? step + 1 : key.step === 'start' ? 0 : selected.ucis.length);
   }
 
   const due = $derived(linesDue().length);

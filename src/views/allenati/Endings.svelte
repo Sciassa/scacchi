@@ -20,6 +20,7 @@
   import { bestReply, endingsOf, entryFor, FAMOUS, moveSays, resultsFrom, resultTone, saysOf, type Ending, type Result, type Table } from '../../train/endings';
   import { askTable } from '../../train/table';
   import Icon from '../../ui/Icon.svelte';
+  import { paced } from '../../ui/pace.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
@@ -103,7 +104,7 @@
         void board.play(reply.move, pos.isCheckmate() ? 'mate' : 'good');
         void ask(makeFen(pos.toSetup()));
       },
-      motion.calm ? 0 : 520,
+      motion.calm ? 0 : paced(520),
     );
   }
 

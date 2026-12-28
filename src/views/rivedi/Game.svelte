@@ -39,18 +39,20 @@
   import { clockText, thinkText, timelineOf, valueAt } from '../../review/timeline';
   import { errorsOf } from '../../train/run.svelte';
   import { training } from '../../train/store.svelte';
-  import { isTyping } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
   import { pathOf, restOf } from '../../openings/route';
   import { allowed } from '../../play/assistance.svelte';
+  import { navKey, stepTo } from '../../ui/keys';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
   import { lightCues, playLight } from '../../ui/moveLight';
+  import { paced, unhurried } from '../../ui/pace.svelte';
   import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { remember } from '../../ui/router.svelte';
   import SideBoard from '../../ui/SideBoard.svelte';
   import { stage } from '../../ui/stage.svelte';
+  import Transport from '../../ui/Transport.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
   import Line, { type Segment } from './Line.svelte';
   import Timeline from './Timeline.svelte';
@@ -240,7 +242,8 @@
     showLight(loud(shown) ? { type: 'judgement', kind: shown, level: 'rest' } : { type: 'ambient' });
   }
 
-  function go(target: number, keepPlaying = false): void {
+  /** `quick`: a key is being held down, and the moves go by without an effect each. */
+  function go(target: number, keepPlaying = false, quick = false): void {
     if (!game) return;
     if (!keepPlaying) stopPlay();
     find = null;
@@ -252,7 +255,7 @@
     const board = stage.board;
     const step = steps[next];
     // One move forward from what the board shows is played, with its effect; anything else is shown at once.
-    if (board && step && next === from + 1 && board.fen === step.fenBefore) {
+    if (board && step && !quick && next === from + 1 && board.fen === step.fenBefore) {
       stopLight();
       const shown = kindAt(next);
       void board.play(step.move, shown);
@@ -287,14 +290,15 @@
   }
   function schedule(): void {
     clearTimeout(playTimer);
-    // A judged move takes the time of its effect before the next one.
+    // A judged move takes the time of its effect before the next one, at any pace.
     playTimer = setTimeout(
       () => {
         if (ply >= last) return stopPlay();
         go(ply + 1, true);
+        if (ply >= last) return stopPlay();
         schedule();
       },
-      ply >= 0 && loud(kindAt(ply)) ? (kindAt(ply) === 'brilliant' ? 3200 : 2400) : 1000,
+      ply >= 0 && loud(kindAt(ply)) ? unhurried(kindAt(ply) === 'brilliant' ? 3200 : 2400) : paced(1000),
     );
   }
   function togglePlay(): void {
@@ -537,20 +541,18 @@
   });
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || !game || document.querySelector('dialog[open]')) return;
-    const target = e.target instanceof Element ? e.target : null;
+    if (!game || document.querySelector('dialog[open]')) return;
     if (find) {
       if (e.key === 'Escape') go(find.ply);
       return;
     }
     if (trial && e.key === 'Escape') return go(trial.from);
-    if (target?.closest('[role=radiogroup]')) return;
-    const space = e.key === ' ' && !target?.closest('button, a');
-    const to = e.key === 'ArrowRight' ? ply + 1 : e.key === 'ArrowLeft' ? ply - 1 : e.key === 'Home' ? -1 : e.key === 'End' ? last : null;
-    if (to === null && !space) return;
+    // With Maiusc the same keys are the second board's (`Line.svelte`).
+    const key = navKey(e);
+    if (!key || key.second) return;
     e.preventDefault();
-    if (space) togglePlay();
-    else if (to !== null) go(to);
+    if (key.step === 'toggle') togglePlay();
+    else go(stepTo(key.step, ply, -1, last), false, key.held);
   }
 </script>
 
@@ -719,13 +721,7 @@
           <a class="b primary main" href={hrefFor('rivedi')}>Altre partite</a>
         {/if}
         <div class="row">
-          <div class="nav">
-            <button type="button" class="b icon" aria-label="Mossa precedente" title="Mossa precedente (←)" disabled={ply < 0} onclick={() => go(ply - 1)}><Icon name="caret-left" /></button>
-            <button type="button" class="b icon" aria-label={playing ? 'Ferma' : 'Fai scorrere la partita'} title="Fai scorrere la partita (spazio)" aria-pressed={playing} onclick={togglePlay}>
-              <Icon name={playing ? 'pause-fill' : 'play-fill'} />
-            </button>
-            <button type="button" class="b icon" aria-label="Mossa successiva" title="Mossa successiva (→)" disabled={ply >= last} onclick={() => go(ply + 1)}><Icon name="caret-right" /></button>
-          </div>
+          <Transport label="Le mosse della partita" canBack={ply >= 0} canForward={ply < last} onback={() => go(ply - 1)} onforward={() => go(ply + 1)} ontoggle={togglePlay} {playing} play="Fai scorrere la partita" />
           {#if judgment || allowed('engine')}
             <div class="more">
               {#if judgment && myMove}<button type="button" class="quiet" data-help="find" aria-describedby="help-find" onclick={startFind}><Icon name="crosshair" />Trova la mossa</button>{/if}
@@ -931,10 +927,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s2) var(--s5);
-  }
-  .nav {
-    display: flex;
-    gap: var(--s2);
   }
   .more {
     display: flex;

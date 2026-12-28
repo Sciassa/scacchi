@@ -119,7 +119,7 @@ async function playShortGame(page, { resign = true } = {}) {
   if (!(await onTable(page, g))) throw new Error('the game did not open');
   await myMove(page, g, 'e2e4');
   fake.move(g.id, 'e7e5');
-  if (!(await settles(async () => (await page.locator('.moves b').count()) === 2, 8000))) throw new Error('the answer e7e5 did not show');
+  if (!(await settles(async () => (await page.locator('.moves .mv').count()) === 2, 8000))) throw new Error('the answer e7e5 did not show');
   await myMove(page, g, 'g1f3');
   if (resign) {
     fake.opponent(g.id).resign();
@@ -225,7 +225,7 @@ await group('The games arrive by themselves, and playing does not wait for them'
   await clickMove(page, 'e2', 'e4');
   await settles(() => g.moves.length === 1, 8000);
   fake.move(g.id, 'e7e5');
-  await settles(async () => (await page.locator('.moves b').count()) === 2, 8000);
+  await settles(async () => (await page.locator('.moves .mv').count()) === 2, 8000);
   const before = gameCalls().length;
   const had = (await stored(page, fake.account.id, 'games')).length;
   // Longer than the wait after an interruption: nothing may start again while I play.

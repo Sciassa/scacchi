@@ -139,7 +139,7 @@ L'app deve sembrare fatta da un team che la usa ogni giorno. Prima di consegnare
 ## 5. Interazione
 
 - Ogni sezione risponde a una sola domanda: *cosa faccio adesso?* C'è un'azione principale evidente, le altre sono secondarie.
-- Tutto si fa anche da tastiera. Frecce per le mosse, spazio per riprodurre, `F` per lo schermo intero, `Ctrl+K` per cercare comandi, sezioni, partite, avversari e aperture, `?` per l'elenco delle scorciatoie.
+- Tutto si fa anche da tastiera. Frecce per le mosse (← → una mossa, ↑ ↓ prima e ultima posizione, uguali in partita, Rivedi, Aperture e Osserva; con Maiusc la seconda scacchiera di Rivedi), spazio per riprodurre o fermare, alla velocità scelta (lenta, normale, veloce), `F` per lo schermo intero, `Ctrl+K` per cercare comandi, sezioni, partite, avversari e aperture, `?` per l'elenco delle scorciatoie.
 - Progetta sempre anche gli stati scomodi: primo avvio, vuoto, caricamento, errore, senza rete, limite di richieste raggiunto. Ogni messaggio dice cosa è successo e cosa posso fare.
 - Risposta immediata al gesto: il pezzo si muove subito, la conferma del server arriva dopo. Se il server rifiuta, il pezzo torna indietro e mi dici perché.
 - Accessibilità: contrasto AA, focus visibile, bersagli da almeno 44 px, `prefers-reduced-motion` rispettato, mosse annunciate ai lettori di schermo.

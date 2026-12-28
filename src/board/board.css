@@ -16,7 +16,7 @@
   outline-offset: 3px;
 }
 
-/* keyboard cursor: only while the board has keyboard focus */
+/* keyboard cursor: only on a board reached with Tab (`data-keys`, set by input.ts) */
 .cb-cursor {
   position: absolute;
   z-index: 7;
@@ -30,7 +30,7 @@
   opacity: 0;
   pointer-events: none;
 }
-.cb:focus-visible .cb-cursor {
+.cb[data-keys] .cb-cursor {
   opacity: 1;
 }
 .cb i,

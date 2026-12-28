@@ -133,8 +133,8 @@ const finished = (page, id, ms = 120_000) => settles(async () => (await recordOf
 const found = (record) => (record?.first ?? []).filter(Boolean).length;
 
 /** A logged-in page that writes down what its engines do. */
-async function start() {
-  const opened = await openPage(browser);
+async function start(options = {}) {
+  const opened = await openPage(browser, options);
   await watch(opened.page);
   await login(opened.page, fake, BASE);
   // The games arrive by themselves after the login: wait for them, so that nothing else is in the way.
@@ -598,6 +598,121 @@ await group('After an error: what to play, how it is punished, another move, try
   check('and none comes back during the game', engines(page) === 0, String(engines(page)));
   fake.finish(g.id, 'aborted');
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('The line on the second board, at my pace', async () => {
+  const { page, seen } = await start();
+  await to(page, `#/rivedi/${LABELS}/53`);
+  await settles(() => review(page, LABELS).isVisible(), 8000);
+  const line = page.locator('.zone.right.review .line');
+  const state = () => line.evaluate((el) => ({ id: el.dataset.line, shown: Number(el.dataset.shown), of: Number(el.dataset.of), playing: el.dataset.playing === 'true' }));
+  const controls = page.getByRole('group', { name: 'La linea sulla seconda scacchiera' });
+  const pick = (name) => page.locator('.zone.right.review [role=radio]', { hasText: name }).click();
+  const reaches = (n, ms = 12_000) => settles(async () => (await state()).shown >= n, ms);
+  const same = (a, b) => a.id === b.id && a.shown === b.shown && a.playing === b.playing;
+  const ply = () => page.locator('.zone.left.review').getAttribute('data-ply').then(Number);
+
+  check('the line starts by itself, as it did', await settles(async () => (await state()).playing && (await state()).shown >= 1, 20_000), JSON.stringify(await state().catch(() => null)));
+  check('under the small board: back, pause, forward, and how fast', (await controls.getByRole('button', { name: 'Pausa' }).isVisible()) && (await controls.getByRole('button', { name: 'Mossa precedente' }).isVisible()) && (await controls.getByRole('button', { name: 'Mossa successiva' }).isVisible()) && (await controls.getByRole('radio').allInnerTexts()).join(' ') === 'Lenta Normale Veloce');
+  check('both lines arrive, and the one being shown goes on', await settles(async () => /Come ti punisce/.test(await right(page)), 120_000), await right(page));
+  await finished(page, LABELS, 180_000);
+
+  for (const name of ['Cosa giocare', 'Come ti punisce']) {
+    await pick(name);
+    check(`«${name}»: chosen, it plays from its start`, (await settles(async () => (await state()).playing)) && (await reaches(2)), JSON.stringify(await state()));
+    await controls.getByRole('button', { name: 'Pausa' }).click();
+    const paused = await state();
+    check(`«${name}»: paused half way`, !paused.playing && paused.shown >= 2 && paused.shown < paused.of, JSON.stringify(paused));
+    await sleep(2600);
+    check(`«${name}»: paused, it stays where it is`, same(paused, await state()), JSON.stringify(await state()));
+    await page.keyboard.press('Shift+ArrowRight');
+    check(`«${name}»: Maiusc → one move forward, still paused`, await settles(async () => (await state()).shown === paused.shown + 1 && !(await state()).playing));
+    await page.keyboard.press('Shift+ArrowLeft');
+    await page.keyboard.press('Shift+ArrowLeft');
+    check(`«${name}»: Maiusc ← back`, await settles(async () => (await state()).shown === paused.shown - 1));
+    check(`«${name}»: the keys alone stayed the game's`, (await ply()) === 52);
+    await controls.getByRole('button', { name: 'Mossa successiva' }).click();
+    check(`«${name}»: the button forward`, await settles(async () => (await state()).shown === paused.shown));
+    const shownMove = await line.locator('.moves [aria-current=step]').evaluate((el) => {
+      const list = el.closest('.moves').getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+    });
+    check(`«${name}»: the move shown is in view in its list`, shownMove);
+
+    // Paused, and the move of the game changes at once: the line of the other move, then this one from its start.
+    await page.keyboard.press('ArrowLeft');
+    check(`«${name}»: another move of the game, at once`, await settles(async () => (await ply()) === 51));
+    await page.keyboard.press('ArrowRight');
+    check(`«${name}»: back on the move, its first line plays again from the start`, await settles(async () => (await ply()) === 52 && (await state()).id !== undefined && (await state()).playing, 6000), JSON.stringify(await state().catch(() => null)));
+    await reaches(1);
+  }
+
+  // The last move of a long line can be reached and seen.
+  await pick('Cosa giocare');
+  await controls.getByRole('button', { name: 'Pausa' }).click();
+  const whole = await state();
+  for (let i = 0; i < whole.of + 2 && (await state()).id === whole.id; i++) await page.keyboard.press('Shift+ArrowRight');
+  check('forward past the end of the first line: the second one, at its start', await settles(async () => (await state()).id !== whole.id && (await state()).shown === 0 && !(await state()).playing), JSON.stringify(await state()));
+  await page.keyboard.press('Shift+ArrowLeft');
+  check('back from the start of the second: the end of the first', await settles(async () => (await state()).id === whole.id && (await state()).shown === whole.of), JSON.stringify(await state()));
+  const lastSeen = await line.locator('.moves li:last-child button').evaluate((el) => {
+    const list = el.closest('.moves').getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return el.getAttribute('aria-current') === 'step' && box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+  });
+  check('the last move of the line is shown, and in view', lastSeen);
+  await line.locator('.moves li button').nth(1).click();
+  check('a move of the line can be clicked', await settles(async () => (await state()).shown === 2 && !(await state()).playing));
+
+  // «Mostrami perché»: everything in turn, slowly; it can be stopped half way and taken up again.
+  await page.getByRole('button', { name: 'Mostrami perché' }).click();
+  check('«Mostrami perché»: from the first line, playing', await settles(async () => (await state()).id === whole.id && (await state()).playing && (await state()).shown <= 1), JSON.stringify(await state()));
+  await reaches(2, 15_000);
+  await page.keyboard.press('Shift+Space');
+  const held = await state();
+  check('«Mostrami perché»: Maiusc Spazio stops it half way', !held.playing && held.id === whole.id && held.shown < held.of, JSON.stringify(held));
+  await sleep(4000);
+  check('«Mostrami perché»: stopped, it does not go on, nor to the next line, nor back to the start', same(held, await state()), JSON.stringify(await state()));
+  check('Spazio alone is the game\'s: it did not start it', (await page.locator('.zone.left.review .transport').getAttribute('data-playing')) === 'false' && (await ply()) === 52);
+  await line.locator('.moves li:last-child button').click();
+  await page.keyboard.press('Shift+Space');
+  check('«Mostrami perché»: taken up again at the end of the first line, it goes on to the second', await settles(async () => (await state()).id !== whole.id && (await state()).playing, 8000), JSON.stringify(await state()));
+  await controls.getByRole('button', { name: 'Pausa' }).click();
+
+  // The speed is one for the whole app, and it is remembered.
+  await pick('Cosa giocare');
+  await controls.getByRole('radio', { name: 'Veloce' }).click();
+  check('the speed chosen here is the one of the game too', (await page.locator('.zone.left.review .transport').getAttribute('data-speed')) === 'veloce' && (await page.evaluate(() => localStorage.getItem('scacchi:ritmo'))) === 'veloce');
+  const t0 = Date.now();
+  await pick('Come ti punisce');
+  await reaches(3, 6000);
+  const fast = Date.now() - t0;
+  await controls.getByRole('radio', { name: 'Lenta' }).click();
+  const t1 = Date.now();
+  await pick('Cosa giocare');
+  await reaches(3, 12_000);
+  const slow = Date.now() - t1;
+  check('fast is about four times quicker than slow', slow > fast * 2.4 && fast < 2400, `${fast} ms, ${slow} ms`);
+  await page.reload();
+  await settles(() => review(page, LABELS).isVisible(), 8000);
+  check('the speed is remembered', await settles(async () => (await page.locator('.zone.left.review .transport').getAttribute('data-speed')) === 'lenta'));
+  await page.evaluate(() => localStorage.removeItem('scacchi:ritmo'));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+
+  // With the animations off nothing starts by itself, and the controls are there.
+  const calm = await start({ reducedMotion: 'reduce' });
+  await to(calm.page, `#/rivedi/${LABELS}/53`);
+  await settles(() => review(calm.page, LABELS).isVisible(), 8000);
+  const still = calm.page.locator('.zone.right.review .line');
+  await settles(() => still.isVisible(), 20_000);
+  await sleep(2500);
+  const quiet = await still.evaluate((el) => ({ shown: Number(el.dataset.shown), playing: el.dataset.playing === 'true' }));
+  check('animations off: the line does not start by itself', !quiet.playing && quiet.shown === 1, JSON.stringify(quiet));
+  await calm.page.getByRole('group', { name: 'La linea sulla seconda scacchiera' }).getByRole('button', { name: 'Mossa successiva' }).click();
+  check('animations off: the controls move it', await settles(async () => (await still.getAttribute('data-shown')) === '2'));
+  check('animations off: the game does not play by itself either', (await calm.page.locator('.zone.left.review .transport').getAttribute('data-playing')) === 'false');
+  await calm.context.close();
 });
 
 await group('The games of before: analysed while the app is still, one engine, never during a game', async () => {

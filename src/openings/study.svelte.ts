@@ -1,7 +1,8 @@
 /**
- * A line being studied: first it is shown, then I play my side of it and
- * the other side answers by itself. It lives here and not in the screen:
- * the screen can be taken away (a game begins) and must find it where it was.
+ * A line being studied: first I go through it, at my pace, then I play my
+ * side of it and the other side answers by itself. It lives here and not in
+ * the screen: the screen can be taken away (a game begins) and must find it
+ * where it was.
  *
  * A named line is often short ("1. e4 c5"): it is made longer with the
  * moves the masters play most from its end, as the explorer of Lichess
@@ -38,8 +39,12 @@ interface Run {
   /** Why the line could not be made longer, in words. Empty when it was, or when it did not need to be. */
   short: string;
   phase: Phase;
-  /** How many moves of the line are on the board. */
+  /** How many moves of the line have been played, in the play. */
   ply: number;
+  /** While the line is looked at (`watch`): how many of its moves are on the board. */
+  look: number;
+  /** In the play, and after it: the moves on the board while I look back; null: where the line stands. */
+  back: number | null;
   /** Times I played another move. */
   slips: number;
   /** A move was shown to me. */
@@ -91,28 +96,75 @@ export function beginStudy(color: Color, base: readonly string[], seen = false):
   if (!line) return;
   cut?.abort();
   const mine = (cut = new AbortController());
-  run = { color, base: [...base], line, short: '', phase: 'asking', ply: 0, slips: 0, helped: false, other: false, outcome: null, next: null };
+  run = { color, base: [...base], line, short: '', phase: 'asking', ply: 0, look: 0, back: null, slips: 0, helped: false, other: false, outcome: null, next: null };
   void lengthen(color, base, mine.signal).then(({ ucis, short }) => {
     if (mine.signal.aborted || !run) return;
     run.line = lineOf(ucis) ?? line;
     run.short = short;
     run.phase = seen ? 'play' : 'watch';
+    // The line stands still on its first move: from there I go on myself.
+    run.look = Math.min(1, run.line.ucis.length);
   });
 }
 
 /** Is there a move of mine in the line? A line of one move, studied with Black, has none. */
 export const playable = (): boolean => run !== null && run.line.ucis.some((_, ply) => isMine(ply, run!.color));
 
-/** The line has been shown once: now it is played. */
-export function watched(): void {
-  if (!run || run.phase !== 'watch') return;
-  run.phase = 'play';
-  run.ply = 0;
+function fromTheStart(now: Run): void {
+  now.phase = 'play';
+  now.ply = 0;
+  now.back = null;
+  now.slips = 0;
+  now.helped = false;
+  now.other = false;
+  now.outcome = null;
+  now.next = null;
 }
 
-/** Whose move it is on the board of the study: mine, the other side's, or nobody's. */
+/** «Tocca a me»: the line has been looked at, now it is played, from its first move. */
+export function watched(): void {
+  if (!run || run.phase !== 'watch') return;
+  fromTheStart(run);
+}
+
+/**
+ * «Riguarda la linea»: back to looking at it. Then it is played again from
+ * its first move, and what was tried before does not count: looking is not
+ * an error.
+ */
+export function rewatch(): void {
+  if (!run || run.phase === 'asking') return;
+  run.phase = 'watch';
+  run.look = Math.min(1, run.line.ucis.length);
+  run.back = null;
+  run.other = false;
+}
+
+/** How many moves of the line are on the board now. */
+export function onBoard(): number {
+  if (!run) return 0;
+  if (run.phase === 'asking') return run.base.length;
+  if (run.phase === 'watch') return run.look;
+  return run.back ?? run.ply;
+}
+
+/** How far the board may go: the whole line while it is looked at, in the play only what has been played. */
+export function reach(): number {
+  if (!run) return 0;
+  return run.phase === 'play' ? run.ply : run.phase === 'asking' ? run.base.length : run.line.ucis.length;
+}
+
+/** Puts that many moves of the line on the board: never one that has not been played yet. */
+export function lookAt(count: number): void {
+  if (!run || run.phase === 'asking') return;
+  const at = Math.max(0, Math.min(reach(), Math.round(count)));
+  if (run.phase === 'watch') run.look = at;
+  else run.back = at >= run.ply ? null : at;
+}
+
+/** Whose move it is on the board of the study: mine, the other side's, or nobody's (also while I look back). */
 export function turn(): 'mine' | 'theirs' | null {
-  if (!run || run.phase !== 'play' || run.ply >= run.line.ucis.length) return null;
+  if (!run || run.phase !== 'play' || run.back !== null || run.ply >= run.line.ucis.length) return null;
   return isMine(run.ply, run.color) ? 'mine' : 'theirs';
 }
 
@@ -159,14 +211,7 @@ export function showMove(): void {
 
 /** The same line again, without watching it first. */
 export function again(): void {
-  if (!run) return;
-  run.phase = 'play';
-  run.ply = 0;
-  run.slips = 0;
-  run.helped = false;
-  run.other = false;
-  run.outcome = null;
-  run.next = null;
+  if (run) fromTheStart(run);
 }
 
 export function leaveStudy(): void {

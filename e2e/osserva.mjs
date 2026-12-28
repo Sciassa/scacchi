@@ -176,6 +176,21 @@ await group('A round on the wall', async () => {
   check('a move of the list can be clicked', await settles(async () => (await at(page, 'ply')) === '1'));
   await page.keyboard.press('End');
   await settles(async () => (await at(page, 'ply')) === String(first.ply));
+  // The same keys and the same small buttons as everywhere moves are gone through.
+  await page.keyboard.press('ArrowUp');
+  check('↑: the starting position', await settles(async () => (await at(page, 'ply')) === '0'));
+  await page.keyboard.press('ArrowDown');
+  check('↓: the last move', await settles(async () => (await at(page, 'ply')) === String(first.ply)));
+  const steps = page.getByRole('group', { name: 'Le mosse della partita' });
+  await steps.getByRole('button', { name: 'Mossa precedente' }).click();
+  check('small buttons: back', await settles(async () => (await at(page, 'ply')) === String(first.ply - 1)));
+  await steps.getByRole('button', { name: 'Posizione iniziale' }).click();
+  check('small buttons: the start', await settles(async () => (await at(page, 'ply')) === '0'));
+  for (let i = 0; i < 20; i++) await page.keyboard.down('ArrowRight');
+  await page.keyboard.up('ArrowRight');
+  check('→ held down: it runs through the moves and stops at the last', await settles(async () => (await at(page, 'ply')) === String(Math.min(20, first.ply))), await at(page, 'ply'));
+  await steps.getByRole('button', { name: 'Ultima posizione' }).click();
+  check('small buttons: the last position, and the game is followed again', await settles(async () => (await at(page, 'ply')) === String(first.ply) && (await page.getByRole('button', { name: 'Torna alla diretta' }).count()) === 0));
   check('one stream for all of it', asked(/GET \/api\/stream\/broadcast\/round/).length === 1 && streams() === 1);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });

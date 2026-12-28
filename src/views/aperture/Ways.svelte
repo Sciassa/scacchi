@@ -21,7 +21,7 @@
   import { cardRest, positionAt, restOf, studyRest, uciOf } from '../../openings/route';
   import { lineId } from '../../openings/shelf';
   import { openShelf, shelves } from '../../openings/shelf.svelte';
-  import { isTyping } from '../../ui/actions';
+  import { navKey } from '../../ui/keys';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Retry from '../../ui/Retry.svelte';
@@ -76,16 +76,12 @@
   });
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || document.querySelector('dialog[open]')) return;
-    const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('[role=radiogroup], .cb')) return;
-    if (e.key === 'ArrowLeft' && path.length > 0) {
-      e.preventDefault();
-      goTo(path.slice(0, -1));
-    } else if (e.key === 'Home' && path.length > 0) {
-      e.preventDefault();
-      goTo([]);
-    }
+    // The same keys as everywhere: here the moves can only be taken back, one or all of them.
+    const key = navKey(e);
+    if (!key || key.second || path.length === 0) return;
+    if (key.step !== 'back' && key.step !== 'start') return;
+    e.preventDefault();
+    goTo(key.step === 'back' ? path.slice(0, -1) : []);
   }
 
   /* ---------- the three columns ---------- */

@@ -55,6 +55,15 @@ const keyOf = (source: Source, color: Color, path: readonly string[]): string =>
 
 const fresh = (source: Source, at: number): boolean => Date.now() - at < KEEP[source] && (source !== 'mine' || at > mineSince);
 
+/**
+ * What the masters played from a position, if this visit has already asked or read it: nobody is
+ * asked for it. For what is only worth saying when it is there already.
+ */
+export function mastersHeld(path: readonly string[]): Answer | null {
+  const held = memory[keyOf('masters', 'white', path)];
+  return held && fresh('masters', held.at) ? held.answer : null;
+}
+
 /** What is already known of a position, without asking anybody. */
 async function known(source: Source, key: string): Promise<Answer | null> {
   const held = memory[key];
