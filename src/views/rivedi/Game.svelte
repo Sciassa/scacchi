@@ -1146,22 +1146,19 @@
     }
   }
 
-  /* Three small boards: the name of the judgement under its move, on a line of its own. */
+  /* Three small boards: the symbol sits on their corner, as on the large one, and the words have the whole width. */
   @container (max-width: 29rem) {
-    .cap {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: var(--s1) var(--s2);
+    .moments button {
+      position: relative;
     }
-    .cap > span {
-      display: contents;
-    }
-    .cap .soft {
-      grid-column: 1 / -1;
+    .cap > :global(:first-child) {
+      position: absolute;
+      top: -1.4em;
+      right: -1.4em;
+      font-size: var(--small);
     }
     .cap b {
-      align-self: center;
-      font-size: 1rem;
+      font-size: 1.05rem;
       white-space: nowrap;
     }
   }
