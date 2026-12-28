@@ -13,6 +13,7 @@ Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò ch
 - Prova i casi scomodi: rete assente, 429, stream che si chiude, ricarica a metà partita, due schede aperte, dati vuoti, arrocco, en passant, promozione, patta per ripetizione.
 - Console pulita.
 - **Nessun pulsante muto.** Ogni pulsante che chiede qualcosa a Lichess o al motore dice che cosa sta facendo mentre aspetta e, se va male, perché e come rimediare. `e2e/pulsanti.mjs` li preme tutti con risposta 403, 404, 429 e senza risposta, e controlla che la schermata cambi ogni volta: un pulsante nuovo si aggiunge lì. `SAY=1 node e2e/pulsanti.mjs` stampa le frasi: rileggile, devono essere vere per quel caso.
+- Scegli un pezzo con un clic: la casa si accende, il pezzo si alza subito e resta nitido (guardalo ingrandito a densità 1, 1,25, 1,5 e 2); cambia idea con un secondo clic, Esc, il tasto destro e un altro pezzo. Nessun pezzo di nessuna serie copre una lettera o un numero, con la scacchiera dritta e girata. Lo prova `e2e/run.mjs`.
 - Trascina un pezzo con ciascuna delle tre animazioni di «Quando lasci un pezzo»: la mossa parte al rilascio, un'altra presa interrompe pulito, «Sobrie» riduce e «Spente» toglie. Lo prova `e2e/run.mjs`.
 
 ## 2. Si vede bene

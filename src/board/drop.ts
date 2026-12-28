@@ -24,6 +24,18 @@ export const MAX_TILT = 16;
 const LEAST_ROCK = 6;
 /** How much bigger a piece is while it is in the hand. */
 export const HELD_SCALE = 1.1;
+/** The same at an intensity: the sober effects lift less. */
+export const heldScale = (force = 1): number => 1 + (HELD_SCALE - 1) * force;
+/**
+ * A piece in the hand is drawn at its real size (a bigger box, not a scaled
+ * picture: its edges stay sharp) and turns around its base, which stays
+ * where it was: the piece grows upwards from the square.
+ */
+export const BASE = 0.88;
+/** How long a piece takes to rise into the hand: it starts at the press of the button. */
+export const LIFT_TIME = 140;
+
+const round = (value: number): string => String(Math.round(value * 1000) / 1000);
 
 /** Where the piece was when it was let go. */
 export interface Release {
@@ -41,6 +53,9 @@ export interface Release {
   fresh: boolean;
 }
 
+/** How far above its place a piece in the hand is, for a landing that turns around the middle of the square: in hundredths of the square. */
+const PRESS_DROP = 2.6;
+
 /** One class for each landing: they must not be the ones a drag or another effect uses. */
 export const PIVOTS = ['cb-land-press', 'cb-land-rock', 'cb-land-bounce'] as const;
 
@@ -56,13 +71,53 @@ export interface Landing {
   readonly frames: Keyframe[];
 }
 
+/**
+ * How a piece rises when it is picked up, the reverse of the way it will land.
+ * The piece is already drawn at the size it has in the hand, around its base:
+ * the frames are added to whatever moves it (a drag that begins half way goes
+ * on from there) and end on nothing.
+ */
+export function lifting(style: DropStyle, force = 1): { duration: number; easing: string; frames: Keyframe[] } {
+  const rest = 1 / heldScale(force);
+  if (style === 'appoggio') {
+    // The press, backwards: it gathers itself on the square for an instant, then comes up.
+    return {
+      duration: LIFT_TIME,
+      easing: 'cubic-bezier(.2,.8,.2,1)',
+      frames: [{ transform: `scale(${round(rest)})` }, { transform: `scale(${round(rest - 0.025 * force)})`, offset: 0.22 }, { transform: 'none' }],
+    };
+  }
+  if (style === 'rimbalzo') {
+    // The bounce, backwards: squashed, then up a little past the hand.
+    return {
+      duration: LIFT_TIME,
+      easing: 'linear',
+      frames: [
+        { transform: `scale(${round(rest)})`, easing: 'ease-out' },
+        { transform: `scale(${round(rest * (1 + 0.05 * force))},${round(rest * (1 - 0.08 * force))})`, offset: 0.3, easing: 'ease-out' },
+        { transform: `scale(${round(1 - 0.02 * force)},${round(1 + 0.035 * force)})`, offset: 0.72, easing: 'ease-in-out' },
+        { transform: 'none' },
+      ],
+    };
+  }
+  // The swing, backwards: it comes up leaning a little, and is upright in the hand.
+  return {
+    duration: LIFT_TIME,
+    easing: 'linear',
+    frames: [
+      { transform: `scale(${round(rest)})`, easing: 'ease-out' },
+      { transform: `rotate(${round(-3 * force)}deg) scale(${round(rest + (1 - rest) * 0.7)})`, offset: 0.45, easing: 'ease-in-out' },
+      { transform: `rotate(${round(1.2 * force)}deg)`, offset: 0.8, easing: 'ease-out' },
+      { transform: 'none' },
+    ],
+  };
+}
+
 export const GLIDE_EASING = 'cubic-bezier(.2,.8,.2,1)';
 const GLIDE: Readonly<Record<DropStyle, number>> = { appoggio: 130, oscillazione: 110, rimbalzo: 90 };
 export const LANDING_TIME: Readonly<Record<DropStyle, number>> = { appoggio: 230, oscillazione: 460, rimbalzo: 340 };
 /** How long a landing lasts, with its glide: what a move in a game has to fit in. */
 export const landingTime = (style: DropStyle): number => Math.max(GLIDE[style], LANDING_TIME[style]);
-
-const round = (value: number): string => String(Math.round(value * 1000) / 1000);
 
 /**
  * The landing of a style. `tilt` is how the piece was leaning; `force` is
@@ -78,7 +133,8 @@ export function landing(style: DropStyle, tilt: number, force = 1): Landing {
       easing: 'ease-out',
       pivot: 'cb-land-press',
       frames: [
-        { transform: `scale(${round(scale(1.12))})` },
+        // In the hand it stood on its base, a little above the square: it comes down from there.
+        { transform: `translateY(${round(-PRESS_DROP * force)}%) scale(${round(scale(1.12))})` },
         { transform: `scale(${round(scale(0.95))})`, offset: 0.55 },
         { transform: `scale(${round(scale(1.015))})`, offset: 0.8 },
         { transform: 'none' },
@@ -107,7 +163,7 @@ export function landing(style: DropStyle, tilt: number, force = 1): Landing {
   for (let i = 0; i <= STEPS; i++) {
     const u = i / STEPS;
     const angle = side * most * Math.exp(-3.6 * u) * Math.cos(u * Math.PI * 4) * (1 - u);
-    const grow = 1 + (HELD_SCALE - 1) * (1 - u) ** 6;
+    const grow = 1 + (heldScale(force) - 1) * (1 - u) ** 6;
     frames.push(i === STEPS ? { transform: 'none' } : { transform: `rotate(${round(angle)}deg) scale(${round(grow)})` });
   }
   return { ...base, easing: 'linear', pivot: 'cb-land-rock', frames };

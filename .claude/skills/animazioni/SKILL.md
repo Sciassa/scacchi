@@ -20,13 +20,22 @@ A 240 Hz un fotogramma dura 4,17 ms. Il browser disegna alla frequenza del monit
 
 **Trascinamento:** `pointermove` salva solo le coordinate, un unico `requestAnimationFrame` scrive il `transform`. Usa `setPointerCapture` e `touch-action: none` sul pezzo. Il layout si legge una volta, al `pointerdown`.
 
+**Il pezzo in mano** (`Board.choose`, `lifting` in `src/board/drop.ts`, con test). Vale ovunque si scelga un pezzo: clic, trascinamento, tastiera, mossa prenotata.
+
+- **La casa si accende** finché il pezzo è scelto (`.cb-sq.sel`): chiara e con una cornice, diversa dall'ultima mossa e dallo scacco, che restano dentro la cornice. Per una mossa prenotata prende il colore delle prenotate (`.sel.wish`).
+- **Il pezzo si alza alla pressione del tasto**, non al rilascio: 140 ms, nello stile scelto in «Quando lasci un pezzo» (lo stesso gesto dell'atterraggio, al contrario). Resta alzato finché è scelto e scende con l'atterraggio quando si cambia idea: secondo clic, Esc, tasto destro, un altro pezzo (il primo scende mentre il secondo sale). Rimesso sulla propria casa dopo un trascinamento resta scelto.
+- **Misura vera, mai un'immagine ingrandita.** In mano il pezzo è un riquadro 1,1 volte più grande (`cb-true`, `--held`) che poggia sulla base (`cb-held`, origine 50% 88%); l'animazione della salita è **sommata** (`composite: 'add'`) e parte da `scale(1/1,1)`, così un trascinamento che comincia a metà salita la continua senza salti e ciò che trasporta il pezzo è solo `translate` (più `rotate` con Oscillazione). Vale per ogni effetto che lascia un pezzo ingrandito: anche il pezzo sospeso di Geniale è disegnato a 1,46 e rimpicciolito lungo il volo.
+- **L'ombra non costa nulla per fotogramma.** Ogni sagoma è sfocata una volta sola quando si sceglie la serie (`src/board/shade.ts`) e diventa un secondo sfondo del pezzo (`--sh-*`): mai `filter` o `box-shadow` sui pezzi. Il pezzo alzato ha l'ombra a parte, nel livello sotto i pezzi (`.cb-cast`): più larga, più lontana, più leggera, mossa con `transform` e `opacity`. Le scacchiere piccole (`cb-mini`) non hanno ombre.
+- «Sobrie» alza di meno (1,045); «Spente» e la preferenza di sistema non alzano nulla: resta la casa accesa.
+- Niente di tutto questo ritarda la mossa: si gioca al rilascio o al secondo clic, e parte da dove il pezzo si trova.
+
 **Quando lasci un pezzo** (`src/board/drop.ts`, con test; scelta in Aspetto, predefinita Oscillazione):
 
 | | In mano | Al rilascio | Durata |
 |---|---|---|---|
-| Appoggio | ingrandito 1,1 | scende, preme (0,95), si ferma | 230 ms |
-| Oscillazione | si inclina con la velocità della mano, al massimo 16° | dondola smorzandosi sulla base e si raddrizza | 460 ms |
-| Rimbalzo | ingrandito 1,1 | cade, si schiaccia, rimbalza una volta | 340 ms |
+| Appoggio | più grande 1,1, dritto | scende, preme (0,95), si ferma | 230 ms |
+| Oscillazione | più grande 1,1, si inclina con la velocità della mano, al massimo 16° | dondola smorzandosi sulla base e si raddrizza | 460 ms |
+| Rimbalzo | più grande 1,1, dritto | cade, si schiaccia, rimbalza una volta | 340 ms |
 
 - **La mossa parte al rilascio**, mai a fine animazione: `commit` gioca subito, poi `Board.land` anima. Né l'invio a Lichess né l'orologio aspettano.
 - Sono due animazioni del solo `transform`, tutte e due da `fx.run`: lo scivolo fino al centro della casa (90-130 ms) e, sommato sopra (`composite: 'add'`), l'atterraggio. Il perno sta in una classe (`cb-land-press`, `cb-land-rock`, `cb-land-bounce`; `cb-lean` in mano), mai in uno stile scritto a mano. `stop()` le annulla e toglie le classi.
@@ -87,7 +96,7 @@ Gli anelli sono le case alla stessa distanza dalla casa di arrivo, contando anch
 
 **Scacco:** la casa del re pulsa di rosso, 520 ms.
 
-**Scacco matto:** una scia fino al re, poi buio all'80% tranne il re e chi lo colpisce. Il re vacilla, cade di lato e si assesta, 760 ms. All'impatto un'onda chiara a 74 ms per anello riaccende la scacchiera e i pezzi vincitori fanno due piccoli salti in sequenza.
+**Scacco matto:** una scia fino al re, poi buio all'80% tranne il re e chi lo colpisce. Il re vacilla, cade di lato e si assesta, 760 ms. All'impatto un'onda chiara a 74 ms per anello riaccende la scacchiera e i pezzi vincitori fanno due piccoli salti in sequenza. Il distintivo «#» **sfuma insieme alla scritta** «Scacco matto» e non ricompare quando la posizione viene ridisegnata (frecce, scacchiera girata, partita riaperta): le altre etichette restano.
 
 **Cattura normale:** il pezzo preso viene spinto nella direzione del colpo, si rimpicciolisce e svanisce in 330 ms.
 

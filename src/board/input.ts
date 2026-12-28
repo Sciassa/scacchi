@@ -8,7 +8,7 @@
 import type { Color, NormalMove, Role, Square } from 'chessops/types';
 
 import type { Board } from './Board';
-import { drop, HELD_SCALE, push, sway, type Lean, type Release } from './drop';
+import { drop, GLIDE_EASING, push, sway, type Lean, type Release } from './drop';
 import { cellFromPoint, squareAt, type Cell } from './geometry';
 import type { Target } from './legal';
 import { amp, motion } from './motion';
@@ -95,7 +95,12 @@ export function attachInput(board: Board, options: InputOptions): () => void {
   };
   const mayMove = (square: Square): boolean => modeOf(square) !== null;
 
-  const select = (square: Square | null): void => {
+  /**
+   * Chooses a piece, or none. The board lights its square and lifts it;
+   * letting go brings it down, from `how.from` if it was being carried.
+   * `how.still`: it was in the hand already, nothing rises again.
+   */
+  const select = (square: Square | null, how: { still?: boolean; from?: Release } = {}): void => {
     selected = square;
     wishing = square !== null && modeOf(square) === 'premove';
     // For a premove every square the piece could ever reach is offered, whatever
@@ -108,14 +113,25 @@ export function attachInput(board: Board, options: InputOptions): () => void {
           : board.targetsFrom(square);
     targets = new Map(list.map((t) => [t.square, t]));
     board.showTargets(list);
+    board.choose(square, { wish: wishing, ...how });
   };
 
-  const commit = (target: Target, release: Release | null): void => {
+  /**
+   * The move leaves. The piece is still in the hand while its owner is told:
+   * a move played at once starts from up there. If nobody plays it (a
+   * premove, a promotion to choose, a move sent away or refused) the piece
+   * comes down on its square, from where it was left (`left`).
+   */
+  const commit = (target: Target, release: Release | null, left?: Release): void => {
     const wish = wishing;
-    select(null);
+    selected = null;
+    wishing = false;
+    targets = new Map();
+    board.showTargets([]);
     if (wish) options.onPremove?.({ from: target.move.from, to: target.square });
     else if (target.promotion) openPicker(target);
     else options.onMove(target.move, release ? { dropped: true, release } : { dropped: false });
+    board.choose(null, left ? { from: left } : {});
   };
 
   /* ---------- promotion ---------- */
@@ -210,7 +226,10 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     const lean: Lean = { speed: 0, angle: 0 };
     let seenX = x0;
     let painted = 0;
-    const held = (): string => `translate(${x}px,${y}px) scale(${HELD_SCALE})${leans ? ` rotate(${lean.angle.toFixed(2)}deg)` : ''}`;
+    // The piece is in the hand already, at its real size: what is written here only carries it.
+    const carry = (): string => `translate(${x}px,${y}px)`;
+    const held = (): string => (leans ? `${carry()} rotate(${lean.angle.toFixed(2)}deg)` : carry());
+    const cast = board.castOf(el);
 
     // Pointer events only record where the pointer is. One frame callback
     // writes the transform, once per frame, at whatever rate the monitor runs.
@@ -220,6 +239,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
       const swaying = leans && sway(lean, painted ? now - painted : 0, amp(1));
       painted = now;
       el.style.transform = held();
+      if (cast) cast.style.transform = carry();
       if (swaying) frame = requestAnimationFrame(paint);
     };
 
@@ -236,7 +256,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
       if (!dragging) {
         if (Math.hypot(x, y) < DRAG_THRESHOLD) return;
         dragging = true;
-        board.cancelAnimations(el);
+        // The rising is not cut short: it is added to the carrying, and ends in the hand.
         el.classList.add('cb-drag');
         if (leans) el.classList.add('cb-lean');
       }
@@ -258,6 +278,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     /** The piece leaves the hand: where it was, for whoever makes it land. */
     const letGo = (): Release => {
       el.style.transform = '';
+      if (cast) cast.style.transform = '';
       el.classList.remove('cb-drag', 'cb-lean');
       return { x, y, tilt: lean.angle, cell, fresh: true };
     };
@@ -272,17 +293,26 @@ export function attachInput(board: Board, options: InputOptions): () => void {
       const over = squareUnder(u, rect);
       const target = over !== null && over !== square ? targets.get(over) : undefined;
       const left = letGo();
+      if (over === square && !wasSelected) {
+        // Put back where it was taken from: it is chosen, and stays in the hand, as after a click.
+        if (!motion.calm) {
+          const back = { duration: 90, easing: GLIDE_EASING, composite: 'add' } as const;
+          board.animate(el, [{ transform: `translate(${left.x}px,${left.y}px) rotate(${left.tilt.toFixed(2)}deg)` }, { transform: 'none' }], back);
+          if (cast) board.animate(cast, [{ transform: `translate(${left.x}px,${left.y}px)` }, { transform: 'none' }], back);
+        }
+        return;
+      }
       // The move leaves now, before anything lands: neither the server nor the clock waits.
-      if (target) commit(target, target.promotion || wishing ? null : left);
+      // Not played (no square to go to, a promotion or a premove still to come, a move that
+      // was refused or is being thought about): the piece goes back to its square, and lands there.
+      if (target) commit(target, target.promotion || wishing ? null : left, left);
+      else select(null, { from: left });
       left.fresh = false;
-      // Not played: no square to go to, a promotion or a premove still to come, a move that
-      // was refused or is being thought about. The piece goes back to its square, and lands there.
-      if (board.pieceElement(square) === el && !board.isAnimating(el)) board.land(el, left);
     };
 
     const onCancel = (): void => {
       release();
-      if (dragging) board.land(el, { ...letGo(), fresh: false });
+      if (dragging) select(null, { from: { ...letGo(), fresh: false } });
     };
 
     endDrag = onCancel;
@@ -358,13 +388,6 @@ export function attachInput(board: Board, options: InputOptions): () => void {
         select(null);
         if (had) board.say('Pezzo lasciato');
       }
-      return;
-    }
-    if (e.key === 'Escape' && selected !== null) {
-      e.preventDefault();
-      e.stopPropagation();
-      select(null);
-      board.say('Pezzo lasciato');
     }
   };
 
@@ -385,9 +408,24 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     if (held === null || !options.premovable) return;
     queueMicrotask(() => {
       if (!attached || !heard() || selected !== null) return;
-      if (board.position.board.get(held)?.color === color && mayMove(held)) select(held);
+      // It was in the hand and still is: nothing rises a second time.
+      if (board.position.board.get(held)?.color === color && mayMove(held)) select(held, { still: true });
     });
   });
+
+  /*
+   * Esc puts down the piece chosen, however it was chosen. A piece taken with
+   * the hand leaves the focus where it was, so the key is heard on the window,
+   * before anybody else: the first Esc is for the piece, the next for the page.
+   */
+  const onEscape = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || selected === null || !heard() || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    select(null);
+    board.say('Pezzo lasciato');
+  };
+  window.addEventListener('keydown', onEscape, true);
 
   host.addEventListener('pointerdown', onPointerDown);
   host.addEventListener('keydown', onKeyDown);
@@ -414,6 +452,7 @@ export function attachInput(board: Board, options: InputOptions): () => void {
     // A piece chosen in the screen that has arrived is not this one's to let go.
     if (heard()) select(null);
     hold.order.splice(hold.order.indexOf(me), 1);
+    window.removeEventListener('keydown', onEscape, true);
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('keydown', onKeyDown);
     forgetRight();

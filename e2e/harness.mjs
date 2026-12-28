@@ -246,6 +246,69 @@ export function piecesOf(pos) {
 export const SIZES = [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]];
 
 /**
+ * Does a piece cover a letter or a number of the board? Every piece of the set
+ * in use is laid, in turn, on every square that carries one, and the ink of
+ * the piece is looked for where the ink of the character is. Nothing is
+ * moved on the page: the picture of the piece is drawn apart, as big as it is
+ * on the board, and the character is measured where it stands.
+ */
+export const measureCoords = (page) =>
+  page.evaluate(async () => {
+    const cb = document.querySelector('.stage .cb');
+    const root = getComputedStyle(document.documentElement);
+    const piece = cb.querySelector('.cb-pieces .cb-pc');
+    const spans = [...cb.querySelectorAll('.cb-sq span')].filter((el) => el.checkVisibility());
+    if (!piece || spans.length === 0) return { glyphs: 0, covered: [] };
+    const fill = parseFloat(getComputedStyle(piece).backgroundSize) / 100;
+    const pen = document.createElement('canvas').getContext('2d');
+    const glyphs = spans.map((span) => {
+      const square = span.parentElement.getBoundingClientRect();
+      const style = getComputedStyle(span);
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      const box = range.getBoundingClientRect();
+      // Something of no size, in the line, stands on the baseline.
+      const probe = document.createElement('i');
+      probe.style.cssText = 'display:inline-block;width:0;height:0';
+      span.append(probe);
+      const baseline = probe.getBoundingClientRect().bottom;
+      probe.remove();
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const ink = pen.measureText(span.textContent);
+      const at = (x, y) => [(x - square.left) / square.width, (y - square.top) / square.height];
+      const [l, t] = at(box.left, baseline - ink.actualBoundingBoxAscent);
+      const [r, b] = at(box.right, baseline + ink.actualBoundingBoxDescent);
+      return { text: span.textContent, l, t, r, b, px: parseFloat(style.fontSize) };
+    });
+    const N = Math.max(160, Math.round(cb.getBoundingClientRect().width / 4));
+    const covered = [];
+    for (const code of ['wk', 'wq', 'wr', 'wb', 'wn', 'wp', 'bk', 'bq', 'br', 'bb', 'bn', 'bp']) {
+      const url = /url\("(.*)"\)/.exec(root.getPropertyValue(`--pc-${code}`))?.[1];
+      if (!url) return { glyphs: glyphs.length, covered: [`no picture for ${code}`] };
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = N;
+      const g = canvas.getContext('2d', { willReadFrequently: true });
+      g.drawImage(image, (N * (1 - fill)) / 2, (N * (1 - fill)) / 2, N * fill, N * fill);
+      const data = g.getImageData(0, 0, N, N).data;
+      for (const glyph of glyphs) {
+        // A pawn never stands on the first or the last rank.
+        if (code[1] === 'p' && /[a-h]/.test(glyph.text)) continue;
+        let hit = 0;
+        const x0 = Math.max(0, Math.floor(glyph.l * N));
+        const x1 = Math.min(N - 1, Math.ceil(glyph.r * N));
+        const y0 = Math.max(0, Math.floor(glyph.t * N));
+        const y1 = Math.min(N - 1, Math.ceil(glyph.b * N));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (data[(y * N + x) * 4 + 3] > 40) hit++;
+        if (hit > 0) covered.push(`${code} covers «${glyph.text}»`);
+      }
+    }
+    return { glyphs: glyphs.length, covered, px: glyphs[0].px, board: Math.round(cb.getBoundingClientRect().width) };
+  });
+
+/**
  * What a screen must respect at every size: no text below 13 px, nothing cut
  * or spilling, no zone over the board, no text where the line of a column of
  * time passes.

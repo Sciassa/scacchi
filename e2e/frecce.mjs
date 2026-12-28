@@ -381,6 +381,13 @@ await group('Arrows in Gioca, Allenati and Osserva', async () => {
   await arrow(page, 'e7', 'e5', { shift: true });
   check('Osserva: I can draw on the large board', (await shapes(page)).includes('e7e5*'), await shapes(page));
   check('Osserva: the small boards have no drawing layer', (await page.locator('.cb-mini .cb-draw').count()) === 0 && (await page.locator('.cb-draw').count()) === 1);
+  // Nor shadows: one picture for each of their pieces, two for those of the large board.
+  const pictures = await page.evaluate(() => {
+    const drawn = (el) => getComputedStyle(el).backgroundSize.split(', ').slice(0, document.documentElement.dataset.shades ? 2 : 1).filter((size) => size !== '0px 0px').length;
+    const count = (selector) => [...new Set([...document.querySelectorAll(selector)].map(drawn))].join();
+    return { small: count('.cb-mini .cb-pc'), large: count('.stage .cb-pieces .cb-pc') };
+  });
+  check('Osserva: the small boards carry no shadows, the large one does', pictures.small === '1' && pictures.large === '2', JSON.stringify(pictures));
   await page.screenshot({ path: `${SHOTS}/frecce-osserva.png` });
   check('nothing left the browser', local(seen).length === 0, local(seen).slice(0, 3).join(' '));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
 
-import { animatedProps, measureLayout, quietly } from './harness.mjs';
+import { animatedProps, measureCoords, measureLayout, quietly } from './harness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = join(ROOT, 'e2e', 'shots');
@@ -300,9 +300,23 @@ try {
   check('live game: a move gets no judgement', (await page.locator('.stage .cb-tag').count()) === 0);
   check('the light passes to the opponent', await settles(async () => ((cols = await columns()), cols[0].running && !cols[1].running)));
   check('the increment is added to my clock', (await clockOf('.mine')) > before, await clockOf('.mine'));
-  await clickMove(page, 'a2', 'a3');
+  const wishFrom = await point(page, 'a2');
+  await page.mouse.click(wishFrom.x, wishFrom.y);
+  const wishing = await settles(async () => (await page.locator('.stage .cb-sq.sel.wish').count()) === 1);
+  const wishFill = await page.evaluate(() => {
+    const paint = (selector) => getComputedStyle(document.querySelector(selector), '::before').backgroundColor;
+    const probe = document.createElement('i');
+    probe.className = 'cb-sq pre';
+    document.querySelector('.stage .cb-squares').append(probe);
+    const pre = getComputedStyle(probe, '::before').backgroundColor;
+    probe.remove();
+    return { chosen: paint('.stage .cb-sq.sel.wish'), pre };
+  });
+  check('out of turn the square of the piece chosen is lit in the colour of a premove', wishing && wishFill.chosen === wishFill.pre, JSON.stringify(wishFill));
+  const wishTo = await point(page, 'a3');
+  await page.mouse.click(wishTo.x, wishTo.y);
   await sleep(200);
-  check('I cannot move out of turn', has(await readPieces(page), 'wp', 'a2'));
+  check('I cannot move out of turn', has(await readPieces(page), 'wp', 'a2') && (await page.locator('.stage .cb-sq.sel').count()) === 0);
   // Out of turn a move is only a wish for later: marked on the board, and taken back with Esc.
   check('out of turn the move is kept as a premove', await settles(async () => (await page.locator('.stage .cb-sq.pre').count()) === 2));
   await page.keyboard.press('Escape');
@@ -420,11 +434,13 @@ try {
     await page.getByRole('button', { name: kind, exact: true }).click();
     const seen = new Set();
     const room = {};
+    const badge = {};
     let peak = 0;
     const started = Date.now();
     for (const at of [60, 260, 520, 800, 1100, 1500, 2100, 2800]) {
       await sleep(Math.max(0, at - (Date.now() - started)));
       room[at] = await lampsNow();
+      badge[at] = await page.locator('.stage .cb-tag').count();
       for (const p of await animatedProps(page)) seen.add(p);
       peak = Math.max(peak, await page.evaluate(() => document.getAnimations().length));
       if ([260, 1100, 2100].includes(at)) await page.screenshot({ path: join(SHOTS, `fx-${kind.replace(/ /g, '-')}-${at}.png`) });
@@ -432,7 +448,13 @@ try {
     const bad = [...seen].filter((p) => !ALLOWED_PROPS.has(p));
     check(`${kind}: animations run`, peak > 0);
     check(`${kind}: only transform and opacity`, bad.length === 0, bad.join(', '));
-    check(`${kind}: label is on the board`, (await page.locator('.stage .cb-tag').count()) === 1);
+    if (kind === 'Scacco matto') {
+      // Said once: the badge is there with its name, fades with it, and is gone.
+      check('Scacco matto: the badge is on the board while its name is', badge[1500] === 1 || badge[2100] === 1, JSON.stringify(badge));
+      check('Scacco matto: the badge goes with its name', await settles(async () => (await page.locator('.stage .cb-tag').count()) === 0), JSON.stringify(badge));
+    } else {
+      check(`${kind}: label is on the board`, (await page.locator('.stage .cb-tag').count()) === 1);
+    }
     if (kind === 'Geniale') {
       const color = (at) => room[at].color.includes('k-brilliant') || room[at].color === room[at].brilliant;
       check('Geniale: the room goes dark while the piece hangs', room[260].on === 0 && room[520].on === 0 && !room[520].lit, JSON.stringify(room[520]));
@@ -446,6 +468,20 @@ try {
     check(`${kind}: nothing left behind`, (await page.locator('.stage .cb-veil, .stage .cb-ghost, .stage .cb-line, .stage .cb-crack').count()) === 0);
   }
   check('checkmate is announced', (await live(page))?.includes('scacco matto') ?? false, await live(page));
+  // The position drawn again (the board turned, twice) does not bring the badge of the checkmate back…
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Gira la scacchiera' }).click();
+    await sleep(150);
+  }
+  check('Scacco matto: the badge does not come back when the position is drawn again', (await page.locator('.stage .cb-tag').count()) === 0 && (await page.locator('.stage .cb-sq u').evaluateAll((marks) => marks.filter((m) => Number(getComputedStyle(m).opacity) > 0).length)) > 0);
+  // …while every other label does, as before.
+  await page.getByRole('button', { name: 'Errore grave', exact: true }).click();
+  await sleep(2600);
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Gira la scacchiera' }).click();
+    await sleep(150);
+  }
+  check('Errore grave: its badge is still there when the position is drawn again', (await page.locator('.stage .cb-tag').count()) === 1);
 
   // The two effects without a judgement: a refused answer and a hint.
   for (const name of ['Risposta sbagliata', 'Suggerimento']) {
@@ -498,7 +534,8 @@ try {
   const here = await point(page, 'e2');
   // With «Oscillazione», the default, the piece also leans with the speed of the hand: never more than 16 degrees.
   const lean = Number(/ rotate\((-?[\d.]+)deg\)$/.exec(held)?.[1] ?? NaN);
-  check('dragged piece follows the pointer', held.startsWith(`translate(${there.x - here.x}px, ${there.y - here.y}px) scale(1.1)`) && Math.abs(lean) <= 16, held);
+  // What carries the piece only moves it: it is in the hand at its real size, never a scaled picture.
+  check('dragged piece follows the pointer', held.startsWith(`translate(${there.x - here.x}px, ${there.y - here.y}px)`) && !held.includes('scale') && Math.abs(lean) <= 16, held);
   await page.mouse.up();
   check('drop plays the move', await settles(async () => has(await readPieces(page), 'wp', 'e4')));
   check('move is announced in Italian', await says(page, 'Bianco: pedone e4'), await live(page));
@@ -531,7 +568,7 @@ try {
           props: [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)),
         })),
     );
-  const landed = () => settles(async () => (await landings()).length === 0 && (await page.locator('.stage .cb-land-press, .stage .cb-land-rock, .stage .cb-land-bounce, .stage .cb-drag, .stage .cb-lean').count()) === 0 && (await page.evaluate(() => [...document.querySelectorAll('.stage .cb-pc')].every((el) => el.style.transform === ''))));
+  const landed = () => settles(async () => (await landings()).length === 0 && (await page.locator('.stage .cb-land-press, .stage .cb-land-rock, .stage .cb-land-bounce, .stage .cb-drag, .stage .cb-lean, .stage .cb-held, .stage .cb-true, .stage .cb-bare, .stage .cb-cast').count()) === 0 && (await page.evaluate(() => [...document.querySelectorAll('.stage .cb-pc')].every((el) => el.style.transform === ''))));
   const dropGroup = page.getByRole('radiogroup', { name: 'Quando lasci un pezzo' });
   check('letting go: «Oscillazione» is the choice to start with', (await dropGroup.getByRole('radio', { checked: true }).innerText()).startsWith('Oscillazione') && (await stored(page)).drop === 'oscillazione');
   for (const [name, id, ms, glide] of [['Appoggio', 'appoggio', 230, 130], ['Oscillazione', 'oscillazione', 460, 110], ['Rimbalzo', 'rimbalzo', 340, 90]]) {
@@ -545,8 +582,12 @@ try {
 
     // A dragged move: played the moment the piece is let go, while it glides to its square and lands.
     await drag(page, 'g1', 'f3', { hold: true });
-    const inHand = await page.evaluate(() => ({ style: document.querySelector('.cb-drag')?.style.transform ?? '', lean: document.querySelector('.cb-drag')?.classList.contains('cb-lean') }));
-    check(`${name}: in the hand the piece is 1.1 times bigger${id === 'oscillazione' ? ' and leans' : ', upright'}`, inHand.style.includes('scale(1.1)') && inHand.lean === (id === 'oscillazione') && / rotate\(/.test(inHand.style) === (id === 'oscillazione'), JSON.stringify(inHand));
+    const inHand = await page.evaluate(() => {
+      const el = document.querySelector('.cb-drag');
+      // The width it is laid out with, whatever turns it.
+      return { style: el?.style.transform ?? '', lean: el?.classList.contains('cb-lean'), size: el ? Math.round((parseFloat(getComputedStyle(el).width) / document.querySelector('.stage .cb-sq').getBoundingClientRect().width) * 1000) / 1000 : 0 };
+    });
+    check(`${name}: in the hand the piece is 1.1 times bigger, drawn at that size${id === 'oscillazione' ? ', and leans' : ', upright'}`, inHand.size === 1.1 && !inHand.style.includes('scale') && inHand.lean === (id === 'oscillazione') && / rotate\(/.test(inHand.style) === (id === 'oscillazione'), JSON.stringify(inHand));
     const f3 = await point(page, 'f3');
     await page.mouse.move(f3.x + 22, f3.y - 14);
     await page.mouse.up();
@@ -569,10 +610,15 @@ try {
     await page.mouse.down();
     await page.mouse.move(a7.x + 30, a7.y + 30, { steps: 3 });
     const again = await page.evaluate(() => ({ drag: document.querySelectorAll('.stage .cb-drag').length, landing: document.querySelectorAll('.stage .cb-land-press, .stage .cb-land-rock, .stage .cb-land-bounce').length }));
-    check(`${name}: taking the piece again interrupts the landing`, (await landings()).length === 0 && again.drag === 1 && again.landing === 0, `${JSON.stringify(again)} ${JSON.stringify(await landings())}`);
+    // What may still run on it is its rising into the hand, 140 ms: nothing of the landing.
+    const rising = await landings();
+    check(`${name}: taking the piece again interrupts the landing`, rising.every((a) => a.add && a.ms === 140) && again.drag === 1 && again.landing === 0, `${JSON.stringify(again)} ${JSON.stringify(rising)}`);
+    // Put back on its own square it is still chosen, as after a click; let go, it lands again.
     await page.mouse.move(a7.x, a7.y);
     await page.mouse.up();
-    check(`${name}: put down again, it lands again and is clean`, (await landed()) && has(await readPieces(page), 'bp', 'a7'));
+    const chosenStill = await settles(async () => (await page.locator('.stage .cb-sq.sel').count()) === 1 && (await page.locator('.stage .cb-held').count()) === 1 && (await page.locator('.stage .cb-drag').count()) === 0);
+    await page.keyboard.press('Escape');
+    check(`${name}: put back on its square it stays in the hand; let go, it lands again and is clean`, chosenStill && (await landed()) && has(await readPieces(page), 'bp', 'a7'));
 
     // Another move while it lands: the landing is cut clean.
     await drag(page, 'b8', 'c6');
@@ -603,7 +649,7 @@ try {
   await settles(async () => (await readPieces(page)).length === 32);
   await drag(page, 'g1', 'f3');
   const sober = (await landings()).find((a) => a.add);
-  check('sober effects: the landing is the same, with less of it', sober?.ms === 230 && sober.first === 'scale(1.054)', JSON.stringify(sober));
+  check('sober effects: the landing is the same, with less of it', sober?.ms === 230 && sober.first === 'translateY(-1.17%) scale(1.054)', JSON.stringify(sober));
   await landed();
   await page.getByRole('radio', { name: 'Spente' }).click();
   await sleep(600);
@@ -617,6 +663,162 @@ try {
   await page.getByRole('radio', { name: 'Piene' }).click();
   await sleep(2600);
   await dropGroup.getByRole('radio', { name: /^Oscillazione/ }).click();
+  await landed();
+
+  /* ---------- a piece in the hand ---------- */
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await settles(async () => (await readPieces(page)).length === 32);
+  await landed();
+  /** What the board shows of a chosen piece: the square lit, the piece up, its shadow apart. */
+  const hand = () =>
+    page.evaluate(() => {
+      const cb = document.querySelector('.stage .cb');
+      const side = cb.querySelector('.cb-sq').getBoundingClientRect().width;
+      const part = (n) => Math.round((n / side) * 1000) / 1000;
+      const lit = [...cb.querySelectorAll('.cb-sq.sel')];
+      const up = [...cb.querySelectorAll('.cb-pc.cb-held')];
+      const cast = cb.querySelector('.cb-under .cb-cast');
+      // How many of its two pictures an element draws: the piece, and its shadow. One hidden has no size.
+      const pictures = (el) => getComputedStyle(el).backgroundSize.split(', ').slice(0, document.documentElement.dataset.shades ? 2 : 1).filter((size) => size !== '0px 0px').length;
+      const box = up[0]?.getBoundingClientRect();
+      const home = lit[0]?.getBoundingClientRect();
+      const shade = cast?.getBoundingClientRect();
+      return {
+        lit: lit.length,
+        square: lit[0] ? [...cb.querySelectorAll('.cb-sq')].indexOf(lit[0]) : -1,
+        fill: lit[0] ? getComputedStyle(lit[0], '::before').backgroundColor : '',
+        frame: lit[0] ? getComputedStyle(lit[0], '::before').boxShadow : '',
+        up: up.length,
+        // Laid out at the size it has in the hand: not a picture scaled up.
+        size: up[0] ? part(parseFloat(getComputedStyle(up[0]).width)) : 0,
+        scaled: up[0] ? getComputedStyle(up[0]).transform : '',
+        pictures: up[0] ? pictures(up[0]) : 0,
+        // The base of the piece has not moved: it grew upwards.
+        base: box && home ? part(box.top + box.height * 0.88 - (home.top + home.height * 0.88)) : null,
+        // Where the shadow stands, against where the piece does.
+        cast: cast && home ? { wide: part(shade.width), low: part(shade.top + shade.height * 0.88 - (home.top + home.height * 0.88)), opacity: getComputedStyle(cast).opacity, pictures: pictures(cast) } : null,
+        resting: [...cb.querySelectorAll('.cb-pieces .cb-pc:not(.cb-bare)')].map(pictures),
+        filters: [...cb.querySelectorAll('.cb-pc, .cb-pieces, .cb-cast, .cb-under')].filter((el) => getComputedStyle(el).filter !== 'none').length,
+      };
+    });
+  /** The animations on pieces at the very moment of the next press, read from inside the page. */
+  const atPress = () =>
+    page.evaluate(() => {
+      window.__press = null;
+      window.addEventListener(
+        'pointerdown',
+        () => {
+          const running = document.querySelector('.stage .cb').getAnimations({ subtree: true }).filter((a) => a.effect.target.classList.contains('cb-pc') && !(a instanceof CSSTransition));
+          window.__rising = running.find((a) => a.effect.composite === 'add' && a.effect.getComputedTiming().duration === 140) ?? null;
+          window.__press = running.map((a) => ({ ms: a.effect.getComputedTiming().duration, add: a.effect.composite === 'add', first: a.effect.getKeyframes()[0].transform, on: a.effect.target.className.split(' ')[1] }));
+        },
+        { once: true },
+      );
+    });
+  const pressed = () => page.evaluate(() => window.__press);
+  const calmAgain = () => settles(async () => (await landings()).length === 0);
+  const idle = await hand();
+  check('at rest every piece has its shadow under it: a picture drawn once, no filter', idle.resting.length === 32 && idle.resting.every((n) => n === 2) && idle.filters === 0 && idle.lit === 0 && idle.up === 0, JSON.stringify(idle));
+
+  const g1 = await point(page, 'g1');
+  await atPress();
+  await page.mouse.move(g1.x, g1.y);
+  await page.mouse.down();
+  const rise = await pressed();
+  check('a pressed piece starts to rise at the press, before the button comes up', rise?.length === 1 && rise[0].add && rise[0].ms === 140 && rise[0].first === 'scale(0.909)' && rise[0].on === 'wn', JSON.stringify(rise));
+  await calmAgain();
+  let inHand = await hand();
+  check('the square of the piece in the hand is lit, and framed', inHand.lit === 1 && inHand.square === 62 && inHand.fill !== 'rgba(0, 0, 0, 0)' && inHand.frame.includes('inset'), JSON.stringify(inHand));
+  check('in the hand the piece is drawn at its real size, standing on its base', inHand.up === 1 && inHand.size === 1.1 && inHand.scaled === 'none' && Math.abs(inHand.base) < 0.012, JSON.stringify(inHand));
+  check('its shadow is apart, on the board: wider, lower, lighter', inHand.pictures === 1 && inHand.cast?.pictures === 1 && inHand.cast.wide > inHand.size && inHand.cast.low > 0.05 && Number(inHand.cast.opacity) < 1 && inHand.filters === 0, JSON.stringify(inHand));
+  await page.mouse.up();
+  await sleep(120);
+  inHand = await hand();
+  check('a chosen piece stays up, with its squares shown', inHand.lit === 1 && inHand.up === 1 && (await page.locator('.stage .cb-sq.dot').count()) === 2, JSON.stringify(inHand));
+
+  // A change of mind brings it down with the landing chosen: the same click again, Esc, the right button.
+  const down = async (name, gesture) => {
+    if ((await page.locator('.stage .cb-sq.sel').count()) === 0) {
+      await page.mouse.click(g1.x, g1.y);
+      await settles(async () => (await hand()).up === 1);
+      await calmAgain();
+    }
+    await gesture();
+    const falling = await landings();
+    const after = await hand();
+    check(`${name}: the piece comes down with its landing, and the square goes dark`, falling.some((a) => a.add && a.ms === 460) && after.lit === 0 && (await page.locator('.stage .cb-sq.dot').count()) === 0, `${JSON.stringify(falling)} ${JSON.stringify(after)}`);
+    check(`${name}: when it is down nothing is left on it`, (await landed()) && has(await readPieces(page), 'wn', 'g1'));
+  };
+  await down('a second click', () => page.mouse.click(g1.x, g1.y));
+  await down('Esc', () => page.keyboard.press('Escape'));
+  await down('the right button', () => page.mouse.click(g1.x, g1.y, { button: 'right' }));
+  check('the right button that put a piece down drew nothing', (await page.locator('.stage .cb-draw > *').count()) === 0);
+
+  // Another piece: the first comes down while the second rises.
+  await page.mouse.click(g1.x, g1.y);
+  await settles(async () => (await hand()).up === 1);
+  await calmAgain();
+  const b1 = await point(page, 'b1');
+  await atPress();
+  await page.mouse.move(b1.x, b1.y);
+  await page.mouse.down();
+  const swap = await pressed();
+  await page.mouse.up();
+  const swapped = await hand();
+  check('another piece: the first lands while the second rises', swap?.some((a) => a.add && a.ms === 460) && swap.some((a) => a.add && a.ms === 140) && swapped.lit === 1 && swapped.square === 57 && swapped.up === 1, `${JSON.stringify(swap)} ${JSON.stringify(swapped)}`);
+  await calmAgain();
+  check('another piece: only one is up in the end', (await hand()).up === 1 && (await page.locator('.stage .cb-cast').count()) === 1);
+
+  // Played from the hand with a click: it leaves from up there, and nothing is left behind.
+  const c3 = await point(page, 'c3');
+  await page.mouse.click(c3.x, c3.y);
+  const leaving = await landings();
+  check('a chosen piece played with a click leaves from the hand', leaving.length === 1 && !leaving[0].add && /scale\(1\.1\)/.test(leaving[0].first), JSON.stringify(leaving));
+  check('after the move the square is dark and the piece is as any other', (await settles(async () => has(await readPieces(page), 'wn', 'c3'))) && (await landed()) && (await hand()).lit === 0);
+
+  // A drag that begins while the piece is still rising goes on from there: the rising is not cut.
+  const b8 = await point(page, 'b8');
+  await atPress();
+  await page.mouse.move(b8.x, b8.y);
+  await page.mouse.down();
+  await page.mouse.move(b8.x + 40, b8.y + 30, { steps: 2 });
+  const joined = await page.evaluate(() => ({ state: window.__rising?.playState ?? 'none', drag: document.querySelectorAll('.stage .cb-drag').length, style: document.querySelector('.stage .cb-drag')?.style.transform ?? '' }));
+  check('a drag begun during the rising continues it, with no jump', joined.drag === 1 && ['running', 'finished'].includes(joined.state) && !joined.style.includes('scale'), JSON.stringify(joined));
+  // Put back on its own square it stays chosen, as after a click.
+  await page.mouse.move(b8.x + 6, b8.y + 4, { steps: 2 });
+  await page.mouse.up();
+  await sleep(200);
+  const kept = await hand();
+  check('a piece put back on its own square stays chosen', kept.lit === 1 && kept.square === 1 && kept.up === 1 && (await page.locator('.stage .cb-drag').count()) === 0, JSON.stringify(kept));
+  await page.keyboard.press('Escape');
+  await landed();
+
+  // Sober effects: it rises less. No effects: nothing rises, and the square is lit all the same.
+  await page.getByRole('radio', { name: 'Sobrie' }).click();
+  await sleep(2600);
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await settles(async () => (await readPieces(page)).length === 32);
+  await atPress();
+  await page.mouse.click(g1.x, g1.y);
+  const soberRise = await pressed();
+  await calmAgain();
+  const soberHand = await hand();
+  check('sober effects: the piece rises less, and the square is lit', soberRise?.[0]?.first === 'scale(0.957)' && soberHand.size === 1.045 && soberHand.lit === 1, `${JSON.stringify(soberRise)} ${JSON.stringify(soberHand)}`);
+  await page.keyboard.press('Escape');
+  await landed();
+  await page.getByRole('radio', { name: 'Spente' }).click();
+  await sleep(600);
+  await page.getByRole('button', { name: 'Posizione iniziale' }).click();
+  await settles(async () => (await readPieces(page)).length === 32);
+  await atPress();
+  await page.mouse.click(g1.x, g1.y);
+  const stillHand = await hand();
+  check('no effects: nothing rises, the lit square alone says which piece is chosen', (await pressed())?.length === 0 && stillHand.lit === 1 && stillHand.up === 0 && stillHand.cast === null && (await page.locator('.stage .cb-sq.dot').count()) === 2, JSON.stringify(stillHand));
+  const f3 = await point(page, 'f3');
+  await page.mouse.click(f3.x, f3.y);
+  check('no effects: the move is played all the same', await settles(async () => has(await readPieces(page), 'wn', 'f3') && (await hand()).lit === 0));
+  await page.getByRole('radio', { name: 'Piene' }).click();
+  await sleep(2600);
   await landed();
 
   // A selection made on a position that is then replaced must not survive.
@@ -798,6 +1000,32 @@ try {
   check('Ctrl+K changes a preference', await settles(async () => (await stored(page)).motion === 'sobria' && (await page.getByRole('radio', { name: 'Sobrie', checked: true }).count()) === 1));
   await page.getByRole('button', { name: 'Torna ai valori iniziali' }).click();
   check('back to defaults', await settles(async () => (await boardDark(page)) === '#739552' && (await stored(page)).pieces === 'merida' && (await page.getByRole('radio', { name: 'Piene', checked: true }).count()) === 1 ));
+
+  /* ---------- the letters and numbers of the board ---------- */
+  // No piece of any set covers one, at any size of the board, from either side: every piece is
+  // laid on every square that carries a letter or a number (`measureCoords`).
+  const covered = [];
+  let read = 0;
+  for (const set of ['Merida', 'Novecento', 'Cburnett', 'Kosal', 'Chessnut']) {
+    await page.setViewportSize({ width: 2560, height: 1080 });
+    await page.getByRole('radio', { name: new RegExp(`^${set}`) }).click();
+    await settles(async () => (await stored(page)).pieces === set.toLowerCase());
+    for (const [w, h] of [[2560, 1080], [3440, 1440], [1920, 1080], [1920, 945], [1536, 864], [1536, 730], [1366, 650], [1280, 585]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(400);
+      for (const side of ['white', 'black']) {
+        const seen = await measureCoords(page);
+        read += seen.glyphs;
+        covered.push(...seen.covered.map((what) => `${set} ${w}×${h} ${side} (${seen.board}px): ${what}`));
+        await page.getByRole('button', { name: 'Gira la scacchiera' }).click();
+        await sleep(120);
+      }
+    }
+  }
+  check('no piece of any set covers a letter or a number of the board, at any size, from either side', covered.length === 0 && read === 5 * 8 * 2 * 16, `${read} read. ${covered.slice(0, 6).join(' | ')}`);
+  await page.setViewportSize({ width: 2560, height: 1080 });
+  await page.getByRole('radio', { name: /^Merida/ }).click();
+  await settles(async () => (await stored(page)).pieces === 'merida');
 
   /* ---------- other pages, other sizes ---------- */
   await page.goto(`${HOME}#/crediti`);
