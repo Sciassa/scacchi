@@ -596,7 +596,8 @@ await group('Perfect endings', async () => {
   const says_ = () => page.locator('.endings .says').innerText();
   check('it opens on the first famous position', await settles(async () => (await ending.getAttribute('data-ending')) === 'opposizione' && (await ending.getAttribute('data-status')) === 'ready', 9000));
   check('five famous positions', (await page.locator('.zone.left.endings nav').first().locator('a b').allInnerTexts()).join() === 'L’opposizione,La regola del quadrato,Lucena,Philidor,Donna contro pedone');
-  check('and endings that came up in my games, each leading to its game', (await page.locator('.zone.left.endings nav.games a').count()) > 0);
+  // They are read from the archive, which answers a moment after the screen is there.
+  check('and endings that came up in my games, each leading to its game', await settles(async () => (await page.locator('.zone.left.endings nav.games a').count()) > 0, 9000));
   const fen = '8/8/8/3k4/8/8/3PK3/8 w - - 0 1';
   const table = (f) => fake.sample.answer({ method: 'GET', host: 'tablebase', path: '/standard', query: new URLSearchParams({ fen: f }), body: '' }).json;
   const asked = fake.calls(/GET \/standard/).filter((entry) => entry.host === 'tablebase');

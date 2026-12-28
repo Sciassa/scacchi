@@ -451,6 +451,10 @@
     }
   }
   /* The page scrolls: the variations have a height of their own. */
+  :global(.narrow-layout) .more {
+    flex: none;
+    overflow: visible;
+  }
   :global(.narrow-layout) .vars {
     flex: none;
     height: 50vh;

@@ -769,6 +769,13 @@ await group('Sizes', async () => {
     await to(page, `#/aperture/scheda/${NAJDORF}`);
     await settles(async () => (await catIs(page, 'card')) === NAJDORF);
     await look('card', 'catalogo-scheda');
+    // Ideas, games and variations are there to read at every size: on a phone they flow with the page.
+    const lower = await page.evaluate(() => {
+      const tall = (sel) => Math.round(document.querySelector(`.catalogue article.it ${sel}`)?.getBoundingClientRect().height ?? 0);
+      const more = document.querySelector('.catalogue article.it .more');
+      return { more: more.clientHeight, ideas: tall('.ideas'), vars: tall('.vars'), flows: getComputedStyle(more).overflowY === 'visible' };
+    });
+    check(`card at ${w}x${h}: the ideas and the variations can be read`, lower.vars >= 100 && (lower.flows ? lower.more >= lower.ideas + lower.vars : lower.more >= 150), JSON.stringify(lower));
 
     // A line: shown, played, finished.
     await card(page).getByRole('link', { name: 'Studia questa linea' }).click();
