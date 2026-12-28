@@ -1,13 +1,13 @@
 /**
  * From my errors to exercises. A move of mine becomes one if the analysis
- * of the game judged it a Mistake or a Blunder, gave a best move, and the
- * game was not decided yet: its evaluation before the move, from my side,
- * between −5 and +5 pawns, and no forced mate. The analysis is the one of
- * Lichess, or the one Stockfish made in this browser with the rules of
- * Lichess: the exercise remembers which (`by`), and says so. Nothing is
- * evaluated here.
+ * of the game makes it an Errore or an Errore grave (10 points of winning
+ * probability given up, or more: `review/reading.ts`), a better move is
+ * known, and the game was not decided yet: its evaluation before the move,
+ * from my side, between −5 and +5 pawns, and no forced mate. The analysis is
+ * the one of Lichess, or the one Stockfish made in this browser: the
+ * exercise remembers which (`by`), and says so. Nothing is evaluated here.
  */
-import { evalBefore, judgments, seenBy, type Severity } from '../review/reading';
+import { evalBefore, judgmentAt, judgments, seenBy, type Severity } from '../review/reading';
 import type { Color, StoredGame } from '../review/game';
 import { replay } from '../board/replay';
 import { fresh, type Progress } from './schedule';
@@ -102,4 +102,33 @@ export function newExercises(games: readonly StoredGame[], known: ReadonlySet<st
     }
   }
   return found;
+}
+
+/**
+ * The exercises as today's labels want them. The labels of a game are
+ * worked out again whenever it is read, so an exercise made before can
+ * carry a gravity that its move no longer has:
+ *
+ * - still an Errore or an Errore grave: only `severity` changes. Its id,
+ *   its place in the calendar and its results stay as they are;
+ * - no longer one, and never attempted: it goes, as if it had not been made;
+ * - no longer one, but attempted: it stays untouched. What has been worked
+ *   on is never taken away.
+ *
+ * An exercise whose game is not among `games` is left alone.
+ */
+export function regrade(list: readonly Exercise[], games: readonly StoredGame[]): { readonly changed: Exercise[]; readonly gone: string[] } {
+  const byId = new Map(games.map((game) => [game.id, game]));
+  const changed: Exercise[] = [];
+  const gone: string[] = [];
+  for (const exercise of list) {
+    const game = byId.get(exercise.gameId);
+    if (!game?.analysis || game.sans[exercise.ply] !== exercise.played) continue;
+    const judgment = judgmentAt(game, exercise.ply);
+    const severity = judgment && judgment.severity !== 'inacc' ? judgment.severity : null;
+    if (severity === null) {
+      if (exercise.tries === 0) gone.push(exercise.id);
+    } else if (severity !== exercise.severity) changed.push({ ...exercise, severity });
+  }
+  return { changed, gone };
 }

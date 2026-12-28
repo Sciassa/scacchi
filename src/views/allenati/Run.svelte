@@ -34,12 +34,12 @@
   import { judgeAttempt } from '../../review/find';
   import { sourceOf } from '../../train/exercises';
   import { checkMove, labelFor } from '../../train/puzzles';
-  import { begin, complete, itemsFor, run, settle, tally, type Done, type Mode } from '../../train/run.svelte';
+  import { aboutOf, begin, complete, itemsFor, knowGame, puzzlesFor, run, settle, tally, type Done, type Mode } from '../../train/run.svelte';
   import { after, inDays, type Outcome } from '../../train/schedule';
   import { itemId, sessionSentence, type Item } from '../../train/session';
   import { sideOf, solved as solvedShot, waiting as waitingShot } from '../../train/shots';
   import { training } from '../../train/store.svelte';
-  import { prepare, puzzlesAllowed, supply } from '../../train/supply.svelte';
+  import { puzzlesAllowed, supply } from '../../train/supply.svelte';
   import { themeName } from '../../train/themes';
   import { isTyping } from '../../ui/keys';
   import { paced, unhurried } from '../../ui/pace.svelte';
@@ -55,8 +55,10 @@
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
 
-  /** `from`: the game my errors come from, when the run is about one game only. */
+  /** `from`: what the run is about when it is not everything: a game, a phase of it (`aboutOf`). */
   let { mode, from = '' }: { mode: Mode; from?: string } = $props();
+  const about = $derived(aboutOf(mode, from));
+  const PHASE_NAME = { opening: 'dell’apertura', middlegame: 'del mediogioco', endgame: 'del finale' } as const;
 
   /* ---------- the run ---------- */
   let started = $state(false);
@@ -64,7 +66,7 @@
   let attempts = $state(0);
   $effect(() => {
     const wanted = mode;
-    const about = mode === 'errori' ? from : '';
+    const about = aboutOf(mode, from) ? from : '';
     void attempts;
     if (!training.ready || !archive.ready) return;
     let current = true;
@@ -78,8 +80,7 @@
       // A run left half way goes on from where it was.
       if (run.mode === wanted && run.from === about && !run.finished && run.items.length > 0) return go();
       // My errors are in this browser; puzzles have to be here before the first one is needed.
-      const puzzles = wanted === 'errori' || !puzzlesAllowed() ? Promise.resolve() : prepare();
-      void Promise.all([settle(), puzzles]).then(go);
+      void Promise.all([settle(), puzzlesFor(wanted, about), knowGame(wanted, about)]).then(go);
     });
     return () => (current = false);
   });
@@ -399,7 +400,7 @@
         {#if mode === 'puzzle'}
           {supply.state === 'permission' ? 'Per i puzzle di Lichess serve un permesso in più: si dà da Allenati.' : supply.state === 'rate' ? 'Troppe richieste: Lichess chiede una pausa di un minuto.' : 'Lichess non ha mandato puzzle: non risponde, o ha risposto con un errore. Riprova tra poco.'}
         {:else if mode === 'errori'}
-          {from ? 'Di questa partita non c’è nessun errore da allenare.' : 'Nessun errore in scadenza e nessuno nuovo. Arrivano dalle partite analizzate.'}
+          {about?.phase ? 'Di questa fase della partita non c’è nessun errore da allenare.' : about ? 'Di questa partita non c’è nessun errore da allenare.' : 'Nessun errore in scadenza e nessuno nuovo. Arrivano dalle partite analizzate.'}
         {:else}
           Nessun errore in scadenza, e i puzzle di Lichess adesso non arrivano.
         {/if}
@@ -410,11 +411,17 @@
         <a class="b primary" href={hrefFor('gioca')}><Icon name="sword" />Gioca</a>
       </div>
     {:else if finished}
-      <p class="soft kind">{mode === 'errori' && from ? 'Gli errori di questa partita' : BACK[mode]}</p>
+      <p class="soft kind">{about?.phase ? `Gli errori ${PHASE_NAME[about.phase]}` : about?.theme ? `Puzzle di Lichess sul ${about.theme === 'endgame' ? 'finale' : 'mediogioco'}` : about ? 'Gli errori di questa partita' : BACK[mode]}</p>
       <h2 class="big wide">{summary[0]}.</h2>
       <p class="then">{summary.slice(1).join('. ')}</p>
       {#if supply.waiting > 0}<p class="soft">{supply.waiting === 1 ? 'Un risultato aspetta' : `${supply.waiting} risultati aspettano`} la rete per arrivare a Lichess.</p>{/if}
-      <a class="b primary main" href={hrefFor('gioca')}>Gioca</a>
+      {#if about?.game && (about.phase || about.theme)}
+        <!-- Asked for from the summary of a game: back there, where it shows they were done. -->
+        <a class="b primary main" href={hrefFor('rivedi', about.game)} data-back="summary">Torna al riepilogo</a>
+        <a class="b" href={hrefFor('gioca')}>Gioca</a>
+      {:else}
+        <a class="b primary main" href={hrefFor('gioca')}>Gioca</a>
+      {/if}
       {#if lines > 0}<a class="b" href={hrefFor('aperture', 'ripasso')}>{lines === 1 ? 'Ripassa 1 linea di apertura' : `Ripassa ${lines} linee di apertura`}</a>{/if}
       <a class="quiet" href={hrefFor('allenati')}><Icon name="barbell" />Torna ad Allenati</a>
     {:else if item}

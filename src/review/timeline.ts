@@ -1,11 +1,14 @@
 /**
  * The whole game on one line: where the advantage stood after every move,
  * the moves that were judged, and how long each move took. Geometry only:
- * every height comes straight from a number of Lichess (its evaluations
- * through the curve of its own chart, its clocks).
+ * every height comes straight from a number of the analysis (its
+ * evaluations through the curve of Lichess's own chart, the clocks).
+ *
+ * The line is read from the side of who reviews the game: up is my
+ * advantage, down the opponent's, also when I played Black.
  */
-import type { StoredGame } from './game';
-import { chartHeight, colorAt, evalAfter, judgments, timeSpent, type Eval, type Severity } from './reading';
+import type { Color, StoredGame } from './game';
+import { chartHeight, colorAt, evalAfter, timeSpent, verdictAt, type Eval, type Severity } from './reading';
 
 export interface Mark {
   readonly ply: number;
@@ -44,8 +47,11 @@ export const xOf = (ply: number, plies: number): number => (plies <= 0 ? 0 : (pl
 /** The move whose slot holds a point of the line. */
 export const plyAt = (x: number, plies: number): number => Math.max(0, Math.min(plies - 1, Math.floor(x * plies)));
 
-/** The top of the chart is White winning. The line never touches the edges. */
-const yOf = (value: Eval): number => 0.5 - chartHeight(value) * 0.44;
+/** The top of the chart is `me` winning. The line never touches the edges. */
+export const yOf = (value: Eval, me: Color): number => 0.5 - (me === 'white' ? 1 : -1) * chartHeight(value) * 0.44;
+
+/** The verdicts that leave a sign on the line. Ottima, Buona, Da manuale, the only move and La migliore are words beside the board, and nothing here. */
+const MARKED: readonly string[] = ['mate', 'brilliant', 'great', 'blunder', 'mistake', 'inacc'];
 
 /**
  * The evaluation after the move at `ply`. For the last move of a game ended
@@ -61,40 +67,27 @@ export function valueAt(game: StoredGame, ply: number): Eval | null {
 const STEPS = [1, 2, 5, 10, 20, 50];
 const round = (n: number): string => (Math.round(n * 100) / 100).toString();
 
-export function timelineOf(game: StoredGame, maxTicks = 16): Timeline {
+/** `forced`: for each move, whether it was the only legal one (`forcedMoves`): such a move carries no sign. */
+export function timelineOf(game: StoredGame, maxTicks = 16, forced: readonly boolean[] = []): Timeline {
   const plies = game.sans.length;
   const points: { x: number; y: number }[] = [];
   if (game.analysis) {
     for (let ply = 0; ply < plies; ply++) {
       const value = valueAt(game, ply);
-      if (value) points.push({ x: xOf(ply, plies), y: yOf(value) });
+      if (value) points.push({ x: xOf(ply, plies), y: yOf(value, game.me) });
     }
   }
   const drawn = points.length > 1;
   const line = drawn ? points.map((p, i) => `${i === 0 ? 'M' : 'L'}${round(p.x * 1000)} ${round(p.y * 100)}`).join('') : null;
   const area = drawn ? `${line}L${round(points[points.length - 1]!.x * 1000)} 100L${round(points[0]!.x * 1000)} 100Z` : null;
 
-  const marks: Mark[] = judgments(game).map((judgment) => ({
-    ply: judgment.ply,
-    x: xOf(judgment.ply, plies),
-    y: judgment.after ? yOf(judgment.after) : 0.5,
-    kind: judgment.severity,
-    mine: judgment.color === game.me,
-  }));
-  if (game.status === 'mate' && game.winner && plies > 0) {
-    const last = plies - 1;
-    const value = valueAt(game, last);
-    marks.push({ ply: last, x: xOf(last, plies), y: value ? yOf(value) : 0.5, kind: 'mate', mine: colorAt(last) === game.me });
-  }
-
-  // What the engine found beyond the judgments. La migliore is too common for the line: it is said on its move.
-  for (const [at, praise] of Object.entries(game.labels ?? {})) {
-    const ply = Number(at);
-    if (praise.kind === 'best' || ply >= plies) continue;
+  const marks: Mark[] = [];
+  for (let ply = 0; ply < plies; ply++) {
+    const kind = verdictAt(game, ply, forced[ply]);
+    if (!kind || !MARKED.includes(kind)) continue;
     const value = valueAt(game, ply);
-    marks.push({ ply, x: xOf(ply, plies), y: value ? yOf(value) : 0.5, kind: praise.kind, mine: colorAt(ply) === game.me });
+    marks.push({ ply, x: xOf(ply, plies), y: value ? yOf(value, game.me) : 0.5, kind: kind as Mark['kind'], mine: colorAt(ply) === game.me });
   }
-  marks.sort((a, b) => a.ply - b.ply);
 
   const spent = Array.from({ length: plies }, (_, ply) => timeSpent(game, ply));
   const longest = Math.max(0, ...spent.map((value) => value ?? 0));
@@ -136,7 +129,7 @@ export function clockText(centis: number): string {
 }
 
 /** Room the words of the line take, in rem: the names of the two sides, the name of a phase, a line of text. */
-const SIDE_WORDS = 9;
+const SIDE_WORDS = 11.5;
 const PHASE_WORDS = 5.6;
 const TEXT = 0.95;
 
@@ -162,8 +155,8 @@ export function placePhases(
   for (let top = TEXT + 0.2; top < last - TEXT; top += TEXT + 0.2) rows.push(top);
   return line.phases.map((phase) => {
     const at = phase.x * room.wide;
-    // After its line, unless the edge is near or there is no free place there: then before it.
-    const sides = [false, true].filter((end) => (end ? at >= PHASE_WORDS : at + PHASE_WORDS <= room.wide && phase.x <= 0.85));
+    // After its line, or before it near the right edge; the other side when the first has no free place.
+    const sides = (phase.x <= 0.85 ? [false, true] : [true, false]).filter((end) => (end ? at >= PHASE_WORDS : at + PHASE_WORDS <= room.wide));
     const places = (sides.length > 0 ? sides : [phase.x > 0.5]).flatMap((end) => rows.map((top) => ({ end, top })));
     const boxAt = ({ end, top }: { end: boolean; top: number }): Box => [end ? at - PHASE_WORDS : at, end ? at : at + PHASE_WORDS, top, top + TEXT];
     const meets = (place: { end: boolean; top: number }): number => {

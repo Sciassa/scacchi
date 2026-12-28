@@ -226,7 +226,7 @@ async function keepFound(job: Job, mine: number): Promise<void> {
   const latest = await storedGame(job.id).catch(() => null);
   if (mine !== epoch || !latest) return;
   const lichess = latest.analysis !== undefined && !latest.by;
-  const base = lichess ? latest : { ...latest, analysis: undefined, by: undefined, partial: undefined, labels: undefined };
+  const base = lichess ? latest : { ...latest, analysis: undefined, by: undefined, partial: undefined, labels: undefined, hints: undefined };
   const merged = withEngine(base, job.record);
   if (merged !== base) await storeGame(merged).catch(() => {});
 }

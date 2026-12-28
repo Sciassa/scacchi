@@ -1,25 +1,31 @@
 /**
- * Reading the analysis Lichess made of a game. The rules, each checked on
- * real games (`reading.test.ts`):
+ * Reading the analysis of a game: the one Lichess made, or the one Stockfish
+ * made in this browser in the same shape. The rules, each checked on real
+ * games (`reading.test.ts`):
  *
  * - `analysis[i]` is the evaluation AFTER move `i`; the one before it is
  *   `analysis[i - 1]`, and before the first move there is none.
  * - `best` and `line` of `analysis[i]` are about the position BEFORE move
- *   `i`: what should have been played. Only judged moves have them.
+ *   `i`: what should have been played. Only the moves Lichess judges have
+ *   them; for others Stockfish may have left a `hint`.
  * - Values are from White's point of view: centipawns, or moves to mate.
  * - The analysis is one entry short when the last move gives mate.
  *
- * Nothing here evaluates a position. Where a number is turned into another
- * (the height of the advantage line), the formula is the one Lichess itself
- * uses to draw its own chart, and says so.
+ * The label of a move is worked out here, every time the game is read, from
+ * those evaluations and with the scale of this app (`engine/judge.ts`): the
+ * archive keeps what Lichess or the engine wrote, untouched. Nothing here
+ * evaluates a position. Where a number is turned into another (the height of
+ * the advantage line), the formula is the one Lichess itself uses to draw
+ * its own chart, and says so.
  */
+import { gradeOf, INITIAL_CP, isNegative, pointsLost } from '../engine/judge';
+
 import type { Color, Entry, Phase, StoredGame } from './game';
 
 /** An evaluation of Lichess from somebody's point of view: centipawns, or moves to mate. */
 export type Eval = { readonly cp: number } | { readonly mate: number };
 
 export type Severity = 'inacc' | 'mistake' | 'blunder';
-const SEVERITY: Readonly<Record<string, Severity>> = { Inaccuracy: 'inacc', Mistake: 'mistake', Blunder: 'blunder' };
 const WEIGHT: Readonly<Record<Severity, number>> = { inacc: 1, mistake: 2, blunder: 3 };
 
 export const colorAt = (ply: number): Color => (ply % 2 === 0 ? 'white' : 'black');
@@ -43,28 +49,71 @@ export function seenBy(value: Eval | null, color: Color): Eval | null {
   return 'mate' in value ? { mate: -value.mate } : { cp: -value.cp };
 }
 
+/** Who says what was better in a position: the analysis of Lichess, or Stockfish in this browser. */
+export type Source = 'Lichess' | 'Stockfish';
+
 export interface Judgment {
   readonly ply: number;
   readonly color: Color;
   readonly severity: Severity;
+  /** The points of winning probability, out of 100, the move gave up. */
+  readonly lost: number;
   /** The move that was played, in SAN. */
   readonly san: string;
-  /** What Lichess would have played instead: UCI and SAN. */
+  /** What was better instead: UCI and SAN. */
   readonly best: string;
   readonly bestSan: string;
-  /** The line of Lichess from the position before the move, beginning with `bestSan`. */
+  /** The line from the position before the move, beginning with `bestSan`. */
   readonly line: readonly string[];
+  /** Whose `best` and `line` are. */
+  readonly by: Source;
   /** Evaluations for White, before and after the move. */
   readonly before: Eval | null;
   readonly after: Eval | null;
 }
 
-/** The judgment of Lichess on the move at `ply`, if it has one. */
-export function judgmentAt(game: StoredGame, ply: number): Judgment | null {
+/** What Lichess takes as the evaluation of the starting position (`Cp.initial`): the first move is judged against it. */
+const START: Eval = { cp: INITIAL_CP };
+
+/** The evaluation a move is judged against: the one before it, or the start of the game. */
+export const standBefore = (game: StoredGame, ply: number): Eval | null => (ply === 0 ? (game.analysis ? START : null) : evalBefore(game, ply));
+
+/**
+ * The points of winning probability, out of 100, the move at `ply` gave up
+ * for who played it; null where an evaluation is missing.
+ */
+export function lostAt(game: StoredGame, ply: number): number | null {
+  const before = standBefore(game, ply);
+  const after = evalAfter(game, ply);
+  return before && after ? pointsLost(before, after, colorAt(ply)) : null;
+}
+
+/**
+ * What was better than the move at `ply`, if anybody said: the analysis of
+ * the game (Lichess gives it for the moves it judges, never for its own
+ * first choice), or else Stockfish, which may have left a hint.
+ */
+export function betterAt(game: StoredGame, ply: number): { readonly best: string; readonly line: readonly string[]; readonly by: Source } | null {
   const entry = game.analysis?.[ply];
-  const severity = entry?.judgment ? SEVERITY[entry.judgment] : undefined;
-  if (!entry || !severity || !entry.best || !entry.line?.length) return null;
-  return { ply, color: colorAt(ply), severity, san: game.sans[ply]!, best: entry.best, bestSan: entry.line[0]!, line: entry.line, before: evalBefore(game, ply), after: evalAfter(game, ply) };
+  if (entry?.best && entry.line?.length) return { best: entry.best, line: entry.line, by: game.by === 'stockfish' ? 'Stockfish' : 'Lichess' };
+  const hint = game.hints?.[ply];
+  return hint && hint.line.length > 0 ? { best: hint.best, line: hint.line, by: 'Stockfish' } : null;
+}
+
+/**
+ * The move at `ply` as an error, if it is one: it gave up 5 points or more
+ * and a better move is known. Without a better move there is no error: the
+ * move was the first choice of who analysed the game, and a first choice is
+ * never called wrong.
+ */
+export function judgmentAt(game: StoredGame, ply: number): Judgment | null {
+  const lost = lostAt(game, ply);
+  if (lost === null) return null;
+  const grade = gradeOf(lost);
+  if (!isNegative(grade)) return null;
+  const better = betterAt(game, ply);
+  if (!better) return null;
+  return { ply, color: colorAt(ply), severity: grade, lost, san: game.sans[ply]!, best: better.best, bestSan: better.line[0]!, line: better.line, by: better.by, before: standBefore(game, ply), after: evalAfter(game, ply) };
 }
 
 export function judgments(game: StoredGame): Judgment[] {
@@ -76,13 +125,61 @@ export function judgments(game: StoredGame): Judgment[] {
   return found;
 }
 
+/**
+ * What is said of a move, the strongest first: this is the order in which
+ * one label wins over another.
+ *
+ *   mate       the move ends the game
+ *   only       there was one legal move: nothing else is said of it
+ *   brilliant  Geniale, from the engine (`engine/labels.ts`)
+ *   great      Grande mossa, from the engine
+ *   blunder    20 points or more given up
+ *   mistake    from 10
+ *   inacc      from 5
+ *   book       still in the opening Lichess names for the game
+ *   best       the engine's first choice
+ *   excellent  up to 2 points given up
+ *   good       up to 5
+ *
+ * Null when nothing can be said: no analysis there, or a move that gave up
+ * 5 points and for which nobody has a better one.
+ */
+export type Verdict = 'mate' | 'only' | 'brilliant' | 'great' | Severity | 'book' | 'best' | 'excellent' | 'good';
+
+/** `forced`: the position before the move had one legal move (the caller knows the position). */
+export function verdictAt(game: StoredGame, ply: number, forced = false): Verdict | null {
+  if (ply < 0 || ply >= game.sans.length) return null;
+  if (ply === game.sans.length - 1 && game.status === 'mate') return 'mate';
+  if (!game.analysis) return null;
+  if (forced) return 'only';
+  const praise = game.labels?.[ply]?.kind;
+  if (praise === 'brilliant' || praise === 'great') return praise;
+  const lost = lostAt(game, ply);
+  const grade = lost === null ? null : gradeOf(lost);
+  if (grade && isNegative(grade)) {
+    if (betterAt(game, ply)) return grade;
+    // Lost on the numbers, but it was the first choice of who analysed: it is never called wrong.
+    return praise === 'best' ? 'best' : null;
+  }
+  if (ply < (game.opening?.ply ?? 0)) return 'book';
+  if (praise === 'best') return 'best';
+  return grade;
+}
+
+/** How many moves of `color` are of each kind of error. */
+export function errorsCount(game: StoredGame, color: Color): Record<Severity, number> {
+  const count: Record<Severity, number> = { inacc: 0, mistake: 0, blunder: 0 };
+  for (const judgment of judgments(game)) if (judgment.color === color) count[judgment.severity]++;
+  return count;
+}
+
 /** A mate counts as ten pawns when two evaluations have to be compared. */
 const CAP = 1000;
 const capped = (value: Eval | null): number | null => (value === null ? null : 'mate' in value ? Math.sign(value.mate) * CAP : Math.max(-CAP, Math.min(CAP, value.cp)));
 
 /**
- * How much the evaluation of Lichess fell for who moved, in centipawns, with
- * a mate counted as ten pawns. Only to put the moments in order.
+ * How much the evaluation fell for who moved, in centipawns, with a mate
+ * counted as ten pawns. Only to put two moments of the same weight in order.
  */
 export function drop(judgment: Judgment): number {
   const before = capped(seenBy(judgment.before, judgment.color));
@@ -94,16 +191,19 @@ export const MAX_MOMENTS = 3;
 
 /**
  * The moments worth looking at: the owner's own mistakes and blunders (the
- * inaccuracies only when there is nothing worse), the heaviest first by the
- * judgment of Lichess and then by how far the evaluation fell; at most
- * three, given back in the order they happened.
+ * inaccuracies only when there is nothing worse), the heaviest first by
+ * their label and then by the points they gave up; at most three, given
+ * back in the order they happened.
  */
+/** The heavier error first: by label, then by the points it gave up, then by the fall of the evaluation. */
+export const heavier = (a: Judgment, b: Judgment): number => WEIGHT[b.severity] - WEIGHT[a.severity] || b.lost - a.lost || drop(b) - drop(a) || a.ply - b.ply;
+
 export function moments(game: StoredGame): Judgment[] {
   const mine = judgments(game).filter((judgment) => judgment.color === game.me);
   const errors = mine.filter((judgment) => judgment.severity !== 'inacc');
   const pool = errors.length > 0 ? errors : mine;
   return [...pool]
-    .sort((a, b) => WEIGHT[b.severity] - WEIGHT[a.severity] || drop(b) - drop(a) || a.ply - b.ply)
+    .sort(heavier)
     .slice(0, MAX_MOMENTS)
     .sort((a, b) => a.ply - b.ply);
 }

@@ -27,7 +27,7 @@
 {#if !open}
   <Closed />
 {:else if mode}
-  <Run {mode} from={mode === 'errori' ? (route.current.rest[1] ?? '') : ''} />
+  <Run {mode} from={route.current.rest.slice(1, 3).join('/')} />
 {:else if where === 'finali'}
   <Endings id={route.current.rest[1]} />
 {:else if where === 'tempo'}

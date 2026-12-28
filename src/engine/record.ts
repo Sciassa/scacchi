@@ -1,7 +1,10 @@
 /**
  * What the engine found in a game, and how it becomes the same analysis the
  * app already knows how to show: one entry per move, for White, with the
- * judgments of Lichess's own rules (`judge.ts`). Pure: no worker here.
+ * judgments of Lichess's own rules (`judge.ts`), exactly as Lichess would
+ * have exported it. The labels the app shows are worked out from it when the
+ * game is read (`review/reading.ts`), with the app's own scale. Pure: no
+ * worker here.
  *
  * Positions are numbered from 0 (the start) to the number of moves; the move
  * at `ply` goes from position `ply` to position `ply + 1`.
@@ -11,9 +14,9 @@ import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
 import { makeSanAndPlay, parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 
-import type { Color, Entry, Phase, Praise, Side, StoredGame } from '../review/game';
+import type { Color, Entry, Hint, Phase, Praise, Side, StoredGame } from '../review/game';
 
-import { advice, asCp, chancesLost, gameAccuracy, phaseAccuracies, rounded, type Eval } from './judge';
+import { advice, asCp, chancesLost, EXCELLENT_WITHIN, gameAccuracy, INITIAL_CP, phaseAccuracies, pointsLost, rounded, type Eval } from './judge';
 import { chances, isFirst, positive, sameKey, worthThreeLines } from './labels';
 import type { Found } from './uci';
 
@@ -43,6 +46,13 @@ const LINE_MAX = 12;
  * looking again at every move that lost anything.
  */
 export const NEAR: readonly [number, number] = [0.07, 0.33];
+/**
+ * The same for the scale of this app, in points of winning probability out
+ * of 100: from a point and a half under its first threshold (5) to a point
+ * and a half over its last (20). A move that gave up 19 or 21 points is an
+ * Errore or an Errore grave by very little, and deserves the deeper look.
+ */
+export const NEAR_POINTS: readonly [number, number] = [3.5, 21.5];
 /** For each side the heaviest errors are looked at again whatever they lost: they are what the review shows first. */
 export const HEAVIEST = 3;
 
@@ -215,7 +225,8 @@ export function againOf(record: EngineRecord, spots: readonly Spot[]): number[] 
       if (advice(before.eval, after, from.turn) !== null) take(ply);
       continue;
     }
-    if (lost >= NEAR[0] && lost <= NEAR[1]) take(ply);
+    const points = pointsLost(before.eval, after, from.turn);
+    if ((lost >= NEAR[0] && lost <= NEAR[1]) || (points >= NEAR_POINTS[0] && points <= NEAR_POINTS[1])) take(ply);
     else if (lost > NEAR[1]) errors.push({ ply, turn: from.turn, lost });
   }
   for (const color of ['white', 'black'] as const) {
@@ -277,6 +288,34 @@ export function labelsOf(record: EngineRecord, spots: readonly Spot[], judged: (
   return labels;
 }
 
+const evalOfEntry = (entry: Entry | undefined): Eval | null => (!entry ? null : entry.mate !== undefined ? { mate: entry.mate } : entry.cp !== undefined ? { cp: entry.cp } : null);
+
+/**
+ * What the engine would have played, for the moves of which the analysis
+ * says nothing better: only where the move gave up more than 2 points on
+ * the evaluations of that analysis, the engine's first choice was another
+ * move, and the engine too puts the move played more than 2 points under
+ * its own. These are never judgments: they are what «Meglio …» can name.
+ */
+export function hintsOf(record: EngineRecord, spots: readonly Spot[], analysis: readonly Entry[]): Record<number, Hint> {
+  const hints: Record<number, Hint> = {};
+  for (let ply = 0; ply + 1 < spots.length && ply < analysis.length; ply++) {
+    const from = spots[ply]!;
+    const entry = analysis[ply]!;
+    if (entry.best || !from.played) continue;
+    const found = seen(record, ply, true);
+    if (!found || sameMove(from.fen, found.best) === from.played) continue;
+    const before = ply === 0 ? { cp: INITIAL_CP } : evalOfEntry(analysis[ply - 1]);
+    const after = evalOfEntry(entry);
+    if (!before || !after || pointsLost(before, after, from.turn) <= EXCELLENT_WITHIN) continue;
+    const reached = evalAt(record, spots, ply + 1, true);
+    if (!reached || pointsLost(found.eval, reached, from.turn) <= EXCELLENT_WITHIN) continue;
+    const line = sanLine(from.fen, found.line);
+    if (line.length > 0) hints[ply] = { best: found.best, line };
+  }
+  return hints;
+}
+
 type Stats = Pick<Side, 'accuracy' | 'phases' | 'inaccuracy' | 'mistake' | 'blunder'>;
 
 /** What Lichess says of each side of an analysed game, with its formulas, from these entries. */
@@ -312,15 +351,16 @@ export function withEngine(game: StoredGame, record: EngineRecord, refined: bool
   const spots = spotsOf(game.sans);
   if (game.analysis && !game.by) {
     if (!record.labelled) return game;
-    return { ...game, labels: labelsOf(record, spots, (ply) => game.analysis![ply]?.judgment !== undefined) };
+    return { ...game, labels: labelsOf(record, spots, (ply) => game.analysis![ply]?.judgment !== undefined), hints: hintsOf(record, spots, game.analysis) };
   }
   const entries = entriesOf(record, spots, refined);
   if (entries.length === 0) return game;
   const whole = entries.length === spots.length - (spots.at(-1)!.end === 'mate' ? 2 : 1);
-  if (!whole) return { ...game, analysis: entries, by: 'stockfish', partial: true };
+  const hints = hintsOf(record, spots, entries);
+  if (!whole) return { ...game, analysis: entries, by: 'stockfish', partial: true, hints };
   const stats = statsOf(game, record, spots, entries, refined);
   const labels = record.labelled ? { labels: labelsOf(record, spots, (ply) => entries[ply]?.judgment !== undefined) } : {};
-  return { ...game, analysis: entries, by: 'stockfish', white: { ...game.white, ...stats.white }, black: { ...game.black, ...stats.black }, ...labels };
+  return { ...game, analysis: entries, by: 'stockfish', white: { ...game.white, ...stats.white }, black: { ...game.black, ...stats.black }, hints, ...labels };
 }
 
 /**

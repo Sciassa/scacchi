@@ -156,6 +156,48 @@ export function prepare(want = BATCH): Promise<void> {
   return preparing;
 }
 
+/* ---------- the puzzles of one theme, asked for by name ---------- */
+
+/** How many puzzles an exercise on one phase of a game holds. */
+export const THEMED = 5;
+/** The themes that can be asked for by name: the phases of a game, as Lichess calls them. */
+export const PHASE_THEMES = ['middlegame', 'endgame'] as const;
+export type PhaseTheme = (typeof PHASE_THEMES)[number];
+
+/**
+ * Puzzles of a theme I chose myself (the phase of a game where I did
+ * badly), kept apart from the stock of the day: the theme of the day stays
+ * hidden, this one I know. Their results go to Lichess like the others.
+ */
+let themed = $state.raw<{ theme: string; puzzles: Puzzle[] }>({ theme: '', puzzles: [] });
+export const themedOnes = (theme: string): readonly Puzzle[] => (themed.theme === theme ? themed.puzzles : []);
+
+let themedAsk: Promise<void> | null = null;
+/** Makes sure the puzzles of `theme` are here. One at a time; safe to call often. */
+export function prepareTheme(theme: PhaseTheme): Promise<void> {
+  if (themedAsk) return themedAsk;
+  const mine = epoch;
+  const run = async (): Promise<void> => {
+    if (!puzzlesAllowed()) return void (supply.state = 'permission');
+    if (themed.theme === theme && themed.puzzles.length > 0) return void (supply.state = 'ready');
+    // During the minute Lichess asked for nothing is queued: it is said at once.
+    if (pauseLeft() > 0) return void (supply.state = 'rate');
+    supply.state = 'loading';
+    try {
+      const batch = await request(`/api/puzzle/batch/${theme}`, { query: { nb: THEMED }, purpose: 'puzzles' });
+      if (mine !== epoch) return;
+      const read = readBatch(batch);
+      if (read.rating !== null) supply.rating = read.rating;
+      themed = { theme, puzzles: read.puzzles.slice(0, THEMED) };
+      supply.state = 'ready';
+    } catch (error) {
+      if (mine === epoch) failed(error);
+    }
+  };
+  themedAsk = run().finally(() => (themedAsk = null));
+  return themedAsk;
+}
+
 let flushing: Promise<void> | null = null;
 /** Tells Lichess the results that wait. Each one leaves the archive only after Lichess has answered. */
 export function flush(): Promise<void> {
@@ -194,6 +236,7 @@ export function flush(): Promise<void> {
 export async function finish(puzzle: Puzzle, angle: string, win: boolean): Promise<void> {
   raws = raws.filter((raw) => idOf(raw) !== puzzle.id);
   stock = stock.filter((kept) => kept.id !== puzzle.id);
+  if (themed.puzzles.some((kept) => kept.id === puzzle.id)) themed = { theme: themed.theme, puzzles: themed.puzzles.filter((kept) => kept.id !== puzzle.id) };
   void remember(STOCK, { angle: supply.angle, rating: supply.rating, puzzles: raws } satisfies Stock);
   try {
     await (await outbox()).put({ id: puzzle.id, at: Date.now(), angle, win, rated: supply.rated });
@@ -214,6 +257,8 @@ export async function openSupply(): Promise<void> {
   flushing = null;
   stock = [];
   raws = [];
+  themed = { theme: '', puzzles: [] };
+  themedAsk = null;
   Object.assign(supply, { state: 'idle', angle: '', weak: null, weakest: [], attempts: 0, rating: null, waiting: 0 });
   const kept = await recall<Stock>(STOCK).catch(() => undefined);
   if (mine !== epoch) return;

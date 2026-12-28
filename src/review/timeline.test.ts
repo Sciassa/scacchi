@@ -9,14 +9,14 @@ import raw from '../demo/sample/games.json';
 import { judgeAttempt } from './find';
 import { readGame, type StoredGame } from './game';
 import { colorAt, judgments, timeSpent } from './reading';
-import { clockText, placePhases, plyAt, thinkText, timelineOf, valueAt, xOf } from './timeline';
+import { clockText, placePhases, plyAt, thinkText, timelineOf, valueAt, xOf, yOf } from './timeline';
 
 const games = (raw as unknown[]).map((game) => readGame(game, '@me')).filter((game): game is StoredGame => game !== null);
 
 describe('the line of the game', () => {
   it('reads every sample game', () => expect(games.length).toBe((raw as unknown[]).length));
 
-  it('has one mark for every judgment of Lichess, in its place', () => {
+  it('has one mark for every error, in its place, and none for the labels that are only words', () => {
     for (const game of games) {
       const line = timelineOf(game);
       const judged = judgments(game);
@@ -76,17 +76,22 @@ describe('the line of the game', () => {
     }
   });
 
-  it('puts the line above the middle when White is better and below when Black is', () => {
+  it('puts the line above the middle when I am better and below when the opponent is, whatever my colour', () => {
     for (const game of games) {
-      for (let ply = 0; ply < game.sans.length; ply++) {
-        const value = valueAt(game, ply);
-        if (!value) continue;
-        const up = 'mate' in value ? value.mate > 0 : value.cp > 0;
-        const down = 'mate' in value ? value.mate < 0 : value.cp < 0;
-        const mark = timelineOf({ ...game, analysis: game.analysis!.map((entry, i) => (i === ply ? { ...entry, judgment: 'Mistake', best: 'e2e4', line: ['e4'] } : { ...entry, judgment: undefined })) }).marks[0]!;
-        if (up) expect(mark.y).toBeLessThan(0.5);
-        if (down) expect(mark.y).toBeGreaterThan(0.5);
-        break;
+      for (const me of ['white', 'black'] as const) {
+        const seen = { ...game, me };
+        const line = timelineOf(seen);
+        // The first point of the path is the first move with a value.
+        const first = Array.from({ length: game.sans.length }, (_, ply) => ply).find((ply) => valueAt(game, ply));
+        if (first === undefined) continue;
+        const value = valueAt(game, first)!;
+        const forWhite = 'mate' in value ? value.mate : value.cp;
+        const mine = me === 'white' ? forWhite : -forWhite;
+        const y = Number(/^M[\d.]+ ([\d.]+)/.exec(line.line!)![1]) / 100;
+        if (mine > 0) expect(y).toBeLessThan(0.5);
+        if (mine < 0) expect(y).toBeGreaterThan(0.5);
+        expect(yOf(value, me)).toBeCloseTo(y, 2);
+        expect(yOf(value, 'white') + yOf(value, 'black')).toBeCloseTo(1, 6);
       }
     }
   });
@@ -97,7 +102,8 @@ describe('the line of the game', () => {
     for (const game of mated) {
       const mark = timelineOf(game).marks.find((m) => m.kind === 'mate')!;
       expect(mark.ply).toBe(game.sans.length - 1);
-      if (game.winner === 'white') expect(mark.y).toBeLessThan(0.1);
+      // At the top when I gave mate, at the bottom when I was mated.
+      if (game.winner === game.me) expect(mark.y).toBeLessThan(0.1);
       else expect(mark.y).toBeGreaterThan(0.9);
     }
   });

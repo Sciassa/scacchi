@@ -52,6 +52,14 @@ export interface Praise {
   readonly gap?: number | undefined;
 }
 
+/** A better move Stockfish found where the analysis of the game gives none. */
+export interface Hint {
+  /** UCI, as the engine writes it. */
+  readonly best: string;
+  /** Its line in SAN, beginning with that move. */
+  readonly line: readonly string[];
+}
+
 export interface StoredGame {
   readonly id: string;
   /** When it began: the order of the archive. */
@@ -84,6 +92,11 @@ export interface StoredGame {
    * looked. Lichess has none of these.
    */
   readonly labels?: Readonly<Record<number, Praise>> | undefined;
+  /**
+   * What Stockfish would have played, by move (from 0), where the analysis has no better move of its
+   * own and the engine's first choice was another: asked only to say «Meglio …», never to judge.
+   */
+  readonly hints?: Readonly<Record<number, Hint>> | undefined;
   /** The ply where Lichess makes the middlegame and the endgame begin. */
   readonly division?: { readonly middle?: number | undefined; readonly end?: number | undefined } | undefined;
 }

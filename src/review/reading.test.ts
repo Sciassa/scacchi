@@ -92,20 +92,32 @@ describe('the analysis of Lichess', () => {
     }
   });
 
-  it('gives the judgments of Lichess, move by move, and nothing else', () => {
+  it('judges every move again from the values of Lichess, with the scale of the app', () => {
+    // Points of winning probability given up, worked out here from the raw export.
+    const percent = (entry: RawEntry): number => {
+      const cp = entry.mate !== undefined ? Math.sign(entry.mate) * 1000 : Math.max(-1000, Math.min(1000, entry.eval!));
+      return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+    };
     let total = 0;
     for (const [i, game] of GAMES.entries()) {
       const raw = (RAW[i] as { analysis: RawEntry[] }).analysis;
-      const expected = raw.flatMap((entry, ply) => (entry.judgment ? [{ ply, name: entry.judgment.name }] : []));
-      const names = { inacc: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' };
-      expect(judgments(game).map((j) => ({ ply: j.ply, name: names[j.severity] }))).toEqual(expected);
+      const expected = raw.flatMap((entry, ply) => {
+        const before = ply === 0 ? { eval: 15 } : raw[ply - 1]!;
+        if (entry.eval === undefined && entry.mate === undefined) return [];
+        const lost = ply % 2 === 0 ? percent(before) - percent(entry) : percent(entry) - percent(before);
+        // No better move from Lichess: no negative label.
+        if (lost < 5 || !entry.best) return [];
+        return [{ ply, name: lost >= 20 ? 'blunder' : lost >= 10 ? 'mistake' : 'inacc' }];
+      });
+      expect(judgments(game).map((j) => ({ ply: j.ply, name: j.severity }))).toEqual(expected);
+      for (const j of judgments(game)) expect(j.by).toBe('Lichess');
       total += expected.length;
-      // The counts Lichess gives for each side are the counts of these judgments.
+      // What Lichess counted stays in the archive as it gave it.
       for (const color of ['white', 'black'] as const) {
-        const mine = judgments(game).filter((j) => j.color === color);
-        expect(mine.filter((j) => j.severity === 'blunder')).toHaveLength(game[color].blunder!);
-        expect(mine.filter((j) => j.severity === 'mistake')).toHaveLength(game[color].mistake!);
-        expect(mine.filter((j) => j.severity === 'inacc')).toHaveLength(game[color].inaccuracy!);
+        const theirs = raw.filter((entry, ply) => (ply % 2 === 0) === (color === 'white') && entry.judgment);
+        expect(theirs.filter((entry) => entry.judgment!.name === 'Blunder')).toHaveLength(game[color].blunder!);
+        expect(theirs.filter((entry) => entry.judgment!.name === 'Mistake')).toHaveLength(game[color].mistake!);
+        expect(theirs.filter((entry) => entry.judgment!.name === 'Inaccuracy')).toHaveLength(game[color].inaccuracy!);
       }
     }
     expect(total).toBeGreaterThan(300);
@@ -158,16 +170,18 @@ describe('the moments of a game', () => {
     }
   });
 
-  it('prefer, among equals, the one where the evaluation fell further', () => {
+  it('prefer, among equals, the one that gave up more', () => {
     const base = GAMES[0]!;
-    const entry = (cp: number, judged = false): StoredGame['analysis'] extends readonly (infer E)[] | undefined ? E : never => ({ cp, ...(judged ? { judgment: 'Blunder' as const, best: 'e2e4', line: ['e4'] } : {}) });
-    // White: +50, then four blunders of 100, 600, 300 and 200: the last is beyond ten pawns and counts 50.
-    const analysis = [entry(50), entry(50), entry(-50, true), entry(-50), entry(-650, true), entry(-650), entry(-950, true), entry(-950), entry(-1150, true)];
-    const game: StoredGame = { ...base, me: 'white', sans: base.sans.slice(0, 9), analysis };
-    expect(moments(game).map((j) => j.ply)).toEqual([2, 4, 6]);
-    expect(drop(judgments(game)[1]!)).toBe(600);
+    const entry = (cp: number, judged = false): StoredGame['analysis'] extends readonly (infer E)[] | undefined ? E : never => ({ cp, ...(judged ? { best: 'e2e4', line: ['e4'] } : {}) });
+    // White falls four times from +1, and each time Black gives it back: 22, 31, 40 and 28 points.
+    const analysis = [entry(50), entry(100), entry(-200, true), entry(100), entry(-250, true), entry(100), entry(-400, true), entry(100), entry(-220, true)];
+    const game: StoredGame = { ...base, me: 'white', sans: base.sans.slice(0, 9), analysis, hints: undefined, labels: undefined };
+    const mine = judgments(game).filter((j) => j.color === 'white');
+    expect(mine.map((j) => [j.ply, j.severity, Math.round(j.lost)])).toEqual([[2, 'blunder', 27], [4, 'blunder', 31], [6, 'blunder', 40], [8, 'blunder', 28]]);
+    expect(moments(game).map((j) => j.ply)).toEqual([4, 6, 8]);
+    expect(drop(mine[1]!)).toBe(350);
     // Beyond ten pawns nothing counts more: 950 to 1150 is capped.
-    expect(drop(judgments(game)[3]!)).toBe(50);
+    expect(drop({ ...mine[0]!, before: { cp: -950 }, after: { cp: -1150 } })).toBe(50);
   });
 
   it('are none when Lichess found nothing to say about the owner', () => {
