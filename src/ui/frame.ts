@@ -76,7 +76,9 @@ export function frameFor(arrangement: Arrangement, width: number, height: number
     return { x: 0, y: 0, size: width, narrow: true, rail, rem };
   }
   if (arrangement === 'review') {
-    const share = width / height > 2 ? 0.4 : 0.42;
+    // Beside a wide board the second one gets the larger side; in a squarer window
+    // it is the height that limits it, and the words on the left need the width.
+    const share = width / height > 2 ? 0.4 : 0.5;
     return { x: Math.round(rail + (room - size) * share), y: Math.round(height * 0.022), size, narrow: false, rail, rem };
   }
   const y = Math.round((height - size) / 2);

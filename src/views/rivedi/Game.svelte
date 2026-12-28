@@ -664,14 +664,6 @@
               {key.length} momenti da rivedere: i tuoi errori più pesanti secondo {source}.
             {/if}
           </p>
-          {#if praised.length > 0}
-            <p class="soft praised">
-              <span>Secondo Stockfish</span>
-              {#each praised as found (found.ply)}
-                <button type="button" class="quiet" onclick={() => go(found.ply)}><KindGlyph kind={found.kind} /><span class="narrow">{label(found.ply)}</span><span class="sr-only">, {KINDS[found.kind].label}</span></button>
-              {/each}
-            </p>
-          {/if}
         {:else if analysing && work}
           <p class="say after" role="status">Stockfish analizza la partita, qui. Intanto puoi scorrerla.</p>
           <!-- The count changes many times a second: for the eyes only, not read aloud each time. -->
@@ -699,7 +691,7 @@
         {:else if praise}
           <p class="soft best"><KindGlyph kind="best" />La migliore: è la prima scelta di Stockfish.</p>
         {/if}
-        {#each facts as fact (fact)}<p class="soft fact">{fact}</p>{/each}
+        {#if facts.length > 0}<div class="facts">{#each facts as fact (fact)}<p class="soft fact">{fact}</p>{/each}</div>{/if}
       {/if}
     </div>
 
@@ -732,7 +724,7 @@
         {:else}
           <a class="b primary main" href={hrefFor('rivedi')}>Altre partite</a>
         {/if}
-        <div class="row">
+        <div class={['row', { one: !judgment }]}>
           <Transport label="Le mosse della partita" canBack={ply >= 0} canForward={ply < last} onback={() => go(ply - 1)} onforward={() => go(ply + 1)} ontoggle={togglePlay} {playing} play="Fai scorrere la partita" />
           {#if judgment || allowed('engine')}
             <div class="more">
@@ -771,18 +763,28 @@
       <p class="soft hidden-line">{trial.over ? 'La partita qui è finita.' : 'Qui compare la linea di Stockfish per ogni posizione che provi.'}</p>
     {:else if find && !(solved || find.revealed)}
       <p class="soft hidden-line">La linea di {source} resta nascosta finché cerchi la mossa.</p>
-    {:else if pictures.length > 0}
-      <h3>I momenti</h3>
-      <ol class="moments">
-        {#each pictures as { moment, step } (moment.ply)}
+    {:else}
+      {#if pictures.length > 0}
+        <h3>I momenti</h3>
+        <ol class="moments">
+          {#each pictures as { moment, step } (moment.ply)}
             <li>
               <button type="button" onclick={() => go(moment.ply)}>
                 <SideBoard fen={step.fen} move={step.move} orientation={game.me} label="Posizione dopo {label(moment.ply)}" />
                 <span class="cap"><KindGlyph kind={moment.severity} /><span><b class="narrow">{label(moment.ply)}</b><span class="soft">{SEVERITY_LABEL[moment.severity]}</span></span></span>
               </button>
             </li>
-        {/each}
-      </ol>
+          {/each}
+        </ol>
+      {/if}
+      {#if whole && praised.length > 0}
+        <p class="soft praised">
+          <span>Secondo Stockfish</span>
+          {#each praised as found (found.ply)}
+            <button type="button" class="quiet" onclick={() => go(found.ply)}><KindGlyph kind={found.kind} /><span class="narrow">{label(found.ply)}</span><span class="sr-only">, {KINDS[found.kind].label}</span></button>
+          {/each}
+        </p>
+      {/if}
     {/if}
   {/if}
 </section>
@@ -795,10 +797,17 @@
 
 <style>
   /* Both zones stop where the line of the game begins. */
+  .review,
+  .strip {
+    /* In a tall, narrow window the line keeps to its size and leaves the rest to the words. */
+    --strip-top: max(var(--by) + var(--bs) + 1.6vh, 100vh - 24rem);
+  }
   .review {
-    bottom: calc(100vh - var(--by) - var(--bs));
+    bottom: calc(100vh - var(--strip-top) + 1.6vh);
     padding-top: 2.2vh;
     padding-bottom: 0;
+    /* What stands here gives up air, then size, by the height there is: see the end of these styles. */
+    container-type: size;
   }
   .zone.left.review {
     gap: var(--s3);
@@ -811,7 +820,14 @@
     display: flex;
     flex-direction: column;
     gap: var(--s3);
+    /*
+     * The words never go under the controls. If a window is so low that even
+     * the tight layout cannot hold them, they scroll in their own box.
+     */
+    flex: 0 1 auto;
     min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   .headline {
     font-size: clamp(2.2rem, 100cqw / 8.4, 4.4rem);
@@ -885,6 +901,11 @@
     font-size: 0.95rem;
     font-variant-numeric: tabular-nums;
   }
+  .facts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+  }
   .fact {
     font-size: 1rem;
   }
@@ -918,6 +939,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s1) var(--s3);
+    margin-top: var(--s4);
     font-size: 1rem;
   }
   .actions {
@@ -925,6 +947,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: var(--s3);
+    flex: none;
     margin-top: auto;
     padding-bottom: 1.6vh;
   }
@@ -943,7 +966,7 @@
   .more {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 var(--s5);
+    gap: 0 var(--s4);
   }
   /* Asking Lichess for the game: said after a moment, or at once after «Riprova». Only opacity moves. */
   .asking {
@@ -1057,17 +1080,98 @@
   .strip {
     position: fixed;
     z-index: 4;
-    top: calc(var(--by) + var(--bs) + 1.6vh);
+    top: var(--strip-top);
     right: 1.6rem;
     bottom: 1.2vh;
     left: calc(var(--rail) + 1.2rem);
   }
 
+  /*
+   * A lower zone: first the air between things goes, then the size of the
+   * words. A `rem` here is the app's own, so it follows the window.
+   */
+  @container (max-height: 47rem) {
+    .words {
+      gap: var(--s2);
+    }
+    .say.after,
+    .numbers {
+      margin-top: var(--s2);
+    }
+    .actions {
+      gap: var(--s2);
+      padding-bottom: 0;
+    }
+    .help {
+      margin-top: 0;
+    }
+  }
+  @container (max-height: 42.5rem) {
+    .words,
+    .facts {
+      gap: var(--s1);
+    }
+    .headline {
+      font-size: clamp(1.8rem, 100cqw / 10, 2.6rem);
+    }
+    .say {
+      max-width: 38ch;
+      font-size: 1.05rem;
+      line-height: 1.35;
+    }
+    /* The two accuracies, each beside its name. */
+    .numbers {
+      gap: var(--s4);
+    }
+    .numbers div {
+      display: flex;
+      align-items: baseline;
+      gap: var(--s2);
+    }
+    dd {
+      font-size: 1.4rem;
+    }
+    /* One question only: it stands beside the arrows, and the speed goes below. */
+    .row.one :global(.transport) {
+      display: contents;
+    }
+    .row.one :global(.speed) {
+      order: 1;
+    }
+    .move {
+      font-size: 1.45rem;
+    }
+    .actions .main {
+      min-height: 3rem;
+    }
+  }
+
+  /* Three small boards: the symbol sits on their corner, as on the large one, and the words have the whole width. */
+  @container (max-width: 29rem) {
+    .moments button {
+      position: relative;
+    }
+    .cap > :global(:first-child) {
+      position: absolute;
+      top: -1.4em;
+      right: -1.4em;
+      font-size: var(--small);
+    }
+    .cap b {
+      font-size: 1.05rem;
+      white-space: nowrap;
+    }
+  }
+
   :global(.narrow-layout) .review {
     bottom: auto;
+    container-type: inline-size;
   }
   :global(.narrow-layout) .zone.left.review {
     order: 1;
+  }
+  :global(.narrow-layout) .words {
+    overflow: visible;
   }
   :global(.narrow-layout) .strip {
     position: relative;

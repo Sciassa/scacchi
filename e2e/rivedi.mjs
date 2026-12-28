@@ -10,7 +10,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { makeSquare, parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { animatedProps, check, clickMove, failed, grouping, launch, login, measureLayout, openPage, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { animatedProps, check, clickMove, failed, grouping, launch, login, measureCovered, measureLayout, openPage, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4181);
@@ -512,6 +512,64 @@ await group('Rivedi in the demo, without an account', async () => {
   check('demo: nothing left the browser', seen.requests.every((url) => url.startsWith(BASE) || url.startsWith('data:') || url.startsWith('blob:')), seen.requests.filter((url) => !url.startsWith(BASE)).slice(0, 3).join(' '));
   check('demo: the fake Lichess was never asked', fake.log.length === 0, String(fake.log.length));
   check('demo: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('No text is covered in Rivedi, at any size', async () => {
+  const { page, seen, context } = await openPage(browser, { reducedMotion: 'reduce' });
+  await page.goto(`${BASE}?demo#/rivedi`);
+  await settles(async () => (await rows(page).count()) > 3, 8000);
+  const id = 'demo0002';
+  await openGame(page, id);
+  // With the moves Stockfish praises the screen is as full as it gets.
+  check('covered: the praised moves are there', await settles(async () => /Secondo Stockfish/.test(await page.locator('.zone.right.review').innerText()), 60_000));
+  const game = raw(id);
+  const me = sideOfMe(game) === 'white' ? 0 : 1;
+  const judged = game.analysis.flatMap((entry, i) => (entry.judgment ? [i] : []));
+  const mine = judged.filter((i) => i % 2 === me).at(-2);
+  const theirs = judged.find((i) => i % 2 !== me);
+  // `fits`: the words of the screen are all in view, with nothing to scroll.
+  for (const [w, h, fits] of [[2560, 1080, true], [3440, 1440, true], [2560, 960, true], [1920, 1080, true], [1920, 810, true], [1720, 1080, true], [1600, 900, true], [1366, 768, true], [1280, 1080, true], [1280, 720, false], [1024, 768, false], [390, 844, true]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const covered = [];
+    const scrolls = [];
+    const look = async (name) => {
+      // The names under the line of the game follow the move a frame later.
+      let found = [];
+      await settles(async () => (found = await measureCovered(page)).length === 0, 1200);
+      covered.push(...found.map((text) => `${name}: ${text}`));
+      const more = await page.evaluate(() => {
+        const el = document.querySelector('.review .words');
+        return el ? el.scrollHeight - el.clientHeight : 0;
+      });
+      if (more > 1) scrolls.push(`${name} ${more}px`);
+    };
+    await openGame(page, id);
+    await settles(async () => (await plyOf(page)) === -1);
+    await look('summary');
+    if (w === 1920) await page.screenshot({ path: `${SHOTS}/rivedi-riassunto-${w}x${h}.png` });
+    for (const ply of [mine, theirs, 10]) {
+      await openGame(page, id, ply + 1);
+      await settles(async () => (await plyOf(page)) === ply);
+      await look(`move ${ply + 1}`);
+    }
+    await openGame(page, id, mine + 1);
+    await settles(async () => (await plyOf(page)) === mine);
+    await page.getByRole('button', { name: 'Trova la mossa' }).click();
+    await look('find');
+    await page.getByRole('button', { name: 'Mostrala' }).click();
+    await look('find, shown');
+    await page.getByRole('button', { name: 'Torna alla partita' }).click();
+    await page.getByRole('button', { name: 'Prova qui' }).click();
+    await look('try here');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (location.hash = '#/rivedi'));
+    await settles(async () => (await rows(page).count()) > 3);
+    await look('list');
+    check(`covered ${w}×${h}: every text can be read`, covered.length === 0, covered.join(' | '));
+    if (fits) check(`covered ${w}×${h}: and it is all in view`, scrolls.length === 0, scrolls.join(' | '));
+  }
+  check('covered: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
   await context.close();
 });
 

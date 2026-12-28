@@ -249,11 +249,27 @@
     flex-direction: column;
     gap: var(--s3);
     min-height: 0;
-    /* As large as the height allows (the words below need their room), never wider than its zone. */
-    width: min(100%, var(--bs) - 15rem);
+    /*
+     * The second board is as large as the height allows once the words and the
+     * controls below it have their room, and never wider than its zone. The
+     * words keep a width of their own: they do not shrink with the board.
+     */
+    --words: 16.5rem;
+    --side: min(100cqw, max(9rem, 100cqh - var(--words)));
+    width: max(var(--side), min(100cqw, 27rem));
+  }
+  .board {
+    width: var(--side);
+  }
+  /* The controls take two lines, and so may the words. */
+  @container (max-width: 25.5rem) {
+    .line {
+      --words: 21.5rem;
+    }
   }
   /* One column: the second board is as wide as the first. */
   :global(.narrow-layout) .line {
+    --side: 100%;
     width: 100%;
   }
   h3 {
