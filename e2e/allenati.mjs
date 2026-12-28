@@ -784,6 +784,9 @@ await group('429 and no network in Allenati', async () => {
   const { page, seen, context } = await openPage(browser);
   await page.clock.install();
   await login(page, fake, BASE);
+  // The games are read behind whatever I look at, and give way to it: Allenati is opened once
+  // Lichess has answered them, or its «too many requests» would go to a request already let go.
+  await settles(() => fake.log.some((entry) => /^\/api\/games\/user\//.test(entry.path) && entry.status === 429), 8000);
   await page.keyboard.press('3');
   await settles(() => today(page).isVisible(), 9000);
   check('429: it says Lichess asks for a minute, and what happens then', await says(page, 'Troppe richieste: Lichess chiede una pausa di un minuto. Poi leggo le tue partite, da solo.'), await proposal(page).innerText());

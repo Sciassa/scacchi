@@ -271,7 +271,19 @@ await group('Answers in pieces, in another order, for a position already left', 
   await to(page, '#/aperture/bianco/e2e4');
   await keyIs(page, 'white e2e4');
   const againFor = () => fake.log.slice(before).filter((entry) => entry.host === 'explorer' && new URLSearchParams(entry.query).get('play') === 'e2e4');
-  check('a position already seen fills at once, from the archive', (await filled(page, 3000)) && againFor().length === 0, againFor().map((entry) => entry.path).join(' '));
+  check('a position already seen fills at once, from the archive', (await filled(page, 3000)) && againFor().length === 0, `${againFor().map((entry) => `${entry.path}?${entry.query}`).join(' ')} // since: ${fake.log.slice(before).map((entry) => `${entry.path}?${(entry.query ?? '').slice(0, 60)} ${entry.status}`).join(' | ')}`);
+
+  // A game played since then: my own counts are asked again, and only mine. (Older games that
+  // reach this browser later, as in the first download, do not count: that was the check above.)
+  const played = fake.startGame({ color: 'white', moves: ['e2e4', 'e7e5'] });
+  await settles(async () => (await page.locator('[data-game]').first().getAttribute('data-game').catch(() => null)) === played.id, 8000);
+  fake.finish(played.id, 'resign', 'white');
+  const arrived = await settles(async () => (await stored(page, fake.account.id, 'games')).some((game) => game.id === played.id), 15_000);
+  const after = fake.log.length;
+  await to(page, '#/aperture/bianco/e2e4');
+  await keyIs(page, 'white e2e4');
+  const askedSince = () => fake.log.slice(after).filter((entry) => entry.host === 'explorer' && new URLSearchParams(entry.query).get('play') === 'e2e4').map((entry) => entry.path);
+  check('after a game played since, my counts are asked again, and only mine', arrived && (await settles(() => askedSince().includes('/player'), 8000)) && (await filled(page, 6000)) && askedSince().every((path) => path === '/player'), `${arrived} ${askedSince().join(' ')}`);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
   fake.pace = 400;
 });
@@ -323,15 +335,47 @@ await group('From a game in Rivedi to its opening', async () => {
 });
 
 
+await group('Per te: a card opens from the side its reason is about', async () => {
+  const { page, seen } = await browse();
+  await settles(async () => (await rowCount(page)) > 0, 6000);
+  const sides = [];
+  for (const row of await page.locator('.catalogue .row').all()) {
+    const reason = await row.locator('.second').innerText();
+    await row.locator('.open').click();
+    const card = page.locator('.catalogue article.it');
+    await settles(async () => (await card.getAttribute('data-family')) === (await row.getAttribute('data-family')));
+    const chooser = (await card.innerText()).includes('La sceglie il Bianco.') ? 'white' : 'black';
+    const expected = reason.startsWith('La scegli spesso') ? chooser : reason.startsWith('Te l’hanno giocata contro') ? (chooser === 'white' ? 'black' : 'white') : null;
+    sides.push({ family: await row.getAttribute('data-family'), side: await card.getAttribute('data-side'), expected, pressed: await card.getByRole('radio', { checked: true }).or(card.locator('[aria-checked="true"], [aria-pressed="true"]')).first().innerText().catch(() => '') });
+  }
+  check('a card opens from the side its reason is about', sides.length > 0 && sides.every((entry) => entry.expected === null || entry.side === entry.expected), JSON.stringify(sides));
+  await page.screenshot({ path: `${SHOTS}/catalogo-per-te-scheda.png` });
+
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
 await group('The catalogue: finding an opening', async () => {
   const { page, seen } = await browse();
   check('key 4 opens the catalogue: every opening Lichess names, in families', (await field(page).getAttribute('placeholder')).includes('3865 aperture') && (await tabCount(page, 'Tutte')) === 149, await field(page).getAttribute('placeholder'));
   const reasons = () => page.locator('.catalogue .row .second').allInnerTexts();
   check('it opens on what my games suggest, each with its reason and its numbers', (await tab(page, 'Per te').getAttribute('aria-pressed')) === 'true' && (await settles(async () => (await rowCount(page)) > 0 && (await reasons()).length > 0, 6000)) && (await reasons()).every((text) => /\d+ partite/.test(text)), (await reasons()).join(' / '));
   await page.screenshot({ path: `${SHOTS}/catalogo-per-te.png` });
-
+  // The reason is under the name and as wide as the row, not squeezed beside the bar.
+  const placed = await page.locator('.catalogue .row .open').evaluateAll((list) =>
+    list.map((open) => {
+      const box = (el) => el.getBoundingClientRect();
+      const [name, reason, bar] = ['.nm', '.second', '.pop'].map((selector) => box(open.querySelector(selector)));
+      const inner = box(open).width - parseFloat(getComputedStyle(open).paddingLeft) - parseFloat(getComputedStyle(open).paddingRight);
+      return { under: reason.top >= name.bottom - 1 && reason.top >= bar.bottom - 1 && Math.abs(reason.left - name.left) < 1, wide: reason.width / inner };
+    }),
+  );
+  check('the reason is under the name, as wide as the row', placed.length > 0 && placed.every((row) => row.under && row.wide > 0.97), JSON.stringify(placed));
   await tab(page, 'Tutte').click();
   check('«Tutte»: the 149 families', await rowsAre(page, 149));
+  const counts = await page.locator('.catalogue .row .count').allInnerTexts();
+  const exact = await page.locator('.catalogue .row .bar').evaluateAll((list) => list.map((bar) => bar.getAttribute('aria-label')));
+  check('beside each bar, the count in short', counts.length > 5 && counts[0] === '1,4 milioni' && counts.every((text) => /^(\d{1,3}|\d\.\d{3}|\d{2,3} mila|1 milione|\d+(,\d)? milioni)$/.test(text)), counts.slice(0, 10).join(' / '));
+  check('…and the whole number in the bar itself', exact.length === counts.length && /^1\.368\.125 partite dei maestri$/.test(exact[0]), exact[0]);
   const bars = await page.locator('.catalogue .row .bar i').evaluateAll((list) => list.map((bar) => new DOMMatrixReadOnly(getComputedStyle(bar).transform).a));
   check('…the most played by the masters first, the bar says how much', bars.length > 5 && bars[0] === 1 && bars.every((width, i) => i === 0 || width <= bars[i - 1] + 1e-6), bars.slice(0, 8).join(' '));
   check('…and only the rows in view are drawn', (await page.locator('.catalogue .row').count()) < 40, String(await page.locator('.catalogue .row').count()));

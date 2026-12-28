@@ -101,8 +101,16 @@
       },
       (error: unknown) => {
         if (!current) return;
-        // During a game nothing is asked, and this screen is closed anyway.
-        if (error instanceof LichessError && error.kind === 'forbidden') return void (load = 'loading');
+        // During a game nothing is asked, and this screen is closed anyway. If it is still here in a
+        // moment (the section was shut only for an instant) the game is asked for again: a screen
+        // never stays on «Chiedo la partita…» with nobody asking.
+        if (error instanceof LichessError && error.kind === 'forbidden') {
+          load = 'loading';
+          setTimeout(() => {
+            if (current) attempts++;
+          }, 1000);
+          return;
+        }
         const kind = error instanceof LichessError ? error.kind : '';
         trouble = {
           title: kind === 'network' ? 'Lichess non risponde.' : kind === 'rate' ? 'Un momento.' : 'La partita non arriva.',

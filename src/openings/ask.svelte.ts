@@ -7,7 +7,7 @@
  */
 import { LichessError, pauseLeft, request, requestLines, type Priority } from '../lichess/http.svelte';
 import { who } from '../lichess/who.svelte';
-import { onGamesStored } from '../review/archive.svelte';
+import { archive, onGamesStored } from '../review/archive.svelte';
 import { recall, remember, table } from '../store/db';
 import { detachment, groupsAround, mostPlayed, readAnswer, SOURCES, type Answer, type Detachment, type OpeningName, type Source } from './explorer';
 import type { Color } from './lines';
@@ -25,12 +25,22 @@ interface Kept {
 const cache = () => table<'cache', Kept>('cache');
 const memory: Record<string, { at: number; answer: Answer }> = {};
 
-/** Since when my own counts may be out of date: new games of mine have been stored. */
+/**
+ * Since when my own counts may be out of date: the moment my most recent game
+ * began. A count asked after it already has that game, and one asked before
+ * does not. When the game reached this browser says nothing: the first
+ * download goes on for a while, gives way to what I look at, and brings
+ * games Lichess had counted long before.
+ */
 let mineSince = 0;
 const STALE = 'openings:mine-since';
-void recall<number>(STALE).then((at) => (mineSince = Math.max(mineSince, at ?? 0)));
+void recall<number>(STALE).then((at) => (mineSince = Math.max(mineSince, Math.min(at ?? 0, Date.now()))));
 onGamesStored(() => {
-  mineSince = Date.now();
+  let newest = 0;
+  for (const game of archive.list) newest = Math.max(newest, game.at);
+  newest = Math.min(newest, Date.now());
+  if (newest <= mineSince) return;
+  mineSince = newest;
   void remember(STALE, mineSince);
 });
 

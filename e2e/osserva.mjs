@@ -461,10 +461,16 @@ await group('Osserva while my games are still downloading', async () => {
   const took = Date.now() - before;
   check('the list is there within 2 seconds, while the games are still to come', there && took < 2000 && exports_().length >= 1, `${took} ms // ${tail(5)}`);
   console.log(`     the list of broadcasts, opened during the download: ${took} ms`);
+  // The moves of the round take a while: the positions do not wait for them.
+  fake.once(/GET \/api\/stream\/broadcast\//, { wait: 2500 });
   const opening = Date.now();
   await list(page).locator('.list.big a').first().click();
   const walled = await settles(async () => (await at(page, 'status')) === 'ready' && (await tiles(page).count()) === 29, 8000);
   check('…and so is a round, with its positions', walled && Date.now() - opening < 2000, `${Date.now() - opening} ms`);
+  const large = await page.evaluate(() => [...document.querySelectorAll('.stage .cb .cb-piece, .stage .cb piece, .stage .cb [data-piece]')].length);
+  const placed = await tiles(page).evaluateAll((list) => list.filter((tile) => Number(tile.getAttribute('data-ply')) > 0).length);
+  check('…shown before the moves are there: every board has its position, the list of moves is still empty', (await page.locator('.wall .moves button').count()) === 0 && placed >= 20 && Number(await at(page, 'ply')) > 0, `${placed} placed, large at ${await at(page, 'ply')}, ${large} pieces, ${await page.locator('.wall .moves button').count()} moves`);
+  await page.screenshot({ path: `${SHOTS}/osserva-posizioni-prima-delle-mosse.png` });
   check('…whose moves arrive after', await settles(async () => (await page.locator('.wall .moves button').count()) > 0, 8000));
   // The download gave way, and goes on by itself from where it was.
   await page.keyboard.press('2');

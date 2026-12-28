@@ -269,11 +269,13 @@ const BUTTONS = [
     name: 'Riprova, le colonne delle aperture',
     again: true,
     match: /GET \/masters/,
-    // A connection that falls is tried again without asking: «Riprova» is for an error of Lichess.
+    // A connection that falls is tried again without asking: «Riprova» is for an error of Lichess,
+    // and only after the queue has asked again by itself three times (2, 5 and 15 seconds).
     first: () => fake.once(/GET \/masters/, { status: 500, body: { error: 'Internal error' } }, 50),
     ready: async (page) => {
       await to(page, '#/aperture/bianco');
-      const button = await waitFor(retry(page.locator('.ways .legend')));
+      if (!(await settles(() => page.getByText(/Lichess ha risposto con un errore \(500\): riprovo da solo tra \d+ second/).first().isVisible(), 6000))) throw new Error('the error being tried again was never said');
+      const button = await waitFor(retry(page.locator('.ways .legend')), 40_000);
       return () => button.click();
     },
   },
