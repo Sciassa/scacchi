@@ -601,7 +601,7 @@ await group('After an error: what to play, how it is punished, another move, try
 });
 
 await group('The line on the second board, at my pace', async () => {
-  const { page, seen } = await start();
+  const { page, seen, context } = await start();
   await to(page, `#/rivedi/${LABELS}/53`);
   await settles(() => review(page, LABELS).isVisible(), 8000);
   const line = page.locator('.zone.right.review .line');
@@ -700,7 +700,11 @@ await group('The line on the second board, at my pace', async () => {
   await page.evaluate(() => localStorage.removeItem('scacchi:ritmo'));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 
-  // With the animations off nothing starts by itself, and the controls are there.
+  // With the animations off nothing starts by itself, and the controls are there. The first page
+  // goes first: two pages of the same account, each with its own stream of events, take it from
+  // each other here (the fake Lichess keeps one), and every time the state is unknown for a moment
+  // and the screen is closed and opened again, with the line back at its start.
+  await context.close();
   const calm = await start({ reducedMotion: 'reduce' });
   await to(calm.page, `#/rivedi/${LABELS}/53`);
   await settles(() => review(calm.page, LABELS).isVisible(), 8000);
@@ -710,7 +714,7 @@ await group('The line on the second board, at my pace', async () => {
   const quiet = await still.evaluate((el) => ({ shown: Number(el.dataset.shown), playing: el.dataset.playing === 'true' }));
   check('animations off: the line does not start by itself', !quiet.playing && quiet.shown === 1, JSON.stringify(quiet));
   await calm.page.getByRole('group', { name: 'La linea sulla seconda scacchiera' }).getByRole('button', { name: 'Mossa successiva' }).click();
-  check('animations off: the controls move it', await settles(async () => (await still.getAttribute('data-shown')) === '2'));
+  check('animations off: the controls move it', await settles(async () => (await still.getAttribute('data-shown')) === '2'), await still.evaluate((el) => JSON.stringify({ ...el.dataset, text: el.innerText.slice(0, 200) })).catch((error) => String(error)));
   check('animations off: the game does not play by itself either', (await calm.page.locator('.zone.left.review .transport').getAttribute('data-playing')) === 'false');
   await calm.context.close();
 });
