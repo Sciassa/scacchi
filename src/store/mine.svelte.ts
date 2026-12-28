@@ -4,10 +4,11 @@
  * and nothing on Lichess is touched.
  */
 import { inDemo, who } from '../lichess/who.svelte';
-import { books, openBooks, takeProgress } from '../openings/book.svelte';
+import { shelfSize } from '../openings/shelf';
+import { openShelf, shelves, takeShelf } from '../openings/shelf.svelte';
 import { exportExercises, importExercises } from '../train/store.svelte';
 import { flush, supply } from '../train/supply.svelte';
-import { backupName, makeBackup, mergeCalendar, readBackup, type Backup } from './backup';
+import { backupName, makeBackup, readBackup, type Backup } from './backup';
 import { database, databaseEmptied } from './db';
 
 /**
@@ -19,12 +20,12 @@ const owner = (): string => (inDemo() ? DEMO_OWNER : who().id);
 
 /** What is in this browser, as it would be written to the file. */
 export async function currentBackup(now = Date.now()): Promise<Backup> {
-  await openBooks();
-  return makeBackup(owner(), now, exportExercises(), { white: books.white.progress, black: books.black.progress });
+  await openShelf();
+  return makeBackup(owner(), now, exportExercises(), shelves.now);
 }
 
 /** Writes the file and hands it to the browser, which saves it where downloads go. */
-export async function exportMine(): Promise<{ exercises: number; lines: number }> {
+export async function exportMine(): Promise<{ exercises: number; openings: number }> {
   const backup = await currentBackup();
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   const link = document.createElement('a');
@@ -34,7 +35,7 @@ export async function exportMine(): Promise<{ exercises: number; lines: number }
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return { exercises: backup.exercises.length, lines: Object.keys(backup.repertoire.white).length + Object.keys(backup.repertoire.black).length };
+  return { exercises: backup.exercises.length, openings: shelfSize(backup.shelf) };
 }
 
 export type Imported =
@@ -42,7 +43,7 @@ export type Imported =
   | { readonly ok: false; readonly why: 'unreadable' }
   /** Somebody else's data: the games behind it are not mine. */
   | { readonly ok: false; readonly why: 'owner'; readonly owner: string }
-  | { readonly ok: true; readonly exercises: number; readonly lines: number };
+  | { readonly ok: true; readonly exercises: number; readonly openings: number };
 
 /** Takes what a file has and this browser has not, or has less far on. Nothing is ever taken away. */
 export async function importMine(text: string): Promise<Imported> {
@@ -50,21 +51,15 @@ export async function importMine(text: string): Promise<Imported> {
   if (!backup) return { ok: false, why: 'unreadable' };
   if (backup.owner !== owner()) return { ok: false, why: 'owner', owner: backup.owner };
   const exercises = await importExercises(backup.exercises);
-  await openBooks();
-  let lines = 0;
-  for (const color of ['white', 'black'] as const) {
-    const { merged, taken } = mergeCalendar(books[color].progress, backup.repertoire[color]);
-    if (taken > 0) takeProgress(color, merged);
-    lines += taken;
-  }
-  return { ok: true, exercises, lines };
+  const openings = await takeShelf(backup.shelf);
+  return { ok: true, exercises, openings };
 }
 
 /**
  * Deletes what this browser keeps for who is using it: downloaded games,
- * exercises and their calendar, the copy of the repertoire, saved answers.
- * The account, the Studies and the games on Lichess stay as they are, and so
- * do the choices of Aspetto.
+ * exercises and their calendar, the shelf of the openings, saved answers.
+ * The account and the games on Lichess stay as they are, and so do the
+ * choices of Aspetto.
  */
 export async function deleteMine(): Promise<{ unsent: number }> {
   // A puzzle result still waiting for the network is given one more chance to leave.

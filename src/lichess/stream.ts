@@ -43,6 +43,8 @@ export interface StreamOptions {
   readonly silence?: number;
   /** Asked before every connection, the first and each one after: false closes the stream for good (`refused(0)`). */
   readonly gate?: () => boolean;
+  /** Opened without the token: for what Lichess gives to anyone. */
+  readonly anonymous?: boolean;
 }
 
 export function openStream(path: string, handlers: StreamHandlers, options: StreamOptions = {}): LiveStream {
@@ -86,11 +88,11 @@ export function openStream(path: string, handlers: StreamHandlers, options: Stre
     beat();
     try {
       const response = await send(addressOf(path), {
-        headers: { Accept: options.accept ?? 'application/x-ndjson', ...authorization() },
+        headers: { Accept: options.accept ?? 'application/x-ndjson', ...(options.anonymous ? {} : authorization()) },
         signal: mine.signal,
       });
       if (closed || abort !== mine) return;
-      if (response.status === 401) {
+      if (response.status === 401 && !options.anonymous) {
         close();
         reportUnauthorized();
         return;

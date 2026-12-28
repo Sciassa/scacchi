@@ -29,7 +29,7 @@ const NAMES = { 403: '403', 404: '404', 429: '429', none: 'no answer' };
 
 /** For a «Riprova», whose screen already said what was wrong: after the new refusal it must say this. */
 const WHY = {
-  403: /permesso|errore|non dipende|non permette|non ha accettato|non è partito|non manda|non lo manda|non le manda/i,
+  403: /permesso|errore|non dipende|non permette|non lo permette|non ha accettato|non è partito|non manda|non lo manda|non le manda/i,
   404: /non trova|non c’è|errore|non dipende|non ha |non è partito|non manda|non lo manda|non le manda/i,
   429: /pausa|Troppe richieste|minuto|Riprova tra/i,
 };
@@ -82,8 +82,6 @@ async function inGame(page, moves = []) {
   return game;
 }
 const drop = (match) => fake.once(match, 'drop', 50);
-/** A line written on the Study: a new chapter, or the moves of the one that is there. */
-const WRITE = /POST \/api\/study\/\w+\/(import-pgn|\w+\/moves)/;
 
 /**
  * The buttons. `ready` takes a new page, logged in unless `anonymous`, to the
@@ -274,44 +272,30 @@ const BUTTONS = [
     // A connection that falls is tried again without asking: «Riprova» is for an error of Lichess.
     first: () => fake.once(/GET \/masters/, { status: 500, body: { error: 'Internal error' } }, 50),
     ready: async (page) => {
-      await page.keyboard.press('4');
+      await to(page, '#/aperture/bianco');
       const button = await waitFor(retry(page.locator('.ways .legend')));
       return () => button.click();
     },
   },
   {
-    name: 'Crea lo Studio',
-    match: /POST \/api\/study$/,
+    name: 'Il mio livello, nel catalogo',
+    match: /GET \/lichess/,
     ready: async (page) => {
       await page.keyboard.press('4');
-      const button = await waitFor(page.getByRole('button', { name: 'Crea lo Studio del Bianco' }));
+      await settles(async () => (await page.locator('.zone.right.catalogue').getAttribute('data-counted')) === 'true', 9000);
+      // What my level plays near my games is asked when the catalogue opens: it must be over before the press.
+      await sleep(1500);
+      const button = await waitFor(page.getByRole('radio', { name: 'Il mio livello' }));
       return () => button.click();
     },
   },
   {
-    name: 'Aggiungi al repertorio',
-    match: WRITE,
+    name: 'Studia questa linea',
+    // The line is made longer with what the masters play: when they do not answer it is studied as it is, and it says so.
+    match: /GET \/masters/,
     ready: async (page) => {
-      await page.keyboard.press('4');
-      await (await waitFor(page.getByRole('button', { name: 'Crea lo Studio del Bianco' }))).click();
-      await settles(async () => (await page.locator('.zone.right.ways').getAttribute('data-book')) === 'ready', 8000);
-      await to(page, '#/aperture/bianco/e2e4-e7e5-g1f3');
-      const button = await waitFor(page.getByRole('button', { name: 'Aggiungi al repertorio' }));
-      return () => button.click();
-    },
-  },
-  {
-    name: 'Riprova, la linea che aspetta',
-    again: true,
-    match: WRITE,
-    ready: async (page) => {
-      await page.keyboard.press('4');
-      await (await waitFor(page.getByRole('button', { name: 'Crea lo Studio del Bianco' }))).click();
-      await settles(async () => (await page.locator('.zone.right.ways').getAttribute('data-book')) === 'ready', 8000);
-      await to(page, '#/aperture/bianco/e2e4-e7e5-g1f3');
-      drop(WRITE);
-      await (await waitFor(page.getByRole('button', { name: 'Aggiungi al repertorio' }))).click();
-      const button = await waitFor(retry(page.locator('.ways .book')));
+      await to(page, '#/aperture/scheda/e2e4-c7c6-d2d4-d7d5');
+      const button = await waitFor(page.getByRole('link', { name: 'Studia questa linea' }));
       return () => button.click();
     },
   },

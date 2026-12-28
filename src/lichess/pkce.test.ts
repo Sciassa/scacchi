@@ -16,7 +16,7 @@ describe('PKCE', () => {
     expect(randomString()).not.toBe(a);
   });
 
-  it('asks Lichess for the three permissions and nothing else', () => {
+  it('asks Lichess for playing and for the puzzles, and nothing else: never for the Studies', () => {
     const url = new URL(authorizeUrl('https://sciassa.github.io/scacchi/', 'abc', 'xyz'));
     expect(url.origin + url.pathname).toBe('https://lichess.org/oauth');
     expect(Object.fromEntries(url.searchParams)).toEqual({
@@ -25,7 +25,7 @@ describe('PKCE', () => {
       redirect_uri: 'https://sciassa.github.io/scacchi/',
       code_challenge_method: 'S256',
       code_challenge: 'abc',
-      scope: 'board:play challenge:read challenge:write puzzle:read puzzle:write study:read study:write',
+      scope: 'board:play challenge:read challenge:write puzzle:read puzzle:write',
       state: 'xyz',
     });
   });

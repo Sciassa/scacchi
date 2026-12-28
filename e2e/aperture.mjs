@@ -1,8 +1,9 @@
 /**
- * Aperture against the fake Lichess: the same position three ways (answers
- * in pieces, in another order, for a position already left), where I leave
- * the masters, the repertoire in a Study (changed elsewhere, full, the
- * network falling half way through a write) and its training.
+ * Aperture against the fake Lichess: the catalogue (finding an opening by
+ * name, code, moves or position; stars, status and groups; the card; a line
+ * studied to the end; the calendar; the old repertoire brought here; the
+ * counts of my level), and the same position three ways (answers in pieces,
+ * in another order, for a position already left; where I leave the masters).
  * The production build, with its Content-Security-Policy; no account.
  *
  *   npm run build && node e2e/aperture.mjs [filter]
@@ -29,16 +30,11 @@ const tail = (n = 8) => fake.log.slice(-n).map((entry) => `${entry.method} ${ent
 const rows = (page) => page.locator('.ways .row').evaluateAll((list) => list.map((row) => row.dataset.uci));
 const cell = (page, uci, source) => page.locator(`.ways .row[data-uci="${uci}"] .cell[data-source="${source}"]`);
 const head = (page, source) => page.locator(`.ways .col[data-source="${source}"]`).innerText();
-const book = (page) => page.locator('.ways .book');
-const bookText = (page) => book(page).innerText();
-const bookState = (page) => zone(page).getAttribute('data-book');
 const total = (t) => t.white + t.draws + t.black;
 const explorer = (path, query) => fake.sample.answer({ method: 'GET', host: 'explorer', path, query: new URLSearchParams(query), body: '' });
 const masters = (play) => explorer('/masters', { play }).json;
 const mine = (play, color = 'white') => explorer('/player', { player: fake.account.id, color, play, speeds: 'rapid,classical' }).lines.at(-1);
 const asked = (path) => fake.log.filter((entry) => entry.host === 'explorer' && entry.path === path);
-const study = () => fake.sample.state.studies;
-const chapterLines = () => study().flatMap((s) => s.chapters.map((c) => c.moves));
 
 /** What a store of the archive holds. */
 const stored = (page, owner, store) =>
@@ -68,35 +64,99 @@ async function pass(page, ms) {
   }
 }
 
-/** A logged-in page on Aperture, the three columns of the first position filled. */
+/** Writes a row of the archive, as an older version of the app would have left it. */
+const put = (page, owner, store, row) =>
+  page.evaluate(
+    async ([name, store, row]) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open(name);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(store, 'readwrite');
+          tx.objectStore(store).put(row);
+          tx.oncomplete = () => (db.close(), resolve());
+          tx.onerror = () => (db.close(), reject(tx.error));
+        };
+      }),
+    [`scacchi-${owner}`, store, row],
+  );
+const shelfOf = async (page, owner = fake.account.id) => (await stored(page, owner, 'meta')).find((row) => row.key === 'openings:shelf')?.value ?? null;
+
+/* ---------- the catalogue ---------- */
+const cat = (page) => page.locator('.zone.right.catalogue');
+const catIs = (page, name) => cat(page).getAttribute(`data-${name}`);
+const catReady = (page, ms = 9000) => settles(async () => (await catIs(page, 'catalogue')) === 'ready', ms);
+const rowCount = async (page) => Number(await catIs(page, 'rows'));
+const rowsAre = (page, n, ms = 4000) => settles(async () => (await rowCount(page)) === n, ms);
+const families = (page) => page.locator('.catalogue .row').evaluateAll((list) => list.map((row) => row.dataset.family));
+const field = (page) => page.getByRole('searchbox');
+const type = async (page, text) => {
+  await field(page).fill(text);
+  await sleep(250);
+};
+const tab = (page, name) => page.locator('.catalogue .tab', { hasText: name }).first();
+const tabCount = async (page, name) => Number(await tab(page, name).locator('small').innerText());
+const card = (page) => page.locator('.catalogue article.it');
+const NAJDORF = 'e2e4-c7c5-g1f3-d7d6-d2d4-c5d4-f3d4-g8f6-b1c3-a7a6';
+
+/* ---------- a line being studied ---------- */
+const studying = (page) => page.locator('.zone.right.study');
+const studyIs = (page, name) => studying(page).getAttribute(`data-${name}`);
+/** Where to click for a move of the line: castling is the king going two squares. */
+const squares = (uci) => {
+  const castle = { e1h1: 'g1', e1a1: 'c1', e8h8: 'g8', e8a8: 'c8' }[uci];
+  return [uci.slice(0, 2), castle ?? uci.slice(2, 4)];
+};
+/** Plays the line on screen to its end: my moves by hand, the opponent answers by itself. */
+async function playLine(page, { slipAt = -1, slip = null } = {}) {
+  await settles(async () => ['watch', 'play'].includes(await studyIs(page, 'phase')), 12000);
+  if ((await studyIs(page, 'phase')) === 'watch') await studying(page).getByRole('button', { name: 'Tocca a me' }).click();
+  await settles(async () => (await studyIs(page, 'phase')) === 'play');
+  const line = (await studyIs(page, 'line')).split('-');
+  for (let guard = 0; guard < 60; guard++) {
+    if ((await studyIs(page, 'phase')) !== 'play') break;
+    if ((await studyIs(page, 'turn')) !== 'mine') {
+      await sleep(120);
+      continue;
+    }
+    const ply = Number(await studyIs(page, 'ply'));
+    if (ply === slipAt && slip) {
+      slipAt = -1;
+      await clickMove(page, ...squares(slip));
+      await settles(async () => Number(await studyIs(page, 'slips')) === 1);
+      continue;
+    }
+    await clickMove(page, ...squares(line[ply]));
+    await settles(async () => Number(await studyIs(page, 'ply')) > ply || (await studyIs(page, 'phase')) === 'done', 5000);
+  }
+  return line;
+}
+
+/** A logged-in page on the three ways, the columns of the first position filled. */
 async function start(options = {}) {
   const opened = await openPage(browser, options);
   await login(opened.page, fake, BASE);
-  await opened.page.keyboard.press('4');
-  await settles(async () => (await hash(opened.page)) === '#/aperture');
+  await to(opened.page, '#/aperture/bianco');
+  await settles(async () => (await hash(opened.page)) === '#/aperture/bianco');
   await filled(opened.page);
   return opened;
 }
 
-/** Makes the Study of White and waits for it. */
-async function makeStudy(page) {
-  await settles(async () => (await bookState(page)) === 'none', 8000);
-  await book(page).getByRole('button', { name: 'Crea lo Studio del Bianco' }).click();
-  await settles(async () => (await bookState(page)) === 'ready' && study().length === 1, 8000);
-}
-
-/** Goes to a line and adds it to the repertoire. */
-async function addLine(page, moves) {
-  await to(page, `#/aperture/bianco/${moves}`);
-  await keyIs(page, `white ${moves.replace(/-/g, ',')}`);
-  const button = book(page).getByRole('button', { name: 'Aggiungi al repertorio' });
-  await settles(async () => (await button.count()) === 1 && (await button.isEnabled()), 8000);
-  await button.click();
+/** A logged-in page on the catalogue, open and counted. */
+async function browse(options = {}) {
+  const opened = await openPage(browser, options);
+  await login(opened.page, fake, BASE);
+  await opened.page.keyboard.press('4');
+  await settles(async () => (await hash(opened.page)) === '#/aperture');
+  await catReady(opened.page);
+  await settles(async () => (await catIs(opened.page, 'counted')) === 'true', 9000);
+  return opened;
 }
 
 await group('The same position, three ways', async () => {
   const { page, seen } = await start();
-  check('key 4 opens Aperture, on the starting position', (await hash(page)) === '#/aperture' && (await zone(page).getAttribute('data-key')) === 'white ');
+  check('the three ways open on the starting position', (await hash(page)) === '#/aperture/bianco' && (await zone(page).getAttribute('data-key')) === 'white ');
   const lichess = asked('/lichess')[0];
   const player = asked('/player')[0];
   check('my level: Rapid and Classical, the rating groups around my rating', new URLSearchParams(lichess.query).get('ratings') === '1200,1400,1600' && new URLSearchParams(lichess.query).get('speeds') === 'rapid,classical', lichess.query);
@@ -237,123 +297,6 @@ await group('Where I leave the masters', async () => {
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
-await group('The repertoire lives in a Study on Lichess', async () => {
-  const { page, seen } = await start();
-  await settles(async () => (await bookState(page)) === 'none', 8000);
-  check('no Study yet: it says where the repertoire lives, and makes nothing by itself', (await bookText(page)).includes('vive in uno Studio privato su Lichess') && fake.calls(/POST \/api\/study/).length === 0 && study().length === 0, await bookText(page));
-  check('the Studies of mine were looked up, to find one made elsewhere', fake.calls(new RegExp(`GET /api/study/by/${fake.account.id}`)).length >= 1);
-  await makeStudy(page);
-  const made = fake.calls(/POST \/api\/study$/)[0];
-  const form = new URLSearchParams(made.body);
-  check('after my yes: one Study, private, that nobody else can use', form.get('visibility') === 'private' && form.get('name') === 'Scacchi: repertorio Bianco' && form.get('cloneable') === 'nobody' && form.get('shareable') === 'nobody' && form.get('chat') === 'nobody', made.body);
-
-  // A line, added with one gesture from the three ways.
-  await addLine(page, 'e2e4-e7e5-g1f3');
-  check('a line is added with one gesture', await settles(async () => (await bookText(page)).includes('Questa linea è nel repertorio.') && chapterLines().includes('1. e4 e5 2. Nf3'), 8000), `${await bookText(page)} / ${chapterLines().join(' | ')}`);
-  check('the Study was read again before writing', fake.calls(/GET \/api\/study\/\w{8}\.pgn/).length >= 2);
-  check('the first line goes into the chapter Lichess made with the Study', study()[0].chapters.length === 1 && fake.calls(/POST \/api\/study\/\w+\/\w+\/moves/).length === 1);
-  await addLine(page, 'd2d4-d7d5');
-  await settles(() => chapterLines().includes('1. d4 d5'), 8000);
-  const imported = fake.calls(/POST \/api\/study\/\w+\/import-pgn/)[0];
-  check('another line is a new chapter, named after the opening, on my side', study()[0].chapters.length === 2 && new URLSearchParams(imported?.body).get('orientation') === 'white' && new URLSearchParams(imported?.body).get('name') === masters('d2d4,d7d5').opening.name, imported?.body);
-  await addLine(page, 'e2e4-e7e5-g1f3-b8c6');
-  check('a line made longer stays in its chapter', await settles(() => chapterLines().includes('1. e4 e5 2. Nf3 Nc6') && study()[0].chapters.length === 2, 8000), chapterLines().join(' | '));
-  await to(page, '#/aperture');
-  await filled(page);
-  check('the moves of the repertoire are marked on their rows', await settles(async () => (await page.locator('.ways .row[data-uci="e2e4"] .mark').count()) === 1 && (await page.locator('.ways .row[data-uci="d2d4"] .mark').count()) === 1 && (await page.locator('.ways .row[data-uci="c2c4"] .mark').count()) === 0));
-  check('it says how many lines there are, and links the Study on Lichess', (await bookText(page)).includes('2 linee nel repertorio del Bianco') && (await book(page).getByRole('link', { name: 'Apri lo Studio su Lichess' }).getAttribute('href')) === `https://lichess.org/study/${study()[0].id}`, await bookText(page));
-  const kept = (await stored(page, fake.account.id, 'meta')).find((row) => row.key === 'repertoire:white');
-  check('a copy is kept here, to use it without the network', kept?.value?.studyId === study()[0].id && kept.value.chapters.length === 2, JSON.stringify(kept?.value?.chapters?.map((c) => c.lines.length)));
-  await page.screenshot({ path: `${SHOTS}/aperture-repertorio.png` });
-
-  // The Study changed on Lichess, from another place.
-  const s = study()[0];
-  s.chapters = s.chapters.filter((c) => c.moves !== '1. d4 d5');
-  s.chapters.push({ id: 'elsewher', name: 'English', orientation: 'white', moves: '1. c4 e5' });
-  s.updatedAt += 1000;
-  const writes = () => fake.calls(/POST \/api\/study\//).length;
-  const before = writes();
-  await addLine(page, 'g1f3-d7d5');
-  check('changed elsewhere: nothing is written, the difference is shown and I am asked', await settles(async () => (await bookText(page)).includes('Lo Studio è cambiato su Lichess.'), 8000) && writes() === before, `${await bookText(page)} // ${tail()}`);
-  const asked_ = (await bookText(page)).replace(/\s+/g, ' ');
-  check('what is new there, and what is no longer there, move by move', asked_.includes('Là c’è in più: 1. c4 e5') && asked_.includes('Là non c’è più: 1. d4 d5'), asked_);
-  await page.screenshot({ path: `${SHOTS}/aperture-cambiato.png` });
-  await book(page).getByRole('button', { name: 'Lascia stare' }).click();
-  await sleep(600);
-  check('"Lascia stare": nothing is written', writes() === before && !chapterLines().includes('1. Nf3 d5'));
-  await book(page).getByRole('button', { name: 'Aggiungi al repertorio' }).click();
-  await settles(async () => (await bookText(page)).includes('Lo Studio è cambiato su Lichess.'), 8000);
-  await book(page).getByRole('button', { name: 'Prendi da Lichess e aggiungi' }).click();
-  check('"Prendi da Lichess e aggiungi": the version of Lichess, plus my line', await settles(() => chapterLines().includes('1. Nf3 d5'), 8000) && chapterLines().includes('1. c4 e5') && !chapterLines().includes('1. d4 d5'), chapterLines().join(' | '));
-  check('nothing was ever deleted on Lichess', fake.calls(/DELETE /).filter((entry) => entry.path.includes('/study/')).length === 0 && study()[0].chapters.length === 3);
-  await to(page, '#/aperture');
-  await filled(page);
-  check('the copy here is now the Study: the line that is gone is no longer marked', await settles(async () => (await page.locator('.ways .row[data-uci="c2c4"] .mark').count()) === 1 && (await page.locator('.ways .row[data-uci="d2d4"] .mark').count()) === 0));
-  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
-});
-
-await group('A full Study, and a write cut half way', async () => {
-  const { page, seen } = await start();
-  await makeStudy(page);
-  await addLine(page, 'e2e4-e7e5');
-  await settles(() => chapterLines().includes('1. e4 e5'), 8000);
-
-  // The network falls before the write arrives.
-  fake.once(/POST \/api\/study\/\w+\/import-pgn/, 'drop');
-  await addLine(page, 'd2d4-d7d5');
-  check('the write never arrived: the line waits here, and it says so', await settles(async () => (await bookText(page)).includes('1 linea aspetta di essere scritta su Lichess.'), 12000) && !chapterLines().includes('1. d4 d5'), await bookText(page));
-  check('…and it is part of the repertoire all the same', (await bookText(page)).includes('Questa linea è nel repertorio.'));
-  // A browser sends a cut request again by itself, and the fake keeps cutting it for a moment: let that pass.
-  await sleep(500);
-  await book(page).getByRole('button', { name: 'Riprova' }).click();
-  check('"Riprova": written, once', await settles(async () => chapterLines().filter((moves) => moves === '1. d4 d5').length === 1 && !(await bookText(page)).includes('aspetta'), 8000), `${chapterLines().join(' | ')} // ${await bookText(page)} // ${tail()}`);
-
-  // The write arrives, the answer does not: trying again must not write it twice.
-  fake.once(/POST \/api\/study\/\w+\/import-pgn/, 'dropAfter');
-  await addLine(page, 'c2c4-e7e5');
-  check('the answer was lost: here the line waits', await settles(async () => fake.calls(/POST \/api\/study\/\w+\/import-pgn/).length > 2 && (await bookText(page)).includes('1 linea aspetta di essere scritta su Lichess.'), 12000), await bookText(page));
-  check('…though Lichess has it', chapterLines().filter((moves) => moves === '1. c4 e5').length === 1, `${chapterLines().join(' | ')} // ${tail()}`);
-  await sleep(500);
-  const imports = fake.calls(/POST \/api\/study\/\w+\/import-pgn/).length;
-  await book(page).getByRole('button', { name: 'Riprova' }).click();
-  check('"Riprova" reads the Study first: the line is there, and is not written twice', await settles(async () => !(await bookText(page)).includes('aspetta'), 8000) && chapterLines().filter((moves) => moves === '1. c4 e5').length === 1 && fake.calls(/POST \/api\/study\/\w+\/import-pgn/).length === imports, chapterLines().join(' | '));
-
-  // 64 chapters: the limit of Lichess.
-  const s = study()[0];
-  for (let i = s.chapters.length; i < 64; i++) s.chapters.push({ id: `full${String(i).padStart(4, '0')}`, name: `Pieno ${i}`, orientation: 'white', moves: '1. b3 b6' });
-  const writes = fake.calls(/POST \/api\/study\//).length;
-  await addLine(page, 'g1f3-g8f6');
-  // The Study changed (I filled it from here): the question comes first.
-  await settles(async () => (await bookText(page)).includes('Lo Studio è cambiato su Lichess.'), 8000);
-  await book(page).getByRole('button', { name: 'Prendi da Lichess e aggiungi' }).click();
-  check('64 chapters: it says there is no room, and why', await settles(async () => (await bookText(page)).includes('Lo Studio ha già 64 capitoli'), 8000) && fake.calls(/POST \/api\/study\//).length === writes && study()[0].chapters.length === 64, await bookText(page));
-  await page.screenshot({ path: `${SHOTS}/aperture-pieno.png` });
-  await addLine(page, 'e2e4-e7e5-g1f3');
-  check('64 chapters: a line can still be made longer in its own chapter', await settles(() => chapterLines().includes('1. e4 e5 2. Nf3'), 8000) && study()[0].chapters.length === 64, chapterLines().slice(0, 4).join(' | '));
-  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
-});
-
-await group('The Study was deleted on Lichess', async () => {
-  const { page, seen } = await start();
-  await makeStudy(page);
-  await addLine(page, 'e2e4-e7e5');
-  await settles(() => chapterLines().includes('1. e4 e5'), 8000);
-  const old = study()[0].id;
-  // Deleted there, by me, from the site.
-  fake.sample.state.studies.length = 0;
-  await addLine(page, 'd2d4-d7d5');
-  check('the Study is gone: it says so, and the lines stay here', await settles(async () => (await bookText(page)).includes('Lo Studio non c’è più su Lichess. Le linee restano qui.'), 8000), await bookText(page));
-  check('…and nothing is made by itself', study().length === 0 && fake.calls(/POST \/api\/study$/).length === 1);
-  await to(page, '#/aperture');
-  await filledAt(page, 'white ');
-  check('the line kept here is still marked', (await page.locator('.ways .row[data-uci="e2e4"] .mark').count()) === 1);
-  await book(page).getByRole('button', { name: 'Crea di nuovo lo Studio' }).click();
-  // The line I was adding when the Study turned out to be gone was kept here too, and goes into the new one.
-  check('after my yes: a new Study, with the lines kept here', await settles(() => study().length === 1 && study()[0].id !== old && chapterLines().includes('1. e4 e5') && chapterLines().includes('1. d4 d5'), 8000), chapterLines().join(' | '));
-  check('…and the screen is back to normal', await settles(async () => (await bookText(page)).includes('2 linee nel repertorio del Bianco') && !(await bookText(page)).includes('non c’è più'), 8000), await bookText(page));
-  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
-});
-
 await group('From a game in Rivedi to its opening', async () => {
   const { page, seen } = await openPage(browser);
   await login(page, fake, BASE);
@@ -371,89 +314,318 @@ await group('From a game in Rivedi to its opening', async () => {
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
-await group('Training the repertoire', async () => {
-  // In the demo, with the clock of the page: the days must pass.
-  const context = await browser.newContext({ viewport: { width: 2560, height: 1080 }, ignoreHTTPSErrors: true, timezoneId: 'Europe/Rome', reducedMotion: 'reduce' });
-  const visit = async (time, where) => {
-    const { page, seen } = await openPage(browser, { context });
-    await page.clock.install({ time: new Date(time) });
-    await page.goto(`${BASE}?demo${where}`);
-    return { page, seen };
+
+await group('The catalogue: finding an opening', async () => {
+  const { page, seen } = await browse();
+  check('key 4 opens the catalogue: every opening Lichess names, in families', (await field(page).getAttribute('placeholder')).includes('3865 aperture') && (await tabCount(page, 'Tutte')) === 149, await field(page).getAttribute('placeholder'));
+  const reasons = () => page.locator('.catalogue .row .second').allInnerTexts();
+  check('it opens on what my games suggest, each with its reason and its numbers', (await tab(page, 'Per te').getAttribute('aria-pressed')) === 'true' && (await settles(async () => (await rowCount(page)) > 0 && (await reasons()).length > 0, 6000)) && (await reasons()).every((text) => /\d+ partite/.test(text)), (await reasons()).join(' / '));
+  await page.screenshot({ path: `${SHOTS}/catalogo-per-te.png` });
+
+  await tab(page, 'Tutte').click();
+  check('«Tutte»: the 149 families', await rowsAre(page, 149));
+  const bars = await page.locator('.catalogue .row .bar i').evaluateAll((list) => list.map((bar) => new DOMMatrixReadOnly(getComputedStyle(bar).transform).a));
+  check('…the most played by the masters first, the bar says how much', bars.length > 5 && bars[0] === 1 && bars.every((width, i) => i === 0 || width <= bars[i - 1] + 1e-6), bars.slice(0, 8).join(' '));
+  check('…and only the rows in view are drawn', (await page.locator('.catalogue .row').count()) < 40, String(await page.locator('.catalogue .row').count()));
+  await page.screenshot({ path: `${SHOTS}/catalogo-tutte.png` });
+
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('/');
+  check('«/» goes to the search', await settles(() => field(page).evaluate((el) => el === document.activeElement)));
+  await page.keyboard.type('najdorf');
+  check('a name of a variation finds its opening', (await rowsAre(page, 1)) && (await families(page))[0] === 'Sicilian Defense', (await families(page)).join(' '));
+  check('…and says how many lines match', /^1 apertura, \d+ linee\.$/.test((await page.locator('.catalogue .from').innerText()).trim()), await page.locator('.catalogue .from').innerText());
+  const found = async (text) => {
+    await type(page, text);
+    return families(page);
   };
-  const drill = (page) => page.locator('.zone.right.drill');
-  const phase = (page) => drill(page).getAttribute('data-drill');
-  const text = (page) => page.locator('.drill .info').innerText();
+  check('an Italian name finds it too', (await found('siciliana'))[0] === 'Sicilian Defense');
+  check('…without its accent', (await found('reti')).includes('Réti Opening'), (await families(page)).join(' '));
+  check('…and the English one', (await found('caro-kann')).includes('Caro-Kann Defense'), (await families(page)).join(' '));
+  check('an ECO code', (await found('B90')).includes('Sicilian Defense'), (await families(page)).join(' '));
+  const english = await found('1. e4 c5 2. Nf3');
+  const italian = await found('1. e4 c5 2. Cf3');
+  check('the moves, in English and in Italian notation', english.length > 0 && english[0] === 'Sicilian Defense' && italian.join() === english.join(), `${english.join(' ')} // ${italian.join(' ')}`);
+  check('nothing found is said, with a way back', (await found('zzzz')).length === 0 && (await says(page, 'Nessuna apertura per «zzzz».')));
+  await page.locator('.catalogue .none').getByRole('button', { name: 'Azzera' }).click();
+  check('«Azzera» brings the list back', await settles(async () => (await field(page).inputValue()) === '' && (await rowCount(page)) === 149));
 
-  const first = await visit('2027-03-27T10:00:00+01:00', '#/aperture');
-  let page = first.page;
-  await filled(page);
-  await settles(async () => (await bookState(page)) === 'none', 8000);
-  await book(page).getByRole('button', { name: 'Crea lo Studio del Bianco' }).click();
-  await settles(async () => (await bookState(page)) === 'ready', 8000);
-  for (const moves of ['e2e4-e7e5-g1f3-b8c6-f1c4', 'd2d4-d7d5-c2c4']) {
-    await addLine(page, moves);
-    await settles(async () => (await bookText(page)).includes('Questa linea è nel repertorio.'), 8000);
-  }
-  check('in the demo the Study is an example one, and nothing leaves the browser', fake.log.length === 0, fake.log.map((entry) => entry.path).join(' '));
-  await book(page).getByRole('link', { name: 'Allena il repertorio' }).click();
-  check('"Allena il repertorio" opens the training', await settles(async () => (await hash(page)) === '#/aperture/repertorio/bianco' && (await phase(page)) === 'mine', 8000), `${await hash(page)} ${await phase(page)}`);
-  check('two lines never met: both are in the run', (await page.locator('.zone.left.drill .ticks li').count()) === 2);
+  const chip = (name) => page.locator('.catalogue .chips').getByRole('button', { name, exact: true });
+  await chip('Col Nero').click();
+  const black = await rowCount(page);
+  await chip('1. d4').click();
+  const queen = await rowCount(page);
+  check('filters: the answers of Black to 1. d4', black > 0 && black < 149 && queen > 0 && queen < black && (await families(page)).includes('Slav Defense'), `${black} ${queen} ${(await families(page)).slice(0, 5).join(' ')}`);
+  await chip('Gambetti').click();
+  const gambits = await rowCount(page);
+  check('…and among them the gambits', gambits > 0 && gambits < queen && (await families(page)).some((name) => /Gambit/.test(name)), `${gambits} ${(await families(page)).slice(0, 5).join(' ')}`);
+  await page.locator('.catalogue .search').getByRole('button', { name: 'Azzera' }).click();
+  await rowsAre(page, 149);
 
-  // The first line, right all the way: the app plays Black's moves.
+  // A move on the board: the list narrows to the openings that pass there.
   await clickMove(page, 'e2', 'e4');
-  check('the app plays the other side, I answer', await settles(async () => (await drill(page).getAttribute('data-ply')) === '2' && (await phase(page)) === 'mine', 6000), await drill(page).getAttribute('data-ply'));
-  await clickMove(page, 'g1', 'f3');
-  await settles(async () => (await drill(page).getAttribute('data-ply')) === '4' && (await phase(page)) === 'mine', 6000);
-  await clickMove(page, 'f1', 'c4');
-  check('a line right at the first meeting: on to the next by itself', await settles(async () => (await page.locator('.zone.left.drill .ticks li.right').count()) === 1 && (await drill(page).getAttribute('data-ply')) === '0' && (await phase(page)) === 'mine', 6000), `${(await text(page)).replace(/\s+/g, ' ')} ply ${await drill(page).getAttribute('data-ply')} ${await phase(page)} ${await page.locator('.zone.left.drill .ticks').innerHTML()}`);
-
-  // The second: another move of my repertoire is not an error; a move outside it is.
-  await clickMove(page, 'e2', 'e4');
-  check('another move of my own repertoire is not an error, but not this line', (await says(page, 'Anche questa è nel tuo repertorio. Qui però alleno un’altra linea.')) && (await drill(page).getAttribute('data-ply')) === '0');
-  await clickMove(page, 'g1', 'f3');
-  check('a move that is not in the repertoire: it says so, without calling it a bad move', await says(page, 'Nel tuo repertorio qui c’è un’altra mossa.'));
-  await clickMove(page, 'd2', 'd4');
-  await settles(async () => (await drill(page).getAttribute('data-ply')) === '2' && (await phase(page)) === 'mine', 6000);
-  await page.screenshot({ path: `${SHOTS}/aperture-allena.png` });
-  await clickMove(page, 'c2', 'c4');
-  check('the line got wrong waits for me, and says when it comes back', await settles(async () => (await phase(page)) === 'over' && (await text(page)).includes('Torna domani.'), 6000), await text(page));
-  await page.locator('.drill .info .b.main').click();
-  check('at the end a concrete sentence, never a mark', await settles(async () => (await phase(page)) === 'finished' && (await text(page)).replace(/\s+/g, ' ').includes('1 su 2. Torna domani 1 linea.'), 6000), await text(page));
-  check('the end of the run leads to Gioca', (await page.locator('.drill .info .b.main').innerText()).trim() === 'Gioca' && (await page.locator('.drill .info .b.main').getAttribute('href')) === '#/gioca');
-  await page.screenshot({ path: `${SHOTS}/aperture-allena-fine.png` });
-  check('no errors in the console', problems(first.seen).length === 0, problems(first.seen).join(' | '));
-  await page.close();
-
-  // The same day: nothing to repeat. The line known at once does not come back by itself.
-  ({ page } = await visit('2027-03-27T18:00:00+01:00', '#/aperture/repertorio/bianco'));
-  check('the same day: nothing to repeat, and it says when the next comes back', await settles(async () => (await text(page)).includes('Niente da ripassare, oggi.') && (await text(page)).includes('La prossima domani.'), 8000), await text(page));
-  check('I can go through all of them all the same', (await page.locator('.drill .info .b.main').innerText()).trim() === 'Ripassa tutte le 2 linee');
-  await page.close();
-
-  // The day after, across the change of the clock: only the line I got wrong.
-  ({ page } = await visit('2027-03-28T09:00:00+02:00', '#/aperture/repertorio/bianco'));
-  check('the day after: only the line I got wrong is back', await settles(async () => (await phase(page)) === 'mine' && (await page.locator('.zone.left.drill .ticks li').count()) === 1, 8000), await text(page));
-  await clickMove(page, 'd2', 'd4');
-  await settles(async () => (await drill(page).getAttribute('data-ply')) === '2' && (await phase(page)) === 'mine', 6000);
-  await page.locator('.drill .info .quiet', { hasText: 'Mostrami la mossa' }).click();
-  check('"Mostrami la mossa" plays the move of the repertoire, and the line counts as helped', await settles(async () => (await phase(page)) === 'over' && (await text(page)).includes('Con aiuto. Torna domani.') && (await pieces(page)).includes('wp@c4'), 6000), await text(page));
-  await page.locator('.drill .info .b.main').click();
-  await settles(async () => (await phase(page)) === 'finished', 6000);
-  check('with help the line does not move on: it is back tomorrow', (await text(page)).replace(/\s+/g, ' ').includes('0 su 1. Torna domani 1 linea.'), await text(page));
-  await page.close();
-  await context.close();
+  check('a move on the board narrows the list', await settles(async () => (await catIs(page, 'board')) === 'e2e4' && (await rowCount(page)) < 149 && (await rowCount(page)) > 5), `${await catIs(page, 'board')} ${await rowCount(page)}`);
+  await clickMove(page, 'c7', 'c5');
+  check('…a second one narrows it more', await settles(async () => (await catIs(page, 'board')) === 'e2e4-c7c5' && (await families(page)).includes('Sicilian Defense') && (await rowCount(page)) <= 8), `${await rowCount(page)} ${(await families(page)).join(' ')}`);
+  check('…and it says from which position', (await page.locator('.catalogue .from').innerText()).includes('1. e4 c5'), await page.locator('.catalogue .from').innerText());
+  await page.screenshot({ path: `${SHOTS}/catalogo-posizione.png` });
+  // The arrows belong to the board while it has the focus (they move its cursor): from anywhere else they walk the moves.
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('ArrowLeft');
+  check('the left arrow takes a move back', await settles(async () => (await catIs(page, 'board')) === 'e2e4'), await catIs(page, 'board'));
+  await page.locator('.catalogue .from').getByRole('button', { name: 'Togli' }).click();
+  check('«Togli» goes back to the whole list', await settles(async () => (await page.locator('.catalogue .from').count()) === 0 && (await rowCount(page)) === 149), `${await catIs(page, 'board')} ${await rowCount(page)}`);
+  const asked_ = fake.log.filter((entry) => entry.host === 'explorer');
+  check('browsing asks Lichess next to nothing: the counts are in the catalogue', asked_.length <= 3 && asked_.every((entry) => entry.path === '/lichess'), asked_.map((entry) => entry.path + entry.query.slice(0, 40)).join(' '));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
-await group('A token without the permissions for Studies', async () => {
-  const token = fake.issueToken(['board:play', 'challenge:read', 'challenge:write']);
-  const { context, page, seen } = await openPage(browser);
-  await context.addInitScript(([k, value]) => localStorage.setItem(k, value), ['scacchi:lichess', JSON.stringify({ token, me: { id: fake.account.id, username: fake.account.username, ratings: { rapid: { rating: 1512, provisional: false } } } })]);
-  await page.goto(`${BASE}#/aperture`);
-  check('old token: the three ways work, they need no new permission', await filled(page), `${await state(page, 'mine')} ${await state(page, 'level')} ${await state(page, 'masters')}`);
-  check('old token: one line says what the permission is for, and offers to log in again', (await says(page, 'Il repertorio vive nei tuoi Studi su Lichess: serve il permesso di leggerli e scriverli.')) && (await book(page).getByRole('button', { name: 'Accedi di nuovo' }).count()) === 1);
-  check('old token: no Study is asked to Lichess', fake.calls(/\/api\/study/).length === 0);
-  await page.keyboard.press('1');
-  check('old token: Gioca works as before', await settles(async () => (await hash(page)) === '#/gioca' && (await page.locator('.go .b.main').innerText()).includes('Cerca avversario')));
+await group('The card of an opening', async () => {
+  const { page, seen } = await browse();
+  await type(page, 'najdorf');
+  await page.locator('.catalogue .row .open').first().click();
+  check('a row opens its card, and the address says which', await settles(async () => (await hash(page)) === `#/aperture/scheda/${NAJDORF}` && (await catIs(page, 'card')) === NAJDORF), await hash(page));
+  check('the Italian name, large, with the English one below', (await card(page).locator('h2').innerText()) === 'Difesa Siciliana' && (await card(page).innerText()).includes('Sicilian Defense') && (await card(page).innerText()).includes('B90'));
+  check('the board shows the line', await settles(async () => (await catIs(page, 'board')) === NAJDORF));
+  await card(page).locator('.mv button').nth(1).click();
+  check('a move of the line takes the board there', await settles(async () => (await catIs(page, 'board')) === 'e2e4-c7c5'), await catIs(page, 'board'));
+  await page.keyboard.press('ArrowRight');
+  check('…and the arrows walk along it', await settles(async () => (await catIs(page, 'board')) === 'e2e4-c7c5-g1f3'), await catIs(page, 'board'));
+  const ideas = await card(page).locator('.ideas').innerText();
+  check('the ideas: what White wants, what Black wants, the typical mistake, and who describes it so', /Il Bianco\./.test(ideas) && /Il Nero\./.test(ideas) && /L’errore tipico\./.test(ideas) && (await card(page).locator('.ideas a[href*="wikibooks.org"], .ideas a[href*="wikipedia.org"]').count()) > 0, ideas.slice(0, 200));
+  const games = card(page).locator('.games a');
+  check('my games with it, each a link to Rivedi', (await games.count()) > 0 && /#\/rivedi\/\w+/.test(await games.first().getAttribute('href')), String(await games.count()));
+  check('its variations, only those in view drawn', (await card(page).locator('.lines h3').innerText()).includes('400') && (await card(page).locator('.vars a').count()) < 60, await card(page).locator('.lines h3').innerText());
+  await page.screenshot({ path: `${SHOTS}/catalogo-scheda.png` });
+  await card(page).getByRole('link', { name: /Io, il mio livello, i maestri/ }).click();
+  check('from the card to the three ways, on that position', (await settles(async () => /^#\/aperture\/(bianco|nero)\/e2e4-c7c5-g1f3$/.test(await hash(page)))) && (await filled(page)), await hash(page));
+  await page.getByRole('link', { name: 'Catalogo' }).first().click();
+  check('…and back to a card of the catalogue', await settles(async () => (await hash(page)).startsWith('#/aperture/scheda/') && (await card(page).count()) === 1), await hash(page));
+
+  // An opening nobody wrote about has no ideas: nothing is made up for it.
+  await to(page, '#/aperture/scheda/a2a3');
+  check('an opening without a text of ours shows none', (await settles(async () => (await catIs(page, 'card')) === 'a2a3')) && (await card(page).locator('.ideas').count()) === 0);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('Stars, how far I am, and groups of mine', async () => {
+  const { page, seen } = await browse();
+  await to(page, `#/aperture/scheda/${NAJDORF}`);
+  await settles(async () => (await catIs(page, 'card')) === NAJDORF);
+  const fav = card(page).getByRole('button', { name: 'Preferita' });
+  await fav.click();
+  check('the star makes it a favourite, from the card too', await settles(async () => (await fav.getAttribute('aria-pressed')) === 'true'));
+  await card(page).getByRole('button', { name: 'Da studiare' }).click();
+  await to(page, '#/aperture');
+  await settles(async () => (await card(page).count()) === 0);
+  check('the tabs count it', (await settles(async () => (await tabCount(page, 'Preferite')) === 1)) && (await tabCount(page, 'Da studiare')) === 1, `${await tabCount(page, 'Preferite')} ${await tabCount(page, 'Da studiare')}`);
+  await tab(page, 'Da studiare').click();
+  check('«Da studiare» lists it', (await rowsAre(page, 1)) && (await families(page))[0] === 'Sicilian Defense');
+
+  // A group of mine.
+  await page.locator('.catalogue .tab.add').click();
+  const naming = page.getByRole('textbox', { name: 'Nome del gruppo' });
+  await naming.fill('Contro 1. e4');
+  await naming.press('Enter');
+  check('a group of mine is made by naming it', await settles(() => tab(page, 'Contro 1. e4').isVisible()));
+  check('…and it says how to fill it', await says(page, '«Contro 1. e4» è vuoto.'));
+  await page.locator('.catalogue .tab.add').click();
+  await page.getByRole('textbox', { name: 'Nome del gruppo' }).fill('contro 1. e4');
+  check('the same name twice is refused, and it says why', await settles(async () => ((await page.locator('.catalogue .problem').count()) === 1 ? (await page.locator('.catalogue .problem').innerText()).length > 5 : false)), await page.locator('.catalogue .problem').innerText().catch(() => 'nothing said'));
+  await page.getByRole('textbox', { name: 'Nome del gruppo' }).press('Escape');
+  await to(page, `#/aperture/scheda/${NAJDORF}`);
+  await settles(async () => (await card(page).count()) === 1);
+  await card(page).locator('.groups').getByRole('button', { name: 'Contro 1. e4' }).click();
+  await to(page, '#/aperture/scheda/e2e4-c7c6');
+  await settles(async () => (await catIs(page, 'card')) === 'e2e4-c7c6');
+  await card(page).locator('.groups').getByRole('button', { name: 'Contro 1. e4' }).click();
+  await card(page).getByRole('button', { name: 'In corso' }).click();
+  await to(page, '#/aperture');
+  await tab(page, 'Contro 1. e4').click();
+  check('an opening is put in a group from its card; the group lists them', (await rowsAre(page, 2)) && (await families(page)).sort().join() === 'Caro-Kann Defense,Sicilian Defense', (await families(page)).join(' '));
+  await page.screenshot({ path: `${SHOTS}/catalogo-gruppo.png` });
+
+  await page.getByRole('button', { name: 'Rinomina il gruppo' }).click();
+  await page.getByRole('textbox', { name: 'Nuovo nome del gruppo' }).fill('Risposte a e4');
+  await page.getByRole('button', { name: 'Salva' }).click();
+  check('a group is renamed', await settles(async () => (await tab(page, 'Risposte a e4').isVisible()) && (await tab(page, 'Contro 1. e4').count()) === 0));
+
+  // What is kept is kept in this browser, for this account.
+  const kept = await shelfOf(page);
+  check('all of it is kept in this browser, for this account', kept?.stars.join() === 'Sicilian Defense' && kept.status['Sicilian Defense'] === 'todo' && kept.status['Caro-Kann Defense'] === 'doing' && kept.groups.length === 1 && kept.groups[0].members.length === 2, JSON.stringify(kept)?.slice(0, 300));
+  await page.reload();
+  await catReady(page);
+  check('after a reload it is all there', (await settles(async () => (await tabCount(page, 'Preferite')) === 1 && (await tabCount(page, 'In corso')) === 1)) && (await tab(page, 'Risposte a e4').isVisible()));
+  check('nothing of this went to Lichess', fake.log.every((entry) => !entry.path.includes('/study')), fake.log.filter((entry) => entry.path.includes('/study')).map((entry) => entry.path).join(' '));
+
+  await tab(page, 'Risposte a e4').click();
+  await page.getByRole('button', { name: 'Elimina il gruppo' }).click();
+  check('deleting a group asks first', (await says(page, 'Elimino «Risposte a e4»? Le aperture restano nel catalogo.')) && (await tab(page, 'Risposte a e4').isVisible()));
+  await page.getByRole('button', { name: 'Elimina davvero' }).click();
+  check('…and then it is gone, the openings are not', await settles(async () => (await tab(page, 'Risposte a e4').count()) === 0 && (await tabCount(page, 'Preferite')) === 1 && (await tabCount(page, 'In corso')) === 1));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('Studying a line to its end', async () => {
+  const { page, seen } = await browse();
+  await to(page, '#/aperture/scheda/e2e4-c7c6-d2d4-d7d5');
+  await settles(async () => (await catIs(page, 'card')) === 'e2e4-c7c6-d2d4-d7d5');
+  check('the card says which side I would study it with', (await card(page).getAttribute('data-side')) === 'black');
+  await card(page).getByRole('link', { name: 'Studia questa linea' }).click();
+  check('«Studia questa linea» opens the study, and the address says which line', await settles(async () => (await hash(page)) === '#/aperture/studia/nero/e2e4-c7c6-d2d4-d7d5' && (await studying(page).count()) === 1), await hash(page));
+  check('first the line is shown', await settles(async () => (await studyIs(page, 'phase')) === 'watch', 12000), await studyIs(page, 'phase'));
+  const shown = (await studyIs(page, 'line')).split('-');
+  const lengthened = fake.log.filter((entry) => entry.host === 'explorer' && entry.path === '/masters');
+  check('the line is made longer with the moves the masters play most, asked one at a time', shown.length > 4 && shown.length <= 16 && shown.slice(0, 4).join('-') === 'e2e4-c7c6-d2d4-d7d5' && lengthened.length >= shown.length - 4 && fake.overlaps === 0, `${shown.join('-')} // ${lengthened.length} asked`);
+  check('…and each added move is the one the masters play most there', shown.slice(4).every((uci, i) => masters(shown.slice(0, 4 + i).join(',')).moves[0].uci === uci), shown.join('-'));
+  await page.screenshot({ path: `${SHOTS}/catalogo-studio-guarda.png` });
+
+  // My first move is 1... c6. Another one is not «wrong».
+  const line = await playLine(page, { slipAt: 1, slip: 'e7e5' });
+  check('another move is not called wrong: «In questa linea si gioca altro»', Number(await studyIs(page, 'slips')) === 1);
+  check('the line is played to its end: my moves by hand, the opponent answers by itself', (await settles(async () => (await studyIs(page, 'phase')) === 'done', 8000)) && Number(await studyIs(page, 'ply')) === line.length, `${await studyIs(page, 'phase')} ${await studyIs(page, 'ply')}/${line.length}`);
+  check('the board is at the end of the line', (await pieces(page)).length > 0);
+  check('it says how it went and when it comes back', await says(page, 'Finita, con un inciampo.'), await studying(page).locator('.say').innerText());
+  const kept = await shelfOf(page);
+  // The line keeps the name it has in the catalogue: the moves added by the masters may change, its place in the calendar must not.
+  const progress = kept?.progress.black['e2e4 c7c6 d2d4 d7d5'];
+  check('the line is in the calendar, and its opening is «In corso»', line.length > 4 && progress?.tries === 1 && kept.status['Caro-Kann Defense'] === 'doing', JSON.stringify(kept)?.slice(0, 300));
+  await page.screenshot({ path: `${SHOTS}/catalogo-studio-finita.png` });
+
+  // Once more, without slips; beside, the other answers the opponent had.
+  await studying(page).getByRole('button', { name: 'Ancora una volta' }).click();
+  await settles(async () => (await studyIs(page, 'phase')) === 'play');
+  check('while I play, beside: the other answers the opponent had, by name', await settles(async () => (await studying(page).locator('.others, .side').innerText().catch(() => '')).includes('poteva giocare') || (await says(page, 'poteva giocare')), 6000));
+  await page.screenshot({ path: `${SHOTS}/catalogo-studio-gioca.png` });
+  await playLine(page);
+  check('once more, clean: «Senza errori»', (await settles(async () => (await studyIs(page, 'phase')) === 'done', 8000)) && (await says(page, 'Senza errori.')), await studying(page).locator('.say').innerText());
+  check('«Mostrami la mossa» was never needed, and is there', (await studying(page).getByRole('button', { name: 'Mostrami la mossa' }).count()) <= 1);
+  await studying(page).getByRole('link', { name: 'Torna al catalogo' }).click();
+  check('back to the catalogue: the opening is among those under way', (await settles(async () => (await hash(page)) === '#/aperture' || (await hash(page)).startsWith('#/aperture/scheda/'))) && (await catReady(page)), await hash(page));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('The old repertoire comes to the catalogue, with its calendar', async () => {
+  const { page, seen } = await openPage(browser);
+  await login(page, fake, BASE);
+  // What the app of before left in this browser: the copy of a Study, its lines and their calendar.
+  const italian = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'];
+  const gambit = ['d2d4', 'd7d5', 'c2c4'];
+  await settles(async () => (await stored(page, fake.account.id, 'meta')).length >= 0);
+  await put(page, fake.account.id, 'meta', {
+    key: 'repertoire:white',
+    value: {
+      studyId: 'abcdefgh',
+      chapters: [{ id: 'chapter1', name: 'Italiana', lines: [{ ucis: italian, sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'] }], branched: false }],
+      readAt: 1,
+      pending: [{ ucis: gambit, sans: ['d4', 'd5', 'c4'] }],
+      progress: { [italian.join(' ')]: { level: 2, due: 1, learned: false, tries: 3 } },
+    },
+  });
+  await page.reload();
+  const mark = page.locator('nav[aria-label="Sezioni"] li[data-id="allenati"]');
+  check('before the catalogue is even opened, the bar says a line comes back today', await settles(async () => (await mark.innerText().catch(() => '')).includes('una linea di apertura torna oggi'), 9000), await mark.innerText().catch(() => 'no mark'));
+  await page.keyboard.press('3');
+  const entrance = page.locator('.today .ways a[data-lines]');
+  check('Allenati proposes it beside the errors', (await settles(async () => (await entrance.getAttribute('data-lines').catch(() => '')) === '1', 9000)) && (await entrance.innerText()).includes('1 linea torna oggi'), await entrance.innerText().catch(() => 'no entrance'));
+  await page.screenshot({ path: `${SHOTS}/allenati-linee.png` });
+
+  await page.keyboard.press('4');
+  await catReady(page);
+  check('the catalogue says the lines are here', await says(page, 'Le 2 linee del tuo repertorio sono qui, tra quelle «In corso».'));
+  check('their openings are «In corso»', await settles(async () => (await tabCount(page, 'In corso')) === 2), String(await tabCount(page, 'In corso')));
+  check('…and the catalogue offers the line of today', (await says(page, 'Oggi torna una linea.')) && (await page.getByRole('link', { name: 'Ripassa' }).isVisible()));
+  const kept = await shelfOf(page);
+  check('no progress was lost', kept?.lines.length === 2 && kept.progress.white[italian.join(' ')]?.tries === 3 && kept.progress.white[italian.join(' ')]?.level === 2 && kept.status['Italian Game'] === 'doing' && kept.status["Queen's Gambit"] === 'doing', JSON.stringify(kept)?.slice(0, 400));
+  check('nothing was asked to Lichess about Studies', fake.log.every((entry) => !entry.path.includes('/study')));
+
+  await page.getByRole('link', { name: 'Ripassa' }).click();
+  check('«Ripassa» opens the line of today', await settles(async () => (await hash(page)) === '#/aperture/ripasso' && (await studyIs(page, 'line').catch(() => '')) === italian.join('-'), 9000), `${await hash(page)} ${await studyIs(page, 'line').catch(() => '')}`);
+  // The first move is made at once, while the catalogue is still fading: it belongs to the line, not to the catalogue.
+  await playLine(page);
+  check('played to its end', await settles(async () => (await studyIs(page, 'phase')) === 'done', 8000));
+  check('a move made while the catalogue faded was the line\'s, not the catalogue\'s', (await hash(page)) === '#/aperture/ripasso', await hash(page));
+  await studying(page).getByRole('button', { name: 'Fine' }).click();
+  check('the review ends, and sends to Allenati', (await says(page, 'Una linea ripassata.')) && (await page.getByRole('link', { name: 'Allenati' }).last().isVisible()));
+  const after = (await shelfOf(page))?.progress.white[italian.join(' ')];
+  check('the line moved on in the calendar: one more try, a later day', after?.tries === 4 && after.level === 3 && after.due > 1, JSON.stringify(after));
+  check('the mark on the bar is gone', await settles(async () => !(await mark.innerText()).includes('torna oggi')), await mark.innerText());
+  await page.reload();
+  await page.keyboard.press('4');
+  await catReady(page);
+  await sleep(800);
+  check('after a reload the lines are not announced again', !(await page.getByText('del tuo repertorio sono qui').count()) && (await tabCount(page, 'In corso')) === 2);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('How much it is played at my level', async () => {
+  const { page, seen } = await browse();
+  await tab(page, 'Tutte').click();
+  await rowsAre(page, 149);
+  const before = fake.log.filter((entry) => entry.host === 'explorer').length;
+  await page.getByRole('radio', { name: 'Il mio livello' }).click();
+  check('the counts of my level are asked only when I choose them', await settles(async () => (await catIs(page, 'level')) === 'ready', 30000), await catIs(page, 'level'));
+  const asked_ = fake.log.slice(0).filter((entry) => entry.host === 'explorer').slice(before);
+  check('…a few positions, one at a time', asked_.length > 0 && asked_.length <= 24 && asked_.every((entry) => entry.path === '/lichess') && fake.overlaps === 0, `${asked_.length} asked, ${fake.overlaps} together`);
+  check('the bars are of my level now, and say so', (await page.locator('.catalogue .row .bar').first().getAttribute('aria-label')).includes('al tuo livello'), await page.locator('.catalogue .row .bar').first().getAttribute('aria-label'));
+  await page.screenshot({ path: `${SHOTS}/catalogo-livello.png` });
+  await page.reload();
+  await catReady(page);
+  await tab(page, 'Tutte').click();
+  const again_ = fake.log.length;
+  await page.getByRole('radio', { name: 'Il mio livello' }).click();
+  check('they are kept: asked again, nothing leaves', (await settles(async () => (await catIs(page, 'level')) === 'ready', 9000)) && fake.log.slice(again_).every((entry) => entry.host !== 'explorer'), fake.log.slice(again_).map((entry) => entry.path).join(' '));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+await group('429 and no network in the catalogue', async () => {
+  {
+    const { page } = await browse();
+    await sleep(1500);
+    fake.once(/GET \/lichess/, { status: 429 });
+    await page.getByRole('radio', { name: 'Il mio livello' }).click();
+    check('429: it says Lichess asks for a minute, and when it can be tried again', (await settles(async () => (await catIs(page, 'level')) === 'rate', 9000)) && (await says(page, 'Troppe richieste: Lichess chiede una pausa di un minuto.')) && (await page.getByRole('button', { name: /Riprova tra/ }).isDisabled()), await catIs(page, 'level'));
+    const during = fake.log.filter((entry) => entry.host === 'explorer').length;
+    await sleep(1500);
+    check('429: nothing more is asked meanwhile', fake.log.filter((entry) => entry.host === 'explorer').length === during);
+    check('429: the catalogue stays usable', (await type(page, 'najdorf'), await rowsAre(page, 1)));
+    await page.context().close();
+  }
+  await sleep(500);
+  {
+    const { page, seen } = await browse();
+    await sleep(1500);
+    fake.once(/GET \/lichess/, 'drop', 3);
+    await page.getByRole('radio', { name: 'Il mio livello' }).click();
+    check('no network: it says so, with a way to try again', (await settles(async () => (await catIs(page, 'level')) === 'offline', 12000)) && (await says(page, 'Senza rete non posso chiederlo a Lichess.')), await catIs(page, 'level'));
+    fake.rules.length = 0;
+    await sleep(600);
+    await page.locator('.catalogue .pop-choice').getByRole('button', { name: 'Riprova' }).click();
+    check('…and «Riprova» asks again', await settles(async () => (await catIs(page, 'level')) === 'ready', 30000), await catIs(page, 'level'));
+    check('no errors in the console', problems(seen, { network: true }).filter((line) => !/Failed to load resource|ERR_/.test(line)).length === 0, problems(seen).join(' | '));
+  }
+});
+
+await group('A game going on before Aperture is ever opened: not even the list is loaded', async () => {
+  const { page, seen } = await openPage(browser);
+  await login(page, fake, BASE);
+  const g = fake.startGame({ color: 'white', source: 'friend', moves: [] });
+  await settles(async () => (await page.locator(`[data-game="${g.id}"]`).count()) === 1, 8000);
+  const hits = app.hits.length;
+  await page.keyboard.press('4');
+  check('during a game: the catalogue is a quiet screen', (await says(page, 'Torna disponibile a fine partita')) && (await page.locator('.zone.ways, .zone.catalogue, .zone.study').count()) === 0);
+  await to(page, '#/aperture/scheda/e2e4-c7c5');
+  await sleep(800);
+  check('…its list, its search and its texts were not even loaded', app.hits.slice(hits).every((path) => !/catalogue|ideas/.test(path)), app.hits.slice(hits).join(' '));
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('siciliana');
+  await sleep(500);
+  check('…and Ctrl+K finds no opening', (await page.getByRole('dialog', { name: 'Cerca comandi' }).innerText()).includes('Siciliana') === false, await page.getByRole('dialog', { name: 'Cerca comandi' }).innerText().catch(() => ''));
+  await page.keyboard.press('Escape');
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  await page.keyboard.press('4');
+  check('after the game the catalogue opens', (await settles(async () => (await hash(page)) === '#/aperture')) && (await catReady(page)));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
@@ -463,16 +635,16 @@ await group('A game begins while I look at openings', async () => {
   await filled(page);
   const g = fake.startGame({ color: 'white', source: 'friend', moves: [] });
   check('a game begins: it takes the screen', await settles(async () => (await hash(page)) === '#/gioca' && (await page.locator(`[data-game="${g.id}"]`).count()) === 1, 8000), await hash(page));
-  check('a game begins: the columns are gone', await settles(async () => (await page.locator('.zone.ways, .zone.drill').count()) === 0));
+  check('a game begins: the columns are gone', await settles(async () => (await page.locator('.zone.ways, .zone.catalogue, .zone.study').count()) === 0));
   const mark = fake.log.length;
   await page.keyboard.press('4');
-  check('during a game: Aperture is a quiet screen', (await says(page, 'Torna disponibile a fine partita')) && (await page.locator('.zone.ways, .zone.drill').count()) === 0);
-  for (const where of ['#/aperture/bianco/e2e4', '#/aperture/repertorio/bianco']) {
+  check('during a game: Aperture is a quiet screen', (await says(page, 'Torna disponibile a fine partita')) && (await page.locator('.zone.ways, .zone.catalogue, .zone.study').count()) === 0);
+  for (const where of ['#/aperture', '#/aperture/bianco/e2e4', `#/aperture/scheda/${NAJDORF}`, '#/aperture/studia/nero/e2e4-c7c5', '#/aperture/ripasso', '#/aperture/repertorio/bianco']) {
     await to(page, where);
     await sleep(500);
-    check(`during a game: ${where} does not open`, (await page.locator('.zone.ways, .zone.drill').count()) === 0 && (await says(page, 'Torna disponibile a fine partita')));
+    check(`during a game: ${where} does not open`, (await page.locator('.zone.ways, .zone.catalogue, .zone.study').count()) === 0 && (await says(page, 'Torna disponibile a fine partita')));
   }
-  check('during a game: no opening and no Study is asked', fake.log.slice(mark).every((entry) => entry.host !== 'explorer' && !entry.path.includes('/study')), fake.log.slice(mark).map((entry) => entry.path).join(' '));
+  check('during a game: no opening is asked', fake.log.slice(mark).every((entry) => entry.host !== 'explorer'), fake.log.slice(mark).map((entry) => entry.path).join(' '));
   await page.getByRole('link', { name: 'Torna alla partita' }).click();
   await settles(async () => (await page.locator(`[data-game="${g.id}"]`).count()) === 1);
   fake.opponent(g.id).resign();
@@ -489,14 +661,15 @@ await group('A game begins while I look at openings', async () => {
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
+
 await group('429 and no network in Aperture', async () => {
   fake.keepAlive = 100;
   const { page, seen } = await openPage(browser);
   await page.clock.install();
   await login(page, fake, BASE);
   fake.once(/GET \/lichess/, { status: 429 });
-  await page.keyboard.press('4');
-  await settles(async () => (await hash(page)) === '#/aperture');
+  await to(page, '#/aperture/bianco');
+  await settles(async () => (await hash(page)) === '#/aperture/bianco');
   check('429: the columns say Lichess asks for a minute', await settles(async () => (await state(page, 'level')) === 'rate' && (await head(page, 'level')).includes('Troppe richieste: riprovo tra un minuto'), 8000), await head(page, 'level'));
   check('429: every column waits, none is asked meanwhile', await settles(async () => (await state(page, 'masters')) === 'rate' && (await state(page, 'mine')) === 'rate'), `${await state(page, 'masters')} ${await state(page, 'mine')}`);
   await page.screenshot({ path: `${SHOTS}/aperture-429.png` });
@@ -529,7 +702,7 @@ await group('No network in Aperture: what fails is not asked again at once', asy
   const base = cutOnes();
   // The masters do not answer at all, for the column and for the search of where I leave them.
   fake.once(/GET \/masters/, 'drop', 400);
-  await page.keyboard.press('4');
+  await to(page, '#/aperture/bianco');
   check('the masters do not answer: the column says so', await settles(async () => (await state(page, 'masters')) === 'offline' && (await head(page, 'masters')).includes('Senza rete: riprovo da solo'), 12000), await head(page, 'masters').catch(() => ''));
   await sleep(2000);
   const cut = cutOnes() - base;
@@ -548,6 +721,12 @@ await group('Aperture in the demo, without an account', async () => {
   check('demo: the opening has its name', (await page.locator('.ways .name').innerText()) === masters('e2e4,e7e5,g1f3').opening.name, await page.locator('.ways .name').innerText());
   check('demo: it says the numbers of my level are example ones', await says(page, 'Nella demo i numeri del mio livello sono d’esempio.'));
   check('demo: the search for where I leave the masters ends, and says what it found', await settles(async () => ['found', 'none'].includes(await zone(page).getAttribute('data-search')), 15000), await zone(page).getAttribute('data-search'));
+  await to(page, '#/aperture');
+  check('demo: the catalogue opens, with what the example games suggest', (await catReady(page)) && (await settles(async () => (await catIs(page, 'counted')) === 'true' && (await rowCount(page)) > 0, 9000)), `${await catIs(page, 'counted')} ${await rowCount(page)}`);
+  await to(page, '#/aperture/studia/bianco/e2e4-e7e5-g1f3-b8c6-f1c4');
+  await playLine(page);
+  check('demo: a line is studied to its end', await settles(async () => (await studyIs(page, 'phase')) === 'done', 8000), await studyIs(page, 'phase'));
+  check('demo: what I keep is kept for the demo, not for an account', (await shelfOf(page, 'demo'))?.status['Italian Game'] === 'doing', JSON.stringify(await shelfOf(page, 'demo'))?.slice(0, 200));
   check('demo: no request leaves the browser', fake.log.length === 0, fake.log.map((entry) => entry.path).join(' '));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
@@ -555,16 +734,23 @@ await group('Aperture in the demo, without an account', async () => {
 await group('Sizes', async () => {
   for (const [w, h] of SIZES) {
     const { page, seen } = await openPage(browser, { viewport: { width: w, height: h } });
+    const wide = w / h > 1.5;
+    const shot = [[2560, 1080], [3440, 1440], [1920, 1080], [1720, 1080], [1366, 768], [390, 844]].some(([sw, sh]) => sw === w && sh === h);
+    const oneScreen = async (name) => {
+      if (wide) check(`${name} ${w}×${h}: everything on one screen`, await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1));
+    };
+    const look = async (name, file) => {
+      await sleep(700);
+      reportLayout(name, w, h, await measureLayout(page));
+      await oneScreen(name);
+      if (shot) await page.screenshot({ path: `${SHOTS}/${file}-${w}x${h}.png`, fullPage: w < 500 });
+    };
+
+    // The three ways.
     await page.goto(`${BASE}?demo#/aperture/bianco/e2e4-e7e5-g1f3`);
     await filled(page);
     await settles(async () => ['found', 'none'].includes(await zone(page).getAttribute('data-search')), 15000);
-    await sleep(900);
-    reportLayout('ways', w, h, await measureLayout(page));
-    const wide = w / h > 1.5;
-    if (wide) check(`ways ${w}×${h}: everything on one screen`, await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1));
-    const shot = [2560, 1720, 1366, 390].includes(w) && [1080, 768, 844].includes(h);
-    if (shot) await page.screenshot({ path: `${SHOTS}/aperture-${w}x${h}.png`, fullPage: w < 500 });
-
+    await look('ways', 'aperture');
     // A step: the board moves a piece, nothing else moves.
     await page.locator('.ways .row a.move').first().click();
     await sleep(120);
@@ -572,28 +758,38 @@ await group('Sizes', async () => {
     check(`ways ${w}×${h}: a step animates transform and opacity only`, props.every((prop) => prop === 'transform' || prop === 'opacity'), props.join(' '));
     await filled(page);
 
-    // The repertoire and its training.
-    await settles(async () => ['none', 'ready'].includes(await bookState(page)), 8000);
-    if ((await bookState(page)) === 'none') {
-      await book(page).getByRole('button', { name: 'Crea lo Studio del Bianco' }).click();
-      await settles(async () => (await bookState(page)) === 'ready', 8000);
-    }
-    await book(page).getByRole('button', { name: 'Aggiungi al repertorio' }).click();
-    await settles(async () => (await bookText(page)).includes('Questa linea è nel repertorio.'), 8000);
-    await sleep(400);
-    reportLayout('ways, with a repertoire', w, h, await measureLayout(page));
-    await to(page, '#/aperture/repertorio/bianco');
-    await settles(async () => (await page.locator('.zone.right.drill').getAttribute('data-drill')) === 'mine', 8000);
-    await sleep(1000);
-    reportLayout('drill', w, h, await measureLayout(page));
-    if (wide) check(`drill ${w}×${h}: everything on one screen`, await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1));
-    if (shot) await page.screenshot({ path: `${SHOTS}/aperture-allena-${w}x${h}.png`, fullPage: w < 500 });
+    // The catalogue: the list, what my games suggest, a card.
+    await to(page, '#/aperture');
+    await catReady(page);
+    await settles(async () => (await catIs(page, 'counted')) === 'true', 9000);
+    await look('catalogue', 'catalogo');
+    await tab(page, 'Tutte').click();
+    await rowsAre(page, 149);
+    await look('catalogue, all', 'catalogo-tutte');
+    await to(page, `#/aperture/scheda/${NAJDORF}`);
+    await settles(async () => (await catIs(page, 'card')) === NAJDORF);
+    await look('card', 'catalogo-scheda');
+
+    // A line: shown, played, finished.
+    await card(page).getByRole('link', { name: 'Studia questa linea' }).click();
+    await settles(async () => (await studyIs(page, 'phase')) === 'watch', 12000);
+    await look('study, watching', 'catalogo-studio');
+    await studying(page).getByRole('button', { name: 'Tocca a me' }).click();
+    await settles(async () => (await studyIs(page, 'phase')) === 'play' && (await studyIs(page, 'turn')) === 'mine', 6000);
+    const line = (await studyIs(page, 'line')).split('-');
+    await clickMove(page, ...squares(line[1]));
+    await settles(async () => Number(await studyIs(page, 'ply')) >= 3 && (await studyIs(page, 'turn')) === 'mine', 6000);
+    const moving = await animatedProps(page);
+    check(`study ${w}×${h}: a move animates transform and opacity only`, moving.every((prop) => prop === 'transform' || prop === 'opacity'), moving.join(' '));
+    await look('study, playing', 'catalogo-studio-gioca');
+    await playLine(page);
+    await settles(async () => (await studyIs(page, 'phase')) === 'done', 8000);
+    await look('study, finished', 'catalogo-studio-finita');
     check(`${w}×${h}: no errors in the console`, problems(seen).length === 0, problems(seen).join(' | '));
     await page.context().close();
   }
 });
 
-await browser.close();
 await app.close();
 await fake.close();
 console.log(failed() ? `\n${failed()} check(s) failed` : '\nAll checks passed');

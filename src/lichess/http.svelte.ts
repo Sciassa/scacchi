@@ -91,12 +91,18 @@ export interface RequestOptions {
   readonly signal?: AbortSignal;
   /** Anything but playing must say what it is for. */
   readonly purpose?: Purpose;
+  /**
+   * Sent without the token: for what Lichess gives to anyone (the rounds of a
+   * public broadcast). With a token it would ask that token for a permission.
+   */
+  readonly anonymous?: boolean;
 }
 
 interface Job {
   readonly url: string;
   readonly init: RequestInit;
   readonly host: Host;
+  readonly anonymous: boolean;
   readonly timeout: number;
   readonly rank: number;
   readonly purpose: Purpose;
@@ -191,6 +197,7 @@ function jobOf(path: string, options: RequestOptions, rest: Pick<Job, 'resolve' 
   return {
     url: addressOf(path, host, options.query),
     host,
+    anonymous: options.anonymous === true,
     init: {
       method: options.method ?? 'GET',
       headers: {
@@ -271,6 +278,7 @@ export function slot<T>(work: () => Promise<T>, priority: Priority = 'rest'): Pr
     enqueue({
       url: '',
       host: 'lichess',
+      anonymous: false,
       init: { method: 'POST' },
       timeout: TIMEOUT,
       rank: RANK[priority],
@@ -314,11 +322,11 @@ async function run(job: Job): Promise<void> {
   try {
     // A game may have started while this waited for its turn.
     if (!mayAsk(job.purpose)) throw new LichessError('forbidden', 0);
-    const response = await send(job.url, { ...job.init, headers: { ...(job.init.headers as Record<string, string>), ...authorization(job.host) }, signal: abort.signal });
+    const response = await send(job.url, { ...job.init, headers: { ...(job.init.headers as Record<string, string>), ...(job.anonymous ? {} : authorization(job.host)) }, signal: abort.signal });
     if (response.status === 429) {
       startPause();
       job.reject(new LichessError('rate', 429));
-    } else if (response.status === 401) {
+    } else if (response.status === 401 && !job.anonymous) {
       job.reject(new LichessError('auth', 401));
       // Only Lichess itself decides that the token is dead.
       if (job.host === 'lichess') session.unauthorized();

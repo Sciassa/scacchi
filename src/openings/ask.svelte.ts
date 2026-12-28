@@ -10,11 +10,11 @@ import { who } from '../lichess/who.svelte';
 import { onGamesStored } from '../review/archive.svelte';
 import { recall, remember, table } from '../store/db';
 import { detachment, groupsAround, mostPlayed, readAnswer, SOURCES, type Answer, type Detachment, type OpeningName, type Source } from './explorer';
-import type { Color } from './repertoire';
+import type { Color } from './lines';
 
 const DAY = 86_400_000;
 /** How long an answer is believed. Mine also ends when new games of mine are stored. */
-const KEEP: Readonly<Record<Source, number>> = { masters: 30 * DAY, level: 7 * DAY, mine: DAY / 2 };
+const KEEP: Readonly<Record<Source, number>> = { masters: 30 * DAY, level: 30 * DAY, mine: DAY / 2 };
 const SPEEDS = 'rapid,classical';
 
 interface Kept {
@@ -297,9 +297,13 @@ export const search: {
 let searching: AbortController | null = null;
 
 function stopSearch(): void {
+  // Whether a search is going on is asked to `searching`, not to `search.state`: this is also called
+  // while a screen is taken away, and there Svelte answers with the state of a moment before. Reading
+  // it, a search just begun was cut and left «looking» for ever.
+  const going = searching !== null;
   searching?.abort();
   searching = null;
-  if (search.state === 'looking') {
+  if (going) {
     search.state = 'idle';
     search.key = '';
   }

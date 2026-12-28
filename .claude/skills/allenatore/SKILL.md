@@ -1,6 +1,6 @@
 ---
 name: allenatore
-description: Logica di Allenati e Aperture con i soli dati di Lichess: esercizi dai miei errori, ripetizione nel tempo, puzzle sui temi deboli, etichette che si guadagnano, finali con la tablebase, analisi del tempo, aperture a tre vie e repertorio negli Studi. Da usare per le sezioni Allenati e Aperture.
+description: Logica di Allenati e Aperture con i soli dati di Lichess: esercizi dai miei errori, ripetizione nel tempo, puzzle sui temi deboli, etichette che si guadagnano, finali con la tablebase, analisi del tempo, catalogo delle aperture, studio delle linee e aperture a tre vie. Da usare per le sezioni Allenati e Aperture.
 ---
 
 # Allenatore
@@ -89,11 +89,17 @@ La stessa posizione in tre colonne: **io** (`/player`), **i giocatori del mio li
 - L'ordine delle richieste è fisso (livello, maestri, io) e quello delle righe non dipende da chi risponde prima. Una mossa giocata non è mai «0%»: sotto l'uno per cento si scrive «<1%».
 - Da una partita in Rivedi, «Rivedi l'apertura» porta qui alla posizione in cui finisce l'apertura che Lichess le dà (`opening.ply`), dal mio lato.
 
-## Repertorio
+## Catalogo delle aperture
 
-- Uno **Studio privato su Lichess per colore**, creato solo dopo il sì dell'utente. Fino a 64 capitoli: se non c'è posto lo si dice.
-- Lo Studio è la verità. In locale resta una copia per usarlo senza rete, più gli intervalli di ripetizione.
-- **Prima di scrivere si rilegge lo Studio.** Se è cambiato su Lichess si mostra la differenza e si chiede. Non si cancella mai nulla da soli.
-- Allenamento: l'app gioca le mosse avversarie del repertorio, io rispondo. Si ripetono solo i rami sbagliati, con gli stessi intervalli degli errori. Una linea giusta al primo incontro è nota e non torna da sola; un'altra mossa del mio stesso repertorio non è un errore; una mossa fuori dal repertorio non è mai «sbagliata»: «Nel tuo repertorio qui c'è un'altra mossa».
-- Scrittura (`src/openings/repertoire.ts`, `planWrite`, con test): una linea nuova è un capitolo nuovo; una linea che ne allunga una già scritta riscrive quel capitolo, ma solo se non ha varianti. Una scrittura rimasta senza risposta aspetta in locale, e prima di riprovare si rilegge lo Studio: ciò che era arrivato non si scrive due volte.
-- Se lo Studio non c'è più su Lichess lo si dice, le linee restano in locale, e lo si ricrea solo dopo un altro sì.
+Aperture si apre sul catalogo (`#/aperture`): le 3.865 aperture con nome di `lichess-org/chess-openings` (CC0), raccolte in 149 famiglie. **Gli Studi di Lichess non si usano più**: niente si legge o si scrive lì, e l'accesso non ne chiede i permessi.
+
+- **Dati.** `tools/openings.mjs` scrive `src/openings/data/catalogue.json`: codice ECO, nome, mosse e, dove ci sono, le partite dei maestri dall'esploratore, con la data del conto. Si carica solo entrando in Aperture, nel worker.
+- **Nomi.** Italiani per tutte le famiglie e per le varianti con un nome affermato (`italian.ts`), con l'inglese sotto; il resto resta in inglese. Mai tradurre a orecchio una variante.
+- **Trovare.** Nome italiano o inglese senza accenti, codice ECO, mosse in notazione italiana o inglese; `/` porta alla ricerca. Filtri: Bianco e Nero, prima mossa, gambetti. Una mossa sulla scacchiera restringe l'elenco alle aperture che passano da quella posizione.
+- **Popolarità.** La barra è un conto vero: partite dei maestri (dal file) o del mio livello (chieste a Lichess solo se lo scelgo, poche posizioni, tenute 30 giorni). Dove il numero manca non c'è barra. Nella demo i numeri del mio livello sono d'esempio, e lo si dice.
+- **Per te** (`foryou.ts`, con test). Tre regole sui conti delle mie partite, ognuna con il motivo e i numeri: le scelgo spesso e rendo meno che nelle altre; me le giocano contro e non le ho mai studiate; sono popolari al mio livello da una posizione che raggiungo. Con meno di tre partite si dice solo il conto. **Mai «il tuo stile è…»**, mai una causa.
+- **Organizzare** (`shelf.ts`). Preferite, stato (Da studiare, In corso, Le so), gruppi miei da creare, rinominare ed eliminare con conferma. Sta in IndexedDB per account, dentro Esporta e Importa di Aspetto. Il vecchio repertorio degli Studi entra da solo come «In corso», con il suo calendario.
+- **Scheda.** Nome, mosse da scorrere, le mie partite (verso Rivedi), varianti, «Studia questa linea», e il collegamento alle tre vie su quella posizione.
+- **Le idee.** Solo per le famiglie più giocate: che cosa vuole il Bianco, che cosa vuole il Nero, l'errore tipico. **Testi fissi** in `ideas.json`, scritti a mano da pagine aperte davvero (Wikibooks, Wikipedia) ed elencate in `FONTI.md` con il passo che sostiene ogni frase. Ogni mossa citata è rigiocata da `ideas.test.ts`. Una frase senza fonte non si scrive: se le fonti non descrivono un errore tipico, quella voce manca. Mai generare questi testi mentre si usa l'app.
+- **Studiare una linea.** Prima si guarda, poi la gioco io e l'avversario risponde da solo; accanto, le altre risposte che poteva dare e che nel catalogo hanno un nome. La linea si allunga con la mossa più giocata dai maestri. Una mossa diversa non è «sbagliata»: «In questa linea si gioca altro». «Mostrami la mossa» è un aiuto e il calendario lo conta così.
+- **Calendario.** Gli stessi intervalli degli errori (1, 3, 7, 16, 35 giorni, `train/schedule.ts`). Allenati e il segno nella barra propongono le linee di oggi insieme agli errori; il ripasso ne prende al massimo 10.

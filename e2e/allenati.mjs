@@ -191,7 +191,7 @@ await group('Today', async () => {
   const size = Number(/(\d+)\s+posizion/.exec(text)?.[1]);
   check('one proposal: the session of today, at most 15 positions, about ten minutes', size > 0 && size <= 15 && /circa \d+ minuti/.test(text), text.slice(0, 120));
   check('one button: Comincia', (await page.locator('.today .b.main').innerText()).trim() === 'Comincia' && (await page.locator('.today .b.main').count()) === 1);
-  check('the three ways in, and where the time goes, below and quieter', (await page.locator('.today .ways a').allInnerTexts()).map((t) => t.split('\n')[0]).join() === 'I miei errori,Puzzle di Lichess,Finali perfetti,Dove perdo tempo');
+  check('the ways in (errors, puzzles, endings, the lines of my openings) and where the time goes, below and quieter', (await page.locator('.today .ways a').allInnerTexts()).map((t) => t.split('\n')[0]).join() === 'I miei errori,Le mie aperture,Puzzle di Lichess,Finali perfetti,Dove perdo tempo', (await page.locator('.today .ways a').allInnerTexts()).join('|'));
   check('new errors of mine first, then puzzles of Lichess', await settles(async () => /5 errori nuovi, 10 puzzle di Lichess/.test(await how(page)), 9000), await how(page));
   check('the dashboard of the last 30 days is asked once', fake.calls(/GET \/api\/puzzle\/dashboard\/30$/).length === 1);
   const batch = fake.calls(/GET \/api\/puzzle\/batch\//);

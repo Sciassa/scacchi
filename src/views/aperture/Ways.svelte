@@ -4,6 +4,7 @@
    * the masters. The same move stands on the same row, so the comparison is
    * one glance across. Everything is a count of games from the explorer of
    * Lichess; "Ti stacchi qui" compares two of those counts and says no more.
+   * Reached from the card of an opening in the catalogue, and it leads back there.
    */
   import type { NormalMove } from 'chessops/types';
   import { untrack } from 'svelte';
@@ -13,14 +14,16 @@
   import { LichessError } from '../../lichess/http.svelte';
   import { inDemo } from '../../lichess/who.svelte';
   import { again, findDetachment, gamesAt, look, myGroups, search, SEARCH_PLIES, ways, type Column } from '../../openings/ask.svelte';
-  import { addLine, answer, books, createStudy, flushPending, linesOf, recreateStudy, refresh, studiesAllowed, studyUrl } from '../../openings/book.svelte';
   import { detachment, detachmentSentence, gamesText, percent, rowsOf, showsPercent, SOURCES, spanOf, total, type MoveStat, type RecentGame, type Row, type Source } from '../../openings/explorer';
-  import { COLOR_NAME, continuations, holds, lineOf, movesText, type Color } from '../../openings/repertoire';
-  import { positionAt, restOf, uciOf } from '../../openings/route';
+  import { deepest, keysOfLine } from '../../openings/catalogue';
+  import { library, openCatalogue } from '../../openings/library.svelte';
+  import { asks, COLOR_NAME, lineOf, startsWith, type Color } from '../../openings/lines';
+  import { cardRest, positionAt, restOf, studyRest, uciOf } from '../../openings/route';
+  import { lineId } from '../../openings/shelf';
+  import { openShelf, shelves } from '../../openings/shelf.svelte';
   import { isTyping } from '../../ui/actions';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
-  import Permission from '../../ui/Permission.svelte';
   import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { go } from '../../ui/router.svelte';
@@ -168,16 +171,27 @@
   const first = $derived(search.state === 'found' ? search.found : null);
   const atFirst = $derived(first !== null && first.path.join(' ') === path.join(' '));
 
-  /* ---------- the repertoire ---------- */
-  const book = $derived(books[color]);
+  /* ---------- the catalogue: where this position belongs, and the lines I study ---------- */
   $effect(() => {
-    void refresh(color);
+    void openCatalogue().catch(() => {});
+    void openShelf();
   });
-  const lines = $derived(linesOf(color));
-  const inBook = $derived(path.length > 0 && holds(lines, path));
-  const bookMoves = $derived(path.length === 0 || inBook ? continuations(lines, path) : []);
   const openingName = $derived(ways.opening?.name ?? '');
-  const add = (): void => void addLine(color, path, openingName || movesText(sans.slice(0, 6)));
+  /** The named opening these moves have reached, as the catalogue knows it: where "Catalogo" leads back to. */
+  const named = $derived.by(() => {
+    const book = library.catalogue;
+    return book && path.length > 0 ? deepest(book, keysOfLine(path)) : null;
+  });
+  /** The lines I study with this colour, as their moves. */
+  const myLines = $derived.by(() => {
+    const now = shelves.now;
+    const ids = [...Object.keys(now.progress[color]), ...now.lines.filter((line) => line.color === color).map((line) => lineId(line.ucis))];
+    return ids.filter((id, at) => ids.indexOf(id) === at).map((id) => id.split(' '));
+  });
+  const studied = $derived(path.length > 0 && myLines.some((line) => startsWith(line, path)));
+  /** The moves from here that continue a line I study. */
+  const bookMoves = $derived(myLines.filter((line) => line.length > path.length && startsWith(line, path)).map((line) => line[path.length]!));
+  const canStudy = $derived(asks(path, color));
 
   /* ---------- the games behind a move of mine ---------- */
   let opened = $state.raw<{ uci: string; san: string; at: string } | null>(null);
@@ -220,7 +234,6 @@
   data-level={ways.level.state}
   data-masters={ways.masters.state}
   data-search={search.state}
-  data-book={book.state}
   in:zoneIn
   out:zoneOut
 >
@@ -292,77 +305,22 @@
           {/if}
         </div>
       {:else}
-        <div class="book" aria-live="polite">
-          {#if !studiesAllowed()}
-            <Permission>Il repertorio vive nei tuoi Studi su Lichess: serve il permesso di leggerli e scriverli.</Permission>
-          {:else if book.state === 'loading'}
-            <p class="soft">Leggo il repertorio…</p>
-          {:else if book.question}
-            <p class="said"><b>Lo Studio è cambiato su Lichess.</b></p>
-            {#if book.question.change.added.length > 0}
-              <p class="soft">Là c’è in più:</p>
-              <ul class="lines narrow">
-                {#each book.question.change.added.slice(0, 4) as line (line.id)}<li>{movesText(line.sans)}</li>{/each}
-              </ul>
+        <div class="book">
+          <div class="acts">
+            {#if canStudy}
+              <a class="b primary" href={hrefFor('aperture', ...studyRest(color, path))}>Studia questa linea</a>
             {/if}
-            {#if book.question.change.gone.length > 0}
-              <p class="soft">Là non c’è più:</p>
-              <ul class="lines narrow">
-                {#each book.question.change.gone.slice(0, 4) as line (line.id)}<li>{movesText(line.sans)}</li>{/each}
-              </ul>
+            <a class="b" href={hrefFor('aperture', ...cardRest(named?.ucis ?? []))}><Icon name="arrow-left" />Catalogo</a>
+          </div>
+          <p class="soft">
+            {#if studied}
+              Questa linea è tra quelle che studi col {COLOR_NAME[color]}.
+            {:else if canStudy}
+              La guardi una volta, poi la giochi tu col {COLOR_NAME[color]}: l’avversario risponde da solo.
+            {:else}
+              Gioca una linea: da qui la puoi studiare.
             {/if}
-            <p class="soft">Lo Studio è la verità: prendo quello che c’è su Lichess e aggiungo la tua linea. Non cancello niente.</p>
-            <div class="acts">
-              <button type="button" class="b primary" onclick={() => void answer(color, true)}>Prendi da Lichess e aggiungi</button>
-              <button type="button" class="b" onclick={() => void answer(color, false)}>Lascia stare</button>
-            </div>
-          {:else if book.state === 'none'}
-            <p class="soft">Il repertorio del {COLOR_NAME[color]} vive in uno Studio privato su Lichess. Lo creo solo se lo dici tu.</p>
-            <div class="acts">
-              <button type="button" class="b" disabled={book.busy} onclick={() => void createStudy(color)}><Icon name="plus" />{book.doing === 'creating' ? 'Creo lo Studio…' : `Crea lo Studio del ${COLOR_NAME[color]}`}</button>
-            </div>
-          {:else}
-            <div class="acts">
-              {#if inBook}
-                <p class="in"><Icon name="bookmark-simple-fill" />Questa linea è nel repertorio.</p>
-              {:else}
-                <button type="button" class="b" disabled={book.busy || path.length === 0} onclick={add}><Icon name="bookmark-simple" />{book.doing === 'writing' ? 'Scrivo su Lichess…' : 'Aggiungi al repertorio'}</button>
-              {/if}
-              {#if lines.length > 0}
-                <a class="b primary" href={hrefFor('aperture', 'repertorio', color === 'white' ? 'bianco' : 'nero')}>Allena il repertorio</a>
-              {/if}
-            </div>
-            <p class="soft">
-              {lines.length === 0 ? `Il repertorio del ${COLOR_NAME[color]} è vuoto: gioca una linea e aggiungila.` : lines.length === 1 ? `1 linea nel repertorio del ${COLOR_NAME[color]}.` : `${lines.length} linee nel repertorio del ${COLOR_NAME[color]}.`}
-              {#if studyUrl(color)}<a class="out" href={studyUrl(color)} target="_blank" rel="noopener noreferrer">Apri lo Studio su Lichess</a>{/if}
-            </p>
-            {#if book.pending.length > 0}
-              <p class="soft">
-                {book.pending.length === 1 ? '1 linea aspetta di essere scritta su Lichess.' : `${book.pending.length} linee aspettano di essere scritte su Lichess.`}
-                <Retry inline name="lines" busy={book.busy} onclick={() => void flushPending(color)} />
-              </p>
-            {/if}
-          {/if}
-          <!-- What is being asked to Lichess is said while it is asked: a dimmed button alone says nothing. -->
-          {#if book.doing === 'reading'}
-            <p class="soft doing">Leggo lo Studio su Lichess…</p>
-          {:else if book.doing === 'creating'}
-            <p class="soft doing">Creo lo Studio su Lichess…</p>
-          {:else if book.doing === 'writing'}
-            <p class="soft doing">Scrivo sullo Studio, su Lichess…</p>
-          {/if}
-          {#if book.said}<p class="said">{book.said}</p>{/if}
-          {#if book.problem === 'gone'}
-            <p class="said">Lo Studio non c’è più su Lichess. Le linee restano qui.</p>
-            <div class="acts">
-              <button type="button" class="b" disabled={book.busy} onclick={() => void recreateStudy(color)}><Icon name="plus" />Crea di nuovo lo Studio</button>
-            </div>
-          {:else if book.problem === 'closed'}
-            <p class="soft">Il repertorio torna disponibile a fine partita.</p>
-          {:else if book.why && !book.said}
-            <!-- Why it did not happen and what to do: in every state, also before the Study exists. -->
-            <p class="said why">{book.why}{book.state === 'ready' && lines.length > 0 ? ' Intanto uso la copia che ho qui.' : ''}</p>
-          {/if}
+          </p>
         </div>
       {/if}
     </div>
@@ -382,7 +340,7 @@
           <div class={['row', { off: here?.uci === row.uci }]} role="row" data-uci={row.uci}>
             <a class="move narrow" role="rowheader" href={hrefOf([...path, row.uci])}>
               <b>{toItalian(row.san)}</b>
-              {#if bookMoves.includes(row.uci)}<span class="mark"><Icon name="bookmark-simple-fill" /><span class="sr-only">nel repertorio</span></span>{/if}
+              {#if bookMoves.includes(row.uci)}<span class="mark"><Icon name="bookmark-simple-fill" /><span class="sr-only">in una linea che studi</span></span>{/if}
               {#if here?.uci === row.uci}<span class="tag">ti stacchi</span>{/if}
             </a>
             {#each cells as cell (cell.source)}
@@ -503,29 +461,10 @@
     flex-wrap: wrap;
     gap: var(--s2);
   }
-  .in {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: var(--hit);
-    font-weight: 560;
-  }
-  .in :global(.icon),
   .mark :global(.icon) {
     width: 1.1rem;
     height: 1.1rem;
     color: var(--board-light);
-  }
-  .out {
-    margin-left: 0.3em;
-    color: var(--ink);
-    text-underline-offset: 0.2em;
-  }
-  .lines {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 1.05rem;
   }
   .behind {
     width: 100%;

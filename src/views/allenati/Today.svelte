@@ -9,6 +9,8 @@
   import { untrack } from 'svelte';
 
   import { inDemo } from '../../lichess/who.svelte';
+  import { dueLines } from '../../openings/shelf';
+  import { openShelf, shelves } from '../../openings/shelf.svelte';
   import { allowed } from '../../play/assistance.svelte';
   import { allGames, archive } from '../../review/archive.svelte';
   import { endingsOf, FAMOUS } from '../../train/endings';
@@ -40,6 +42,12 @@
   const due = $derived(dueOnes(training.list, training.today).length);
   const fresh = $derived(newOnes(training.list).length);
   const learned = $derived(learnedOnes(training.list).length);
+  /** The lines of the openings that come back today: they share the calendar of the errors. */
+  $effect(() => {
+    void openShelf();
+  });
+  const lines = $derived(allowed('openings') && shelves.ready ? dueLines(shelves.now, training.today).length : 0);
+  const linesText = $derived(lines === 1 ? '1 linea di apertura' : `${lines} linee di apertura`);
   /** No games in this browser yet, and they are on their way or held back: not the same as nothing to do. */
   const reading = $derived(training.list.length === 0 && archive.list.length === 0 && (archive.importing || archive.problem === 'rate' || archive.problem === 'offline'));
 
@@ -67,6 +75,15 @@
       if (exercise.learned || exercise.tries === 0) continue;
       const slot = Math.max(0, exercise.due - today);
       if (slot < DAYS) counts[slot]!.count++;
+    }
+    if (allowed('openings')) {
+      for (const color of ['white', 'black'] as const) {
+        for (const progress of Object.values(shelves.now.progress[color])) {
+          if (progress.learned || progress.tries === 0) continue;
+          const slot = Math.max(0, progress.due - today);
+          if (slot < DAYS) counts[slot]!.count++;
+        }
+      }
     }
     const most = Math.max(1, ...counts.map((c) => c.count));
     return counts.map((c, i) => ({ ...c, share: c.count / most, name: i === 0 ? 'oggi' : DAY[dateOf(c.day).getDay()]!, full: i === 0 ? 'oggi' : i === 1 ? 'domani' : dateOf(c.day).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) }));
@@ -102,7 +119,7 @@
           puzzles > 0 ? (puzzles === 1 ? '1 puzzle di Lichess' : `${puzzles} puzzle di Lichess`) : '',
         ]
           .filter(Boolean)
-          .join(', ')}.
+          .join(', ')}.{lines > 0 ? ` Poi ${linesText}.` : ''}
       </p>
     {:else if reading}
       <h2 id="today-title" class="huge">Un momento.</h2>
@@ -115,6 +132,9 @@
           Leggo le tue partite da Lichess: gli esercizi nascono dai tuoi errori.
         {/if}
       </p>
+    {:else if lines > 0}
+      <h2 id="today-title" class="huge">{lines === 1 ? 'Torna una linea.' : `Tornano ${lines} linee.`}</h2>
+      <p class="how">Nessun errore in scadenza{withPuzzles ? ' e nessun puzzle pronto' : ''}. Le linee di apertura che hai studiato le rigiochi tu: l’avversario risponde da solo.</p>
     {:else}
       <h2 id="today-title" class="huge">Per oggi è tutto.</h2>
       <p class="how">Nessun errore in scadenza{withPuzzles ? ' e nessun puzzle pronto' : ''}. I prossimi arrivano dalle partite che giochi.</p>
@@ -122,6 +142,8 @@
 
     {#if size > 0}
       <a class="b primary main" href={hrefFor('allenati', 'sessione')}>Comincia</a>
+    {:else if training.ready && !reading && lines > 0}
+      <a class="b primary main" href={hrefFor('aperture', 'ripasso')}>Ripassa</a>
     {:else if training.ready}
       <a class="b primary main" href={hrefFor('gioca')}>Gioca</a>
     {:else}
@@ -133,6 +155,12 @@
         <b>I miei errori</b>
         <span class="soft">{due} in scadenza · {fresh} {fresh === 1 ? 'nuovo' : 'nuovi'}{learned > 0 ? ` · ${learned} ${learned === 1 ? 'imparato' : 'imparati'}` : ''}</span>
       </a>
+      {#if allowed('openings')}
+        <a href={lines > 0 ? hrefFor('aperture', 'ripasso') : hrefFor('aperture')} data-lines={lines}>
+          <b>Le mie aperture</b>
+          <span class="soft">{lines > 0 ? `${lines === 1 ? '1 linea torna' : `${lines} linee tornano`} oggi` : 'nessuna linea in scadenza: scegline una dal catalogo'}</span>
+        </a>
+      {/if}
       <a href={hrefFor('allenati', 'puzzle')} aria-disabled={!withPuzzles} class={{ off: !withPuzzles }}>
         <b>Puzzle di Lichess</b>
         <span class="soft">

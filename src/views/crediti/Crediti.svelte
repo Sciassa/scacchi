@@ -29,6 +29,20 @@
       link: 'https://github.com/nmrugg/stockfish.js',
       note: 'Analizza le partite finite, qui: l’edizione completa sul computer, la leggera sul telefono. Senza modifiche: il link porta al codice sorgente.',
     },
+    {
+      what: 'chess-openings',
+      who: 'Lichess',
+      license: 'CC0 1.0',
+      link: 'https://github.com/lichess-org/chess-openings',
+      note: 'Nomi e linee del catalogo delle aperture.',
+    },
+    {
+      what: 'Chess Opening Theory',
+      who: 'Wikibooks e Wikipedia',
+      license: 'CC BY-SA 4.0',
+      link: 'https://en.wikibooks.org/wiki/Chess_Opening_Theory',
+      note: 'Le fonti delle idee delle aperture, riscritte in italiano.',
+    },
     { what: 'Svelte', who: 'Autori di Svelte', license: 'MIT', link: 'https://svelte.dev', note: 'Interfaccia.' },
     {
       what: 'Mona Sans',

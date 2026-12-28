@@ -6,10 +6,8 @@
  * The moves arrive on a stream of PGNs, read in the worker; each PGN
  * replaces one game and nothing else. Leaving the section closes everything.
  */
-import { can } from '../lichess/auth.svelte';
 import { LichessError, pauseLeft, request, requestBody } from '../lichess/http.svelte';
 import { openStream, type LiveStream } from '../lichess/stream';
-import { inDemo } from '../lichess/who.svelte';
 import { allowed } from '../play/assistance.svelte';
 import { work } from '../work/client';
 import { readTop, type Top } from './broadcasts';
@@ -17,8 +15,11 @@ import { merge, readRound, sameGame, swapped, type RoundInfo, type WallGame } fr
 
 export type Trouble = '' | 'rate' | 'offline' | 'failed' | 'missing' | 'forbidden';
 
-/** Lichess gives a round and its moves to whoever may read Studies: a token made before Osserva cannot. */
-export const roundsAllowed = (): boolean => inDemo() || can('study:read');
+/**
+ * A round of a public broadcast and its moves are given to anyone: they are asked without the token,
+ * because with one Lichess would want from that token the permission to read Studies.
+ */
+const ROUND = { purpose: 'watch', anonymous: true } as const;
 
 export const lobby: { status: 'idle' | 'loading' | 'ready'; trouble: Trouble; top: Top | null; at: number } = $state({ status: 'idle', trouble: '', top: null, at: 0 });
 
@@ -51,7 +52,7 @@ function troubleOf(error: unknown): Trouble {
   if (error.kind === 'rate') return 'rate';
   if (error.kind === 'network') return 'offline';
   if (error.status === 404) return 'missing';
-  if (error.status === 403) return 'forbidden';
+  if (error.status === 401 || error.status === 403) return 'forbidden';
   return 'failed';
 }
 const silent = (error: unknown): boolean => error instanceof LichessError && (error.kind === 'cancelled' || error.kind === 'forbidden' || error.kind === 'auth');
@@ -169,12 +170,13 @@ function follow(id: string): void {
         if (stream === mine) stream = null;
         clearTimeout(downTimer);
         wall.stream = 'off';
-        if (status === 403) wall.trouble = 'forbidden';
+        if (status === 401 || status === 403) wall.trouble = 'forbidden';
       },
     },
     {
       accept: 'application/x-chess-pgn',
       silence: SILENCE,
+      anonymous: true,
       gate: () => allowed('watch'),
       // Games are handed over in groups, as they arrive; every piece of the stream is a sign of life.
       read: (body, onMessage, onBeat) => readInWorker(body, onMessage, onBeat),
@@ -192,7 +194,7 @@ function roundLater(id: string, trouble: Trouble): void {
 }
 
 async function load(id: string): Promise<void> {
-  if (!allowed('watch') || !roundsAllowed()) return;
+  if (!allowed('watch')) return;
   roundAbort?.abort();
   clearTimeout(roundRetry);
   if (pauseLeft() > 0) {
@@ -206,7 +208,7 @@ async function load(id: string): Promise<void> {
   wall.status = 'loading';
   wall.trouble = '';
   try {
-    const round = readRound(await request(`/api/broadcast/-/-/${id}`, { purpose: 'watch', signal: mine.signal }));
+    const round = readRound(await request(`/api/broadcast/-/-/${id}`, { ...ROUND, signal: mine.signal }));
     if (!here()) return;
     if (!round) {
       wall.status = 'idle';
@@ -221,7 +223,7 @@ async function load(id: string): Promise<void> {
     if (round.games.length === 0) return;
     if (round.info.finished && !round.info.ongoing) {
       // Nothing will move any more: the moves are read once, through the queue.
-      await requestBody(`/api/broadcast/round/${id}.pgn`, (body, beat) => readInWorker(body, (games) => here() && take(games, false), beat), { accept: 'pgn', purpose: 'watch', signal: mine.signal });
+      await requestBody(`/api/broadcast/round/${id}.pgn`, (body, beat) => readInWorker(body, (games) => here() && take(games, false), beat), { ...ROUND, accept: 'pgn', signal: mine.signal });
     } else follow(id);
   } catch (error) {
     if (!here() || silent(error)) return;

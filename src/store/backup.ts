@@ -1,16 +1,19 @@
 /**
- * "I miei dati": the file that carries exercises and progress from one
- * browser to another. Only what this app remembers; the games, the Studies
- * and the puzzles are on Lichess. Pure: reading a file never trusts it.
+ * "I miei dati": the file that carries exercises, the shelf of the openings
+ * and progress from one browser to another. Only what this app remembers;
+ * the games and the puzzles are on Lichess. Pure: reading a file never
+ * trusts it.
+ *
+ * Version 1 held the calendar of the repertoire, when its lines lived in a
+ * Study of Lichess: such a file is still read, and its calendar becomes the
+ * calendar of the shelf (a line is its moves, so nothing else is needed).
  */
-import type { Color } from 'chessops/types';
-
-import type { LineProgress } from '../openings/drill';
+import { emptyShelf, readShelf, type Shelf } from '../openings/shelf';
 import type { Exercise } from '../train/exercises';
 import type { Progress } from '../train/schedule';
 
 export const BACKUP_KIND = 'scacchi-dati';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
 export interface Backup {
   readonly kind: typeof BACKUP_KIND;
@@ -20,12 +23,12 @@ export interface Backup {
   /** When the file was written. */
   readonly at: number;
   readonly exercises: readonly Exercise[];
-  /** The calendar of the lines of the repertoire, by colour. The lines themselves are in the Studies. */
-  readonly repertoire: Readonly<Record<Color, LineProgress>>;
+  /** Stars, how far I am with each opening, my groups, my lines and their calendar. */
+  readonly shelf: Shelf;
 }
 
-export function makeBackup(owner: string, at: number, exercises: readonly Exercise[], repertoire: Readonly<Record<Color, LineProgress>>): Backup {
-  return { kind: BACKUP_KIND, version: BACKUP_VERSION, owner, at, exercises: [...exercises], repertoire: { white: { ...repertoire.white }, black: { ...repertoire.black } } };
+export function makeBackup(owner: string, at: number, exercises: readonly Exercise[], shelf: Shelf): Backup {
+  return { kind: BACKUP_KIND, version: BACKUP_VERSION, owner, at, exercises: [...exercises], shelf: readShelf(JSON.parse(JSON.stringify(shelf))) };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -65,16 +68,6 @@ function exerciseOf(raw: unknown): Exercise | null {
   };
 }
 
-function calendarOf(raw: unknown): LineProgress {
-  const out: Record<string, Progress> = {};
-  if (!isObject(raw)) return out;
-  for (const [id, value] of Object.entries(raw)) {
-    const progress = progressOf(value);
-    if (progress && isText(id)) out[id] = progress;
-  }
-  return out;
-}
-
 /** Reads a file of "I miei dati". Null if it is not one; rows that are not what they should be are left out. */
 export function readBackup(text: string): Backup | null {
   let raw: unknown;
@@ -83,35 +76,24 @@ export function readBackup(text: string): Backup | null {
   } catch {
     return null;
   }
-  if (!isObject(raw) || raw.kind !== BACKUP_KIND || raw.version !== BACKUP_VERSION || !isText(raw.owner)) return null;
+  if (!isObject(raw) || raw.kind !== BACKUP_KIND || (raw.version !== 1 && raw.version !== BACKUP_VERSION) || !isText(raw.owner)) return null;
   const rows = Array.isArray(raw.exercises) ? raw.exercises : [];
   const exercises = rows.map(exerciseOf).filter((row): row is Exercise => row !== null);
-  const repertoire = isObject(raw.repertoire) ? raw.repertoire : {};
+  // A file of before: only the calendar of the repertoire, by colour.
+  const shelf = raw.version === 1 ? { ...emptyShelf(), progress: readShelf({ progress: raw.repertoire }).progress } : readShelf(raw.shelf);
   return {
     kind: BACKUP_KIND,
     version: BACKUP_VERSION,
     owner: raw.owner,
     at: typeof raw.at === 'number' && Number.isFinite(raw.at) ? raw.at : 0,
     exercises,
-    repertoire: { white: calendarOf(repertoire.white), black: calendarOf(repertoire.black) },
+    shelf,
   };
 }
 
 /** Of two places in the calendar for the same thing, the one that has been tried more. */
 export function further(mine: Progress | undefined, theirs: Progress): boolean {
   return !mine || theirs.tries > mine.tries;
-}
-
-/** A calendar with what a file adds to it: a line already here keeps the progress that is further on. */
-export function mergeCalendar(mine: LineProgress, theirs: LineProgress): { merged: LineProgress; taken: number } {
-  const merged: Record<string, Progress> = { ...mine };
-  let taken = 0;
-  for (const [id, progress] of Object.entries(theirs)) {
-    if (!further(merged[id], progress)) continue;
-    merged[id] = progress;
-    taken++;
-  }
-  return { merged, taken };
 }
 
 /** The name of the file: whose data, and the day. */

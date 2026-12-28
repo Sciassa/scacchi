@@ -1,0 +1,1592 @@
+{
+ "from": "Wikibooks, Chess Opening Theory, and the English Wikipedia (CC BY-SA 4.0): see FONTI.md",
+ "read": "2026-12",
+ "families": {
+  "King's Pawn Game": {
+   "white": "Con 1. e4 il Bianco apre le linee alla donna e all’alfiere di re e comincia a lottare per il centro.",
+   "black": "Il Nero cerca di impedire al Bianco di formare o di tenere un centro di due pedoni, in e4 e in d4.",
+   "error": "Dopo 2. Dh5 e 3. Ac4 il Bianco minaccia il matto in f7: 3…Cf6 lo lascia entrare con 4. Dxf7#, mentre 3…g6 lo para.",
+   "moves": [
+    {
+     "say": "1. e4",
+     "after": "",
+     "san": "e4"
+    },
+    {
+     "say": "2. Dh5",
+     "after": "e4 e5",
+     "san": "Qh5"
+    },
+    {
+     "say": "3. Ac4",
+     "after": "e4 e5 Qh5 Nc6",
+     "san": "Bc4"
+    },
+    {
+     "say": "3…Cf6",
+     "after": "e4 e5 Qh5 Nc6 Bc4",
+     "san": "Nf6"
+    },
+    {
+     "say": "4. Dxf7#",
+     "after": "e4 e5 Qh5 Nc6 Bc4 Nf6",
+     "san": "Qxf7#"
+    },
+    {
+     "say": "3…g6",
+     "after": "e4 e5 Qh5 Nc6 Bc4",
+     "san": "g6"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Qh5",
+    "https://en.wikipedia.org/wiki/Scholar's_mate"
+   ]
+  },
+  "Queen's Pawn Game": {
+   "white": "Con 1. d4 il Bianco prende il controllo del centro e apre la diagonale all’alfiere di donna; se il Nero lo permette, porta anche il pedone in e4.",
+   "black": "Il Nero deve anzitutto impedire che il Bianco spinga anche in e4: controlla quella casa con 1…d5 oppure con 1…Cf6.",
+   "error": "Nell’attacco Levitsky 2. Ag5, dopo 5…e5 il Bianco non deve prendere: a 6. dxe5 segue 6…Db4+, che attacca insieme il re e l’alfiere in h4.",
+   "moves": [
+    {
+     "say": "1. d4",
+     "after": "",
+     "san": "d4"
+    },
+    {
+     "say": "1…d5",
+     "after": "d4",
+     "san": "d5"
+    },
+    {
+     "say": "1…Cf6",
+     "after": "d4",
+     "san": "Nf6"
+    },
+    {
+     "say": "2. Ag5",
+     "after": "d4 d5",
+     "san": "Bg5"
+    },
+    {
+     "say": "5…e5",
+     "after": "d4 d5 Bg5 h6 Bh4 c6 e3 Qb6 Qc1",
+     "san": "e5"
+    },
+    {
+     "say": "6. dxe5",
+     "after": "d4 d5 Bg5 h6 Bh4 c6 e3 Qb6 Qc1 e5",
+     "san": "dxe5"
+    },
+    {
+     "say": "6…Db4+",
+     "after": "d4 d5 Bg5 h6 Bh4 c6 e3 Qb6 Qc1 e5 dxe5",
+     "san": "Qb4+"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...d5"
+   ]
+  },
+  "Indian Defense": {
+   "white": "Il Bianco vuole due pedoni al centro: con 2. c4 prende spazio e controlla la casa d5, poi sviluppa il cavallo dietro i pedoni e può spingere in e4.",
+   "black": "Il Nero sviluppa il cavallo e controlla e4 senza impegnare ancora i pedoni: può lasciare al Bianco il centro e attaccarlo più tardi con spinte di pedone.",
+   "error": "Il Bianco non può spingere subito il pedone di re: 2. e4 lo perde dopo 2…Cxe4. La spinta in e4 va prima preparata.",
+   "moves": [
+    {
+     "say": "2. c4",
+     "after": "d4 Nf6",
+     "san": "c4"
+    },
+    {
+     "say": "2. e4",
+     "after": "d4 Nf6",
+     "san": "e4"
+    },
+    {
+     "say": "2…Cxe4",
+     "after": "d4 Nf6 e4",
+     "san": "Nxe4"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6"
+   ]
+  },
+  "Sicilian Defense": {
+   "white": "Il Bianco gioca di solito 2. Cf3 per spingere poi il pedone in d4: vuole aprire la posizione e far valere il suo sviluppo più rapido.",
+   "black": "Il Nero controlla d4 con un pedone laterale: vuole cambiarlo con il pedone d bianco, restare con due pedoni centrali contro uno e usare la colonna c.",
+   "error": "Dopo 2. Ac4 l’alfiere non preme su f7 come nelle partite aperte: il Nero chiude la diagonale con 2…e6 e poi spinge in d5, guadagnando un tempo sull’alfiere.",
+   "moves": [
+    {
+     "say": "2. Cf3",
+     "after": "e4 c5",
+     "san": "Nf3"
+    },
+    {
+     "say": "2. Ac4",
+     "after": "e4 c5",
+     "san": "Bc4"
+    },
+    {
+     "say": "2…e6",
+     "after": "e4 c5 Bc4",
+     "san": "e6"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...c5",
+    "https://en.wikipedia.org/wiki/Scholar's_mate"
+   ]
+  },
+  "King's Knight Opening": {
+   "white": "Con 2. Cf3 il Bianco sviluppa un pezzo, controlla la casa d4 e attacca il pedone e5.",
+   "black": "Il Nero sceglie se difendere il pedone, di solito con 2…Cc6 che controlla anche d4, oppure contrattaccare il pedone e4 con 2…Cf6.",
+   "error": "Difendere il pedone con 2…f6 è un errore: dopo 3. Cxe5, riprendere con 3…fxe5 espone il re a un attacco pericoloso che comincia con 4. Dh5+.",
+   "moves": [
+    {
+     "say": "2. Cf3",
+     "after": "e4 e5",
+     "san": "Nf3"
+    },
+    {
+     "say": "2…Cc6",
+     "after": "e4 e5 Nf3",
+     "san": "Nc6"
+    },
+    {
+     "say": "2…Cf6",
+     "after": "e4 e5 Nf3",
+     "san": "Nf6"
+    },
+    {
+     "say": "2…f6",
+     "after": "e4 e5 Nf3",
+     "san": "f6"
+    },
+    {
+     "say": "3. Cxe5",
+     "after": "e4 e5 Nf3 f6",
+     "san": "Nxe5"
+    },
+    {
+     "say": "3…fxe5",
+     "after": "e4 e5 Nf3 f6 Nxe5",
+     "san": "fxe5"
+    },
+    {
+     "say": "4. Dh5+",
+     "after": "e4 e5 Nf3 f6 Nxe5 fxe5",
+     "san": "Qh5+"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nf3",
+    "https://en.wikipedia.org/wiki/Damiano_Defence"
+   ]
+  },
+  "Zukertort Opening": {
+   "white": "Con 1. Cf3 il Bianco sviluppa un pezzo senza impegnare i pedoni: impedisce la spinta in e5 e sceglie dopo in quale apertura entrare.",
+   "black": "Il Nero di solito toglie al Bianco la spinta in e4, con 1…Cf6 oppure con 1…d5, che prende anche spazio al centro.",
+   "error": "Rispondere 1…e5 perde subito un pedone: la casa e5 è controllata dal cavallo, che prende con 2. Cxe5.",
+   "moves": [
+    {
+     "say": "1. Cf3",
+     "after": "",
+     "san": "Nf3"
+    },
+    {
+     "say": "1…Cf6",
+     "after": "Nf3",
+     "san": "Nf6"
+    },
+    {
+     "say": "1…d5",
+     "after": "Nf3",
+     "san": "d5"
+    },
+    {
+     "say": "1…e5",
+     "after": "Nf3",
+     "san": "e5"
+    },
+    {
+     "say": "2. Cxe5",
+     "after": "Nf3 e5",
+     "san": "Nxe5"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._Nf3",
+    "https://en.wikipedia.org/wiki/Zukertort_Opening"
+   ]
+  },
+  "Queen's Gambit": {
+   "white": "Con 2. c4 il Bianco offre un pedone laterale per guadagnare il controllo del centro: se il Nero lo prende, perde la presa sulla casa e4.",
+   "black": "Il Nero di solito rifiuta e vuole tenere un pedone in d5: lo sostiene con 2…e6 o con 2…c6, così da riprendere di pedone se il Bianco cambia.",
+   "error": "Difendere d5 con 2…Cf6 fa perdere tempo: dopo 3. cxd5 il cavallo riprende, ma 4. e4 lo costringe a muovere di nuovo.",
+   "moves": [
+    {
+     "say": "2. c4",
+     "after": "d4 d5",
+     "san": "c4"
+    },
+    {
+     "say": "2…e6",
+     "after": "d4 d5 c4",
+     "san": "e6"
+    },
+    {
+     "say": "2…c6",
+     "after": "d4 d5 c4",
+     "san": "c6"
+    },
+    {
+     "say": "2…Cf6",
+     "after": "d4 d5 c4",
+     "san": "Nf6"
+    },
+    {
+     "say": "3. cxd5",
+     "after": "d4 d5 c4 Nf6",
+     "san": "cxd5"
+    },
+    {
+     "say": "4. e4",
+     "after": "d4 d5 c4 Nf6 cxd5 Nxd5",
+     "san": "e4"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...d5/2._c4"
+   ]
+  },
+  "English Opening": {
+   "white": "Con 1. c4 il Bianco controlla la casa d5 dal lato e resta flessibile: spesso rientra in un’apertura di pedone di donna, evitando alcune difese del Nero.",
+   "black": "Il Nero ha tre strade principali: 1…e5, una Siciliana a colori invertiti; 1…c5, la variante simmetrica; 1…Cf6, per arrivare a una difesa indiana.",
+   "moves": [
+    {
+     "say": "1. c4",
+     "after": "",
+     "san": "c4"
+    },
+    {
+     "say": "1…e5",
+     "after": "c4",
+     "san": "e5"
+    },
+    {
+     "say": "1…c5",
+     "after": "c4",
+     "san": "c5"
+    },
+    {
+     "say": "1…Cf6",
+     "after": "c4",
+     "san": "Nf6"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/English_Opening",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._c4"
+   ]
+  },
+  "Ruy Lopez": {
+   "white": "Con 3. Ab5 il Bianco preme sul cavallo c6, che difende e5, è già pronto ad arroccare e punta a un centro con i pedoni in c3 e d4.",
+   "black": "Il Nero vuole sviluppare il cavallo in f6 per attaccare il pedone e4, subito oppure dopo aver scacciato l’alfiere con 3…a6.",
+   "error": "Dopo 3…a6 e il cambio 4. Axc6 il pedone e5 non si guadagna: su 5. Cxe5 il Nero se lo riprende con 5…Dd4.",
+   "moves": [
+    {
+     "say": "3. Ab5",
+     "after": "e4 e5 Nf3 Nc6",
+     "san": "Bb5"
+    },
+    {
+     "say": "3…a6",
+     "after": "e4 e5 Nf3 Nc6 Bb5",
+     "san": "a6"
+    },
+    {
+     "say": "4. Axc6",
+     "after": "e4 e5 Nf3 Nc6 Bb5 a6",
+     "san": "Bxc6"
+    },
+    {
+     "say": "5. Cxe5",
+     "after": "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6",
+     "san": "Nxe5"
+    },
+    {
+     "say": "5…Dd4",
+     "after": "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 Nxe5",
+     "san": "Qd4"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nf3/2...Nc6/3._Bb5"
+   ]
+  },
+  "French Defense": {
+   "white": "Il Bianco gioca quasi sempre 2. d4 e forma un centro di due pedoni; dopo 2…d5 può cambiare in d5, avanzare in e5 o difendere il pedone e4 con un cavallo.",
+   "black": "Con 1…e6 il Nero prepara la spinta in d5, per riprendere di pedone e tenere un posto al centro; in cambio l’alfiere di donna resta chiuso dietro il pedone e6.",
+   "error": "Nell’Avanzata, dopo 6. Ad3 e il cambio dei pedoni in d4, prendere con 7…Cxd4 perde la donna: dopo 8. Cxd4 e 8…Dxd4 arriva 9. Ab5+.",
+   "moves": [
+    {
+     "say": "2. d4",
+     "after": "e4 e6",
+     "san": "d4"
+    },
+    {
+     "say": "2…d5",
+     "after": "e4 e6 d4",
+     "san": "d5"
+    },
+    {
+     "say": "1…e6",
+     "after": "e4",
+     "san": "e6"
+    },
+    {
+     "say": "6. Ad3",
+     "after": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6",
+     "san": "Bd3"
+    },
+    {
+     "say": "7…Cxd4",
+     "after": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4",
+     "san": "Nxd4"
+    },
+    {
+     "say": "8. Cxd4",
+     "after": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 Nxd4",
+     "san": "Nxd4"
+    },
+    {
+     "say": "8…Dxd4",
+     "after": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 Nxd4 Nxd4",
+     "san": "Qxd4"
+    },
+    {
+     "say": "9. Ab5+",
+     "after": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 Nxd4 Nxd4 Qxd4",
+     "san": "Bb5+"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e6",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4",
+    "https://en.wikipedia.org/wiki/French_Defence"
+   ]
+  },
+  "King's Indian Defense": {
+   "white": "Con 3. Cc3 il Bianco prepara la spinta in e4 e occupa il centro; di solito arrocca corto e poi attacca sull’ala di donna, dove ha più spazio.",
+   "black": "Il Nero cede per ora il centro, lo preme da lontano con l’alfiere in g7 e prepara una rottura in c5 o in e5; spesso attacca sull’ala di re con la spinta in f5.",
+   "error": "Dopo 4. e4 è tardi per 4…d5: i pedoni c4 ed e4 controllano la casa d5 e il Nero perde un pedone. La Grünfeld andava scelta una mossa prima.",
+   "moves": [
+    {
+     "say": "3. Cc3",
+     "after": "d4 Nf6 c4 g6",
+     "san": "Nc3"
+    },
+    {
+     "say": "4. e4",
+     "after": "d4 Nf6 c4 g6 Nc3 Bg7",
+     "san": "e4"
+    },
+    {
+     "say": "4…d5",
+     "after": "d4 Nf6 c4 g6 Nc3 Bg7 e4",
+     "san": "d5"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...g6",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...g6/3._Nc3/3...Bg7",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...g6/3._Nc3/3...Bg7/4._e4"
+   ]
+  },
+  "Caro-Kann Defense": {
+   "white": "Il Bianco occupa il centro con 2. d4; dopo 2…d5 può cambiare i pedoni, avanzare in e5 oppure difendere il pedone e4.",
+   "black": "Il Nero prepara 2…d5 con il pedone c pronto a riprendere: rispetto alla Francese non chiude il proprio alfiere, ma toglie al cavallo la casa c6.",
+   "error": "Nella linea con 4…Cd7, dopo 5. De2 sviluppare il cavallo con 5…Cgf6 permette il matto affogato 6. Cd6#.",
+   "moves": [
+    {
+     "say": "2. d4",
+     "after": "e4 c6",
+     "san": "d4"
+    },
+    {
+     "say": "2…d5",
+     "after": "e4 c6 d4",
+     "san": "d5"
+    },
+    {
+     "say": "4…Cd7",
+     "after": "e4 c6 d4 d5 Nc3 dxe4 Nxe4",
+     "san": "Nd7"
+    },
+    {
+     "say": "5. De2",
+     "after": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7",
+     "san": "Qe2"
+    },
+    {
+     "say": "5…Cgf6",
+     "after": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2",
+     "san": "Ngf6"
+    },
+    {
+     "say": "6. Cd6#",
+     "after": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ngf6",
+     "san": "Nd6#"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...c6",
+    "https://en.wikipedia.org/wiki/Caro%E2%80%93Kann_Defence"
+   ]
+  },
+  "Slav Defense": {
+   "white": "Il Bianco tiene la pressione sul pedone d5 e, se l’alfiere c8 esce presto, attacca il pedone b7 portando la donna in b3.",
+   "black": "Con 2…c6 il Nero sostiene d5 senza chiudere l’alfiere c8; se poi prende in c4, il pedone c6 appoggia la spinta in b5 per tenere il pedone.",
+   "error": "Dopo 3. Cf3 è un errore sviluppare subito l’alfiere con 3…Af5: il Bianco cambia in d5 e con 5. Db3 attacca b7, e l’alfiere deve tornare in c8.",
+   "moves": [
+    {
+     "say": "2…c6",
+     "after": "d4 d5 c4",
+     "san": "c6"
+    },
+    {
+     "say": "3. Cf3",
+     "after": "d4 d5 c4 c6",
+     "san": "Nf3"
+    },
+    {
+     "say": "3…Af5",
+     "after": "d4 d5 c4 c6 Nf3",
+     "san": "Bf5"
+    },
+    {
+     "say": "5. Db3",
+     "after": "d4 d5 c4 c6 Nf3 Bf5 cxd5 cxd5",
+     "san": "Qb3"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Slav_Defense",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...d5/2._c4/2...c6"
+   ]
+  },
+  "Nimzo-Indian Defense": {
+   "white": "Il Bianco vuole costruire un centro di pedoni e arrivare alla spinta in e4; se riceve la coppia degli alfieri cerca di aprire la posizione per farli valere.",
+   "black": "Con 3…Ab4 il Nero inchioda il cavallo c3: impedisce la spinta in e4 e minaccia di cambiare l’alfiere per il cavallo, doppiando i pedoni del Bianco.",
+   "error": "Dopo 4. a3 mantenere l’inchiodatura con 4…Aa5 è un errore: l’alfiere si perde dopo 5. b4, 5…Ab6 e 6. c5.",
+   "moves": [
+    {
+     "say": "3…Ab4",
+     "after": "d4 Nf6 c4 e6 Nc3",
+     "san": "Bb4"
+    },
+    {
+     "say": "4. a3",
+     "after": "d4 Nf6 c4 e6 Nc3 Bb4",
+     "san": "a3"
+    },
+    {
+     "say": "4…Aa5",
+     "after": "d4 Nf6 c4 e6 Nc3 Bb4 a3",
+     "san": "Ba5"
+    },
+    {
+     "say": "5. b4",
+     "after": "d4 Nf6 c4 e6 Nc3 Bb4 a3 Ba5",
+     "san": "b4"
+    },
+    {
+     "say": "5…Ab6",
+     "after": "d4 Nf6 c4 e6 Nc3 Bb4 a3 Ba5 b4",
+     "san": "Bb6"
+    },
+    {
+     "say": "6. c5",
+     "after": "d4 Nf6 c4 e6 Nc3 Bb4 a3 Ba5 b4 Bb6",
+     "san": "c5"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Nimzo-Indian_Defence",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...e6/3._Nc3/3...Bb4",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...e6/3._Nc3/3...Bb4/4._a3"
+   ]
+  },
+  "Queen's Gambit Declined": {
+   "white": "Il Bianco sviluppa i cavalli in c3 e f3, preme sul pedone d5 e cerca di sfruttare la passività dell’alfiere c8, chiuso dal pedone e6.",
+   "black": "Il Nero tiene un centro solido con i pedoni d5 ed e6, poi cerca spazio con la spinta in c5 e una via d’uscita per l’alfiere c8, spesso con b6.",
+   "error": "Dopo 4…Cbd7 il pedone d5 non si vince: a 6. Cxd5 segue 6…Cxd5 e, dopo 7. Axd8, lo scacco 7…Ab4+ riprende la donna con un pezzo in più.",
+   "moves": [
+    {
+     "say": "4…Cbd7",
+     "after": "d4 d5 c4 e6 Nc3 Nf6 Bg5",
+     "san": "Nbd7"
+    },
+    {
+     "say": "6. Cxd5",
+     "after": "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5",
+     "san": "Nxd5"
+    },
+    {
+     "say": "6…Cxd5",
+     "after": "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5",
+     "san": "Nxd5"
+    },
+    {
+     "say": "7. Axd8",
+     "after": "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5 Nxd5",
+     "san": "Bxd8"
+    },
+    {
+     "say": "7…Ab4+",
+     "after": "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5 Nxd5 Bxd8",
+     "san": "Bb4+"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Queen's_Gambit_Declined",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...d5/2._c4/2...e6",
+    "https://en.wikipedia.org/wiki/Queen's_Gambit_Declined,_Elephant_Trap"
+   ]
+  },
+  "Queen's Indian Defense": {
+   "white": "Il Bianco, che con 3. Cf3 ha evitato la Nimzo-Indiana, contende la grande diagonale con il fianchetto dopo 4. g3, oppure prepara un grande centro con la spinta in e4.",
+   "black": "Con 3…b6 il Nero prepara il fianchetto dell’alfiere di donna e controlla le case chiare e4 e d5 con i pezzi, invece di occuparle con i pedoni.",
+   "error": "Dopo 4. g3, 4…Aa6 e 5. b3, lo scacco 5…Ab4+ va coperto con 6. Ad2: coprire con 6. Cbd2 perde materiale dopo 6…Ac3.",
+   "moves": [
+    {
+     "say": "3. Cf3",
+     "after": "d4 Nf6 c4 e6",
+     "san": "Nf3"
+    },
+    {
+     "say": "4. g3",
+     "after": "d4 Nf6 c4 e6 Nf3 b6",
+     "san": "g3"
+    },
+    {
+     "say": "3…b6",
+     "after": "d4 Nf6 c4 e6 Nf3",
+     "san": "b6"
+    },
+    {
+     "say": "4…Aa6",
+     "after": "d4 Nf6 c4 e6 Nf3 b6 g3",
+     "san": "Ba6"
+    },
+    {
+     "say": "5. b3",
+     "after": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6",
+     "san": "b3"
+    },
+    {
+     "say": "5…Ab4+",
+     "after": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3",
+     "san": "Bb4+"
+    },
+    {
+     "say": "6. Ad2",
+     "after": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+",
+     "san": "Bd2"
+    },
+    {
+     "say": "6. Cbd2",
+     "after": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+",
+     "san": "Nbd2"
+    },
+    {
+     "say": "6…Ac3",
+     "after": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+ Nbd2",
+     "san": "Bc3"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Queen%27s_Indian_Defence"
+   ]
+  },
+  "East Indian Defense": {
+   "white": "Con 2. Cf3 il Bianco non si impegna ancora sul pedone c: può rientrare nell’Est-Indiana con 3. c4 oppure scegliere un altro schieramento, per esempio il fianchetto.",
+   "black": "Con 2…g6 il Nero prepara il fianchetto dell’alfiere di re e gioca nello stile dell’Est-Indiana o della Grünfeld, senza decidere ancora tra d6 e d5 per il pedone d.",
+   "moves": [
+    {
+     "say": "2. Cf3",
+     "after": "d4 Nf6",
+     "san": "Nf3"
+    },
+    {
+     "say": "3. c4",
+     "after": "d4 Nf6 Nf3 g6",
+     "san": "c4"
+    },
+    {
+     "say": "2…g6",
+     "after": "d4 Nf6 Nf3",
+     "san": "g6"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._Nf3",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._Nf3/2...g6/3._g3",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._Nf3/2...g6"
+   ]
+  },
+  "Italian Game": {
+   "white": "Con 3. Ac4 l’alfiere controlla d5 e preme sul pedone f7; il Bianco è pronto ad arroccare e punta a un centro con i pedoni in c3 e d4.",
+   "black": "Il Nero non ha minacce da parare e sviluppa un pezzo: 3…Cf6, che preme su e4, oppure 3…Ac5, che lascia la casa g5 sotto il controllo della donna.",
+   "error": "Dopo 3…Cd4 prendere il pedone con 4. Cxe5 è un errore: il Nero risponde 4…Dg5 e guadagna materiale. Meglio cambiare i cavalli con 4. Cxd4.",
+   "moves": [
+    {
+     "say": "3. Ac4",
+     "after": "e4 e5 Nf3 Nc6",
+     "san": "Bc4"
+    },
+    {
+     "say": "3…Cf6",
+     "after": "e4 e5 Nf3 Nc6 Bc4",
+     "san": "Nf6"
+    },
+    {
+     "say": "3…Ac5",
+     "after": "e4 e5 Nf3 Nc6 Bc4",
+     "san": "Bc5"
+    },
+    {
+     "say": "3…Cd4",
+     "after": "e4 e5 Nf3 Nc6 Bc4",
+     "san": "Nd4"
+    },
+    {
+     "say": "4. Cxe5",
+     "after": "e4 e5 Nf3 Nc6 Bc4 Nd4",
+     "san": "Nxe5"
+    },
+    {
+     "say": "4…Dg5",
+     "after": "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5",
+     "san": "Qg5"
+    },
+    {
+     "say": "4. Cxd4",
+     "after": "e4 e5 Nf3 Nc6 Bc4 Nd4",
+     "san": "Nxd4"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nf3/2...Nc6/3._Bc4",
+    "https://en.wikipedia.org/wiki/Blackburne_Shilling_Gambit"
+   ]
+  },
+  "Pirc Defense": {
+   "white": "Il Bianco gioca quasi sempre 2. d4 e spesso allarga il centro portando anche un pedone in f4.",
+   "black": "Il Nero non riempie il centro di pedoni: 1…d6 controlla e5 e prepara il cavallo in f6, poi l’alfiere in g7 preme sul centro da lontano.",
+   "error": "Dopo 2. d4 e 2…Cf6 la spinta 3. e5 non funziona: cambiati i pedoni e le donne, 5…Cg4 attacca insieme i pedoni e5 e f2.",
+   "moves": [
+    {
+     "say": "2. d4",
+     "after": "e4 d6",
+     "san": "d4"
+    },
+    {
+     "say": "1…d6",
+     "after": "e4",
+     "san": "d6"
+    },
+    {
+     "say": "2…Cf6",
+     "after": "e4 d6 d4",
+     "san": "Nf6"
+    },
+    {
+     "say": "3. e5",
+     "after": "e4 d6 d4 Nf6",
+     "san": "e5"
+    },
+    {
+     "say": "5…Cg4",
+     "after": "e4 d6 d4 Nf6 e5 dxe5 dxe5 Qxd1+ Kxd1",
+     "san": "Ng4"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...d6",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4"
+   ]
+  },
+  "Grünfeld Defense": {
+   "white": "Il Bianco di solito cambia in d5 e spinge in e4: ottiene un grande centro di pedoni, che usa per guadagnare spazio e lanciare un attacco contro il re nero.",
+   "black": "Con 3…d5 il Nero contesta subito il centro; poi lo attacca con l’alfiere in g7 sulla grande diagonale e con la spinta in c5, puntando al pedone d4.",
+   "error": "Nella variante con 5. Ag5, dopo 5…Ce4 il pedone d5 non si prende: 6. Cxd5 perde un pezzo per 6…Cxg5 seguita, dopo la ripresa, da 7…e6.",
+   "moves": [
+    {
+     "say": "3…d5",
+     "after": "d4 Nf6 c4 g6 Nc3",
+     "san": "d5"
+    },
+    {
+     "say": "5. Ag5",
+     "after": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7",
+     "san": "Bg5"
+    },
+    {
+     "say": "5…Ce4",
+     "after": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Bg5",
+     "san": "Ne4"
+    },
+    {
+     "say": "6. Cxd5",
+     "after": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Bg5 Ne4",
+     "san": "Nxd5"
+    },
+    {
+     "say": "6…Cxg5",
+     "after": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Bg5 Ne4 Nxd5",
+     "san": "Nxg5"
+    },
+    {
+     "say": "7…e6",
+     "after": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Bg5 Ne4 Nxd5 Nxg5 Nxg5",
+     "san": "e6"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Gr%C3%BCnfeld_Defence",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...g6/3._Nc3/3...d5"
+   ]
+  },
+  "Horwitz Defense": {
+   "white": "Il Bianco decide dove portare la partita: con 2. e4 accetta l’invito alla Difesa Francese, con 2. c4 resta nelle aperture di pedone di donna.",
+   "black": "Con 1…e6 il Nero non scopre le carte: aspetta la mossa del Bianco e poi può passare all’Olandese, a una difesa indiana o al Gambetto di Donna Rifiutato.",
+   "moves": [
+    {
+     "say": "2. e4",
+     "after": "d4 e6",
+     "san": "e4"
+    },
+    {
+     "say": "2. c4",
+     "after": "d4 e6",
+     "san": "c4"
+    },
+    {
+     "say": "1…e6",
+     "after": "d4",
+     "san": "e6"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...e6"
+   ]
+  },
+  "Benoni Defense": {
+   "white": "Il Bianco avanza con 3. d5: conserva il pedone centrale, guadagna spazio e lascia al Nero una posizione stretta.",
+   "black": "Con 2…c5 il Nero attacca dal fianco il pedone d4; quando il Bianco avanza, cerca di minare la sua catena di pedoni e di giocare sull’ala di donna.",
+   "error": "Prendere con 3. dxc5 non guadagna un pedone: dopo 3…e6 il Nero lo riprende con l’alfiere e ha eliminato un pedone centrale del Bianco.",
+   "moves": [
+    {
+     "say": "3. d5",
+     "after": "d4 Nf6 c4 c5",
+     "san": "d5"
+    },
+    {
+     "say": "2…c5",
+     "after": "d4 Nf6 c4",
+     "san": "c5"
+    },
+    {
+     "say": "3. dxc5",
+     "after": "d4 Nf6 c4 c5",
+     "san": "dxc5"
+    },
+    {
+     "say": "3…e6",
+     "after": "d4 Nf6 c4 c5 dxc5",
+     "san": "e6"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...c5",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...c5/3._d5",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4"
+   ]
+  },
+  "Modern Defense": {
+   "white": "Il Bianco di solito occupa il centro con 2. d4 e lascia che il Nero completi il fianchetto.",
+   "black": "Il Nero porta l’alfiere in g7 e lascia al Bianco spazio e centro di pedoni, per attaccarlo più tardi; intanto non decide ancora dove mettere il cavallo g8.",
+   "moves": [
+    {
+     "say": "2. d4",
+     "after": "e4 g6",
+     "san": "d4"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...g6"
+   ]
+  },
+  "King's Indian Attack": {
+   "white": "Il Bianco usa lo schema dell’Est-Indiana a colori invertiti: alfiere in g2, arrocco corto, pedoni in d3 ed e4; poi spinge in e5 e attacca sul lato di re.",
+   "black": "Il Nero può sviluppare l’alfiere c8 fuori dalla catena di pedoni, in g4 o in f5, oppure occupare il centro con i pedoni in c5 ed e5.",
+   "moves": [],
+   "sources": [
+    "https://en.wikipedia.org/wiki/King's_Indian_Attack",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._Nf3/1...d5/2._g3"
+   ]
+  },
+  "Petrov's Defense": {
+   "white": "Il Bianco di solito prende con 3. Cxe5 il pedone rimasto indifeso; spesso ne segue un cambio dei pedoni centrali.",
+   "black": "Invece di difendere e5 il Nero contrattacca il pedone e4; dopo 3. Cxe5 se lo riprende, ma solo dopo aver scacciato il cavallo con 3…d6.",
+   "error": "Dopo 3. Cxe5 riprendere subito con 3…Cxe4 è pericoloso: su 4. De2 la ritirata 4…Cf6 perde la donna per 5. Cc6+, sulla colonna e aperta.",
+   "moves": [
+    {
+     "say": "3. Cxe5",
+     "after": "e4 e5 Nf3 Nf6",
+     "san": "Nxe5"
+    },
+    {
+     "say": "3…d6",
+     "after": "e4 e5 Nf3 Nf6 Nxe5",
+     "san": "d6"
+    },
+    {
+     "say": "3…Cxe4",
+     "after": "e4 e5 Nf3 Nf6 Nxe5",
+     "san": "Nxe4"
+    },
+    {
+     "say": "4. De2",
+     "after": "e4 e5 Nf3 Nf6 Nxe5 Nxe4",
+     "san": "Qe2"
+    },
+    {
+     "say": "4…Cf6",
+     "after": "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2",
+     "san": "Nf6"
+    },
+    {
+     "say": "5. Cc6+",
+     "after": "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2 Nf6",
+     "san": "Nc6+"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nf3/2...Nf6"
+   ]
+  },
+  "Semi-Slav Defense": {
+   "white": "Il Bianco deve rispondere alla minaccia sul pedone c4: sceglie tra 5. Ag5, un sacrificio di pedone dal gioco tagliente, e la più tranquilla 5. e3.",
+   "black": "Il Nero minaccia di prendere in c4 e tenere il pedone con b5; lascia l’alfiere c8 dietro i pedoni e conta di liberarlo con la spinta in e5 o in c5.",
+   "error": "5. Af4 è considerata imprecisa: il Nero prende con 5…dxc4 e ottiene una posizione favorevole.",
+   "moves": [
+    {
+     "say": "5. Ag5",
+     "after": "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6",
+     "san": "Bg5"
+    },
+    {
+     "say": "5. e3",
+     "after": "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6",
+     "san": "e3"
+    },
+    {
+     "say": "5. Af4",
+     "after": "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6",
+     "san": "Bf4"
+    },
+    {
+     "say": "5…dxc4",
+     "after": "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bf4",
+     "san": "dxc4"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Semi-Slav_Defense",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...d5/2._c4/2...c6/3._Nc3/3...Nf6/4._Nf3/4...e6"
+   ]
+  },
+  "Catalan Opening": {
+   "white": "Con 3. g3 il Bianco porta l’alfiere in g2 e preme sull’ala di donna lungo la grande diagonale; per aprirla è disposto a lasciare il pedone c4.",
+   "black": "Il Nero può prendere in c4 e poi tenere il pedone oppure restituirlo per liberare il gioco; se non prende, resta solido ma per un po' ha poco spazio.",
+   "error": "Nella Catalana aperta con 5…a6 e 6…Cc6, dopo 7. e3 la spinta immediata 7…b5 perde per 8. Ce5, un attacco di scoperta.",
+   "moves": [
+    {
+     "say": "3. g3",
+     "after": "d4 Nf6 c4 e6",
+     "san": "g3"
+    },
+    {
+     "say": "5…a6",
+     "after": "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3",
+     "san": "a6"
+    },
+    {
+     "say": "6…Cc6",
+     "after": "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 a6 O-O",
+     "san": "Nc6"
+    },
+    {
+     "say": "7. e3",
+     "after": "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 a6 O-O Nc6",
+     "san": "e3"
+    },
+    {
+     "say": "7…b5",
+     "after": "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 a6 O-O Nc6 e3",
+     "san": "b5"
+    },
+    {
+     "say": "8. Ce5",
+     "after": "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 a6 O-O Nc6 e3 b5",
+     "san": "Ne5"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Catalan_Opening",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...e6/3._g3"
+   ]
+  },
+  "Dutch Defense": {
+   "white": "Il Bianco di solito mette l’alfiere in g2, il cavallo in f3, arrocca corto e spinge in c4; la mossa più giocata è 2. g3.",
+   "black": "Con 1…f5 il Nero controlla la casa e4 con un pedone laterale e prepara un attacco sul lato di re, al prezzo di indebolire la diagonale e8-h5.",
+   "error": "Contro 2. Ag5 non bisogna inseguire l’alfiere fino a prenderlo: dopo 5. e3 la presa 5…fxg3 permette 6. Dh5 matto.",
+   "moves": [
+    {
+     "say": "2. g3",
+     "after": "d4 f5",
+     "san": "g3"
+    },
+    {
+     "say": "1…f5",
+     "after": "d4",
+     "san": "f5"
+    },
+    {
+     "say": "2. Ag5",
+     "after": "d4 f5",
+     "san": "Bg5"
+    },
+    {
+     "say": "5. e3",
+     "after": "d4 f5 Bg5 h6 Bh4 g5 Bg3 f4",
+     "san": "e3"
+    },
+    {
+     "say": "5…fxg3",
+     "after": "d4 f5 Bg5 h6 Bh4 g5 Bg3 f4 e3",
+     "san": "fxg3"
+    },
+    {
+     "say": "6. Dh5",
+     "after": "d4 f5 Bg5 h6 Bh4 g5 Bg3 f4 e3 fxg3",
+     "san": "Qh5#"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...f5",
+    "https://en.wikipedia.org/wiki/Dutch_Defence",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...f5/2._Bg5"
+   ]
+  },
+  "Queen's Gambit Accepted": {
+   "white": "Il Bianco occupa il centro che il Nero gli ha ceduto e riprende il pedone con calma: 3. Cf3 impedisce la spinta in e5, poi l’alfiere prende in c4.",
+   "black": "Il Nero non cerca di tenere il pedone: usa il tempo che il Bianco spende per riprenderlo per attivare i pezzi e preparare la spinta in c5 o in e5.",
+   "error": "Dopo 3. e3 difendere il pedone con 3…b5 è un errore: il Bianco attacca con 4. a4 e, se il Nero riprende in b5 con 5…cxb5, 6. Df3 vince un pezzo.",
+   "moves": [
+    {
+     "say": "3. Cf3",
+     "after": "d4 d5 c4 dxc4",
+     "san": "Nf3"
+    },
+    {
+     "say": "3. e3",
+     "after": "d4 d5 c4 dxc4",
+     "san": "e3"
+    },
+    {
+     "say": "3…b5",
+     "after": "d4 d5 c4 dxc4 e3",
+     "san": "b5"
+    },
+    {
+     "say": "4. a4",
+     "after": "d4 d5 c4 dxc4 e3 b5",
+     "san": "a4"
+    },
+    {
+     "say": "5…cxb5",
+     "after": "d4 d5 c4 dxc4 e3 b5 a4 c6 axb5",
+     "san": "cxb5"
+    },
+    {
+     "say": "6. Df3",
+     "after": "d4 d5 c4 dxc4 e3 b5 a4 c6 axb5 cxb5",
+     "san": "Qf3"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Queen's_Gambit_Accepted",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...d5/2._c4/2...dxc4",
+    "https://en.wikipedia.org/wiki/Queen's_Gambit"
+   ]
+  },
+  "Scandinavian Defense": {
+   "white": "Il Bianco prende quasi sempre con 2. exd5; se il Nero riprende di donna, 3. Cc3 sviluppa un pezzo e guadagna un tempo attaccandola.",
+   "black": "Il Nero attacca subito il pedone e4 per aprire il gioco e togliere al Bianco il centro di pedoni, anche a costo di perdere qualche tempo.",
+   "error": "Dopo 3. Cc3 lo scacco 3…De6+ per poi andare a caccia del pedone g2 costa caro: dopo 5…Dxg2 il Bianco è molto più avanti nello sviluppo.",
+   "moves": [
+    {
+     "say": "2. exd5",
+     "after": "e4 d5",
+     "san": "exd5"
+    },
+    {
+     "say": "3. Cc3",
+     "after": "e4 d5 exd5 Qxd5",
+     "san": "Nc3"
+    },
+    {
+     "say": "3…De6+",
+     "after": "e4 d5 exd5 Qxd5 Nc3",
+     "san": "Qe6+"
+    },
+    {
+     "say": "5…Dxg2",
+     "after": "e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2 Qg6 Nf3",
+     "san": "Qxg2"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...d5",
+    "https://en.wikipedia.org/wiki/Scandinavian_Defense"
+   ]
+  },
+  "Bogo-Indian Defense": {
+   "white": "Il Bianco para lo scacco con 4. Ad2, che attacca l’alfiere b4, oppure con 4. Cbd2, per prendersi l’alfiere in cambio del cavallo o costringerlo a ritirarsi.",
+   "black": "Con 3…Ab4+ il Nero sviluppa l’alfiere con scacco e punta a una posizione solida; dopo 4. Ad2 si arriva spesso a cambi di pezzi e a un gioco pari.",
+   "error": "Trappola Monticelli: dopo 9…Cxc3 il Bianco non riprende ma gioca 10. Cg5, che minaccia il matto in h7 e l’alfiere b7; il Nero perde la qualità, con qualche compenso.",
+   "moves": [
+    {
+     "say": "4. Ad2",
+     "after": "d4 Nf6 c4 e6 Nf3 Bb4+",
+     "san": "Bd2"
+    },
+    {
+     "say": "4. Cbd2",
+     "after": "d4 Nf6 c4 e6 Nf3 Bb4+",
+     "san": "Nbd2"
+    },
+    {
+     "say": "3…Ab4+",
+     "after": "d4 Nf6 c4 e6 Nf3",
+     "san": "Bb4+"
+    },
+    {
+     "say": "9…Cxc3",
+     "after": "d4 Nf6 c4 e6 Nf3 Bb4+ Bd2 Bxd2+ Qxd2 b6 g3 Bb7 Bg2 O-O Nc3 Ne4 Qc2",
+     "san": "Nxc3"
+    },
+    {
+     "say": "10. Cg5",
+     "after": "d4 Nf6 c4 e6 Nf3 Bb4+ Bd2 Bxd2+ Qxd2 b6 g3 Bb7 Bg2 O-O Nc3 Ne4 Qc2 Nxc3",
+     "san": "Ng5"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Bogo-Indian_Defence",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...e6/3._Nf3/3...Bb4",
+    "https://en.wikipedia.org/wiki/Indian_Defence",
+    "https://en.wikipedia.org/wiki/Monticelli_Trap"
+   ]
+  },
+  "Trompowsky Attack": {
+   "white": "Con 2. Ag5 il Bianco si prepara a cambiare l’alfiere per il cavallo f6, doppiando i pedoni neri, ed evita la vasta teoria delle difese indiane.",
+   "black": "La risposta più giocata è 2…Ce4: il cavallo attacca l’alfiere e il Nero cerca di tenerlo in e4, o di ottenere una concessione prima di ritirarlo.",
+   "error": "Dopo 2…Ce4 difendere l’alfiere con 3. Cf3 è un errore: il Nero cambia in g5 e con 4…e5 attacca il cavallo, e il centro bianco si dissolve.",
+   "moves": [
+    {
+     "say": "2. Ag5",
+     "after": "d4 Nf6",
+     "san": "Bg5"
+    },
+    {
+     "say": "2…Ce4",
+     "after": "d4 Nf6 Bg5",
+     "san": "Ne4"
+    },
+    {
+     "say": "3. Cf3",
+     "after": "d4 Nf6 Bg5 Ne4",
+     "san": "Nf3"
+    },
+    {
+     "say": "4…e5",
+     "after": "d4 Nf6 Bg5 Ne4 Nf3 Nxg5 Nxg5",
+     "san": "e5"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Trompowsky_Attack"
+   ]
+  },
+  "Scotch Game": {
+   "white": "Con 3. d4 il Bianco apre subito il centro: vuole cambiare il proprio pedone d con il pedone e del Nero e prendere il sopravvento al centro.",
+   "black": "Il Nero prende quasi sempre con 3…exd4, perché non ha un buon modo di tenere il pedone in e5; dopo 4. Cxd4 le sue mosse principali sono 4…Ac5 e 4…Cf6.",
+   "error": "Dopo 4…Ac5 e 5. Ae3 la mossa 5…Cf6 perde un pezzo: il Bianco cambia i cavalli con 6. Cxc6 e poi prende l’alfiere in c5.",
+   "moves": [
+    {
+     "say": "3. d4",
+     "after": "e4 e5 Nf3 Nc6",
+     "san": "d4"
+    },
+    {
+     "say": "3…exd4",
+     "after": "e4 e5 Nf3 Nc6 d4",
+     "san": "exd4"
+    },
+    {
+     "say": "4. Cxd4",
+     "after": "e4 e5 Nf3 Nc6 d4 exd4",
+     "san": "Nxd4"
+    },
+    {
+     "say": "4…Ac5",
+     "after": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4",
+     "san": "Bc5"
+    },
+    {
+     "say": "4…Cf6",
+     "after": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4",
+     "san": "Nf6"
+    },
+    {
+     "say": "5. Ae3",
+     "after": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5",
+     "san": "Be3"
+    },
+    {
+     "say": "5…Cf6",
+     "after": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3",
+     "san": "Nf6"
+    },
+    {
+     "say": "6. Cxc6",
+     "after": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Nf6",
+     "san": "Nxc6"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nf3/2...Nc6/3._d4",
+    "https://en.wikipedia.org/wiki/Scotch_Game"
+   ]
+  },
+  "Alekhine Defense": {
+   "white": "Il Bianco risponde di solito 2. e5: scaccia il cavallo e prende spazio, ma deve pesare ogni altra spinta di pedone contro lo sviluppo dei pezzi.",
+   "black": "Il Nero attacca e4 per invitare i pedoni bianchi ad avanzare: conta di attaccare più tardi un centro spinto troppo avanti.",
+   "error": "Nella linea con 4. Ac4, dopo il cambio dei pedoni in e5 la ritirata 5…Cb6 perde la donna per 6. Axf7+.",
+   "moves": [
+    {
+     "say": "2. e5",
+     "after": "e4 Nf6",
+     "san": "e5"
+    },
+    {
+     "say": "4. Ac4",
+     "after": "e4 Nf6 e5 Nd5 d4 d6",
+     "san": "Bc4"
+    },
+    {
+     "say": "5…Cb6",
+     "after": "e4 Nf6 e5 Nd5 d4 d6 Bc4 dxe5 dxe5",
+     "san": "Nb6"
+    },
+    {
+     "say": "6. Axf7+",
+     "after": "e4 Nf6 e5 Nd5 d4 d6 Bc4 dxe5 dxe5 Nb6",
+     "san": "Bxf7+"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...Nf6",
+    "https://en.wikipedia.org/wiki/Alekhine's_Defence"
+   ]
+  },
+  "Hungarian Opening": {
+   "white": "Con 1. g3 il Bianco prepara l’alfiere in g2, che preme sul centro e sul lato di donna nero; spesso prosegue con il cavallo in f3 e l’arrocco corto.",
+   "black": "Il Nero può mettere subito un pedone al centro, con 1…d5 oppure con 1…e5, e guadagnare spazio.",
+   "moves": [
+    {
+     "say": "1. g3",
+     "after": "",
+     "san": "g3"
+    },
+    {
+     "say": "1…d5",
+     "after": "g3",
+     "san": "d5"
+    },
+    {
+     "say": "1…e5",
+     "after": "g3",
+     "san": "e5"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._g3"
+   ]
+  },
+  "Réti Opening": {
+   "white": "Con 2. c4 il Bianco attacca il pedone d5 dal lato senza impegnare i pedoni centrali; spesso mette gli alfieri in fianchetto e tiene di riserva la spinta in d4.",
+   "black": "Il Nero ha tre risposte: difendere d5 con 2…e6 o 2…c6, avanzare con 2…d4, che tiene chiuso il gioco, oppure prendere con 2…dxc4, che lo apre.",
+   "error": "Dopo 2…dxc4 non conviene difendere il pedone con 3…b5: il Bianco risponde 4. a4 e ottiene una posizione superiore.",
+   "moves": [
+    {
+     "say": "2. c4",
+     "after": "Nf3 d5",
+     "san": "c4"
+    },
+    {
+     "say": "2…e6",
+     "after": "Nf3 d5 c4",
+     "san": "e6"
+    },
+    {
+     "say": "2…c6",
+     "after": "Nf3 d5 c4",
+     "san": "c6"
+    },
+    {
+     "say": "2…d4",
+     "after": "Nf3 d5 c4",
+     "san": "d4"
+    },
+    {
+     "say": "2…dxc4",
+     "after": "Nf3 d5 c4",
+     "san": "dxc4"
+    },
+    {
+     "say": "3…b5",
+     "after": "Nf3 d5 c4 dxc4 e3",
+     "san": "b5"
+    },
+    {
+     "say": "4. a4",
+     "after": "Nf3 d5 c4 dxc4 e3 b5",
+     "san": "a4"
+    }
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/R%C3%A9ti_Opening",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._Nf3/1...d5/2._c4"
+   ]
+  },
+  "Benko Gambit": {
+   "white": "Il Bianco di solito accetta il pedone con 4. cxb5: rifiutarlo lascia al Nero la spinta in b4, che guadagna spazio sull’ala di donna e toglie case al cavallo.",
+   "black": "Con 3…b5 il Nero offre un pedone per aprire le colonne a e b alle sue torri e tenere a lungo sotto pressione l’ala di donna del Bianco.",
+   "error": "Dopo 4. cxb5 lo scacco 4…Da5+ non recupera il pedone: 5. Cc3 para lo scacco e difende b5.",
+   "moves": [
+    {
+     "say": "4. cxb5",
+     "after": "d4 Nf6 c4 c5 d5 b5",
+     "san": "cxb5"
+    },
+    {
+     "say": "3…b5",
+     "after": "d4 Nf6 c4 c5 d5",
+     "san": "b5"
+    },
+    {
+     "say": "4…Da5+",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5",
+     "san": "Qa5+"
+    },
+    {
+     "say": "5. Cc3",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 Qa5+",
+     "san": "Nc3"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...c5/3._d5/3...b5",
+    "https://en.wikipedia.org/wiki/Benko_Gambit",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...c5/3._d5",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...c5/3._d5/3...b5/4._cxb5"
+   ]
+  },
+  "Three Knights Opening": {
+   "white": "Con 3. Cc3 il Bianco sviluppa prima i cavalli, sulle case dove li vorrebbe comunque, secondo la regola «cavalli prima degli alfieri».",
+   "black": "Il Nero di solito sviluppa a sua volta il cavallo con 3…Cf6 ed entra nella Partita dei quattro cavalli: gli altri modi di rompere la simmetria attirano poco.",
+   "error": "Sviluppare l’alfiere con 3…Ac5 permette 4. Cxe5: se il Nero riprende con 4…Cxe5, la forchetta 5. d4 recupera il pezzo.",
+   "moves": [
+    {
+     "say": "3. Cc3",
+     "after": "e4 e5 Nf3 Nc6",
+     "san": "Nc3"
+    },
+    {
+     "say": "3…Cf6",
+     "after": "e4 e5 Nf3 Nc6 Nc3",
+     "san": "Nf6"
+    },
+    {
+     "say": "3…Ac5",
+     "after": "e4 e5 Nf3 Nc6 Nc3",
+     "san": "Bc5"
+    },
+    {
+     "say": "4. Cxe5",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Bc5",
+     "san": "Nxe5"
+    },
+    {
+     "say": "4…Cxe5",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Bc5 Nxe5",
+     "san": "Nxe5"
+    },
+    {
+     "say": "5. d4",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Bc5 Nxe5 Nxe5",
+     "san": "d4"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nf3/2...Nc6/3._Nc3"
+   ]
+  },
+  "Four Knights Game": {
+   "white": "Il Bianco sceglie di solito tra 4. Ab5, che sviluppa l’alfiere e preme sul centro, e 4. d4, che apre il centro come nella Scozzese.",
+   "black": "Il Nero ha una posizione simmetrica e tranquilla; contro 4. Ab5 le sue risposte principali sono 4…Ab4 e 4…Cd4.",
+   "error": "Giocare 4. Ac4 permette 4…Cxe4: se il Bianco riprende con 5. Cxe4, la forchetta 5…d5 recupera il pezzo e lascia al Nero il controllo del centro.",
+   "moves": [
+    {
+     "say": "4. Ab5",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6",
+     "san": "Bb5"
+    },
+    {
+     "say": "4. d4",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6",
+     "san": "d4"
+    },
+    {
+     "say": "4…Ab4",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6 Bb5",
+     "san": "Bb4"
+    },
+    {
+     "say": "4…Cd4",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6 Bb5",
+     "san": "Nd4"
+    },
+    {
+     "say": "4. Ac4",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6",
+     "san": "Bc4"
+    },
+    {
+     "say": "4…Cxe4",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6 Bc4",
+     "san": "Nxe4"
+    },
+    {
+     "say": "5. Cxe4",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6 Bc4 Nxe4",
+     "san": "Nxe4"
+    },
+    {
+     "say": "5…d5",
+     "after": "e4 e5 Nf3 Nc6 Nc3 Nf6 Bc4 Nxe4 Nxe4",
+     "san": "d5"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nf3/2...Nc6/3._Nc3/3...Nf6",
+    "https://en.wikipedia.org/wiki/Four_Knights_Game"
+   ]
+  },
+  "Benko Gambit Accepted": {
+   "white": "Il Bianco tiene il pedone in più con 5. bxa6 e deve risolvere lo sviluppo dell’alfiere f1; il suo piano è la spinta in e5 con attacco sull’ala di re.",
+   "black": "Il Nero, con un pedone in meno, si sviluppa in fretta, controlla la grande diagonale scura e preme sulle colonne a e b; il compenso dura fino al finale.",
+   "error": "Nella variante con 5. Cc3, dopo 7. Cb5 il pedone e4 non si prende: a 7…Cxe4 segue 8. De2, e se il cavallo torna con 8…Cf6 arriva 9. Cd6 matto.",
+   "moves": [
+    {
+     "say": "5. bxa6",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 a6",
+     "san": "bxa6"
+    },
+    {
+     "say": "5. Cc3",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 a6",
+     "san": "Nc3"
+    },
+    {
+     "say": "7. Cb5",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 a6 Nc3 axb5 e4 b4",
+     "san": "Nb5"
+    },
+    {
+     "say": "7…Cxe4",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 a6 Nc3 axb5 e4 b4 Nb5",
+     "san": "Nxe4"
+    },
+    {
+     "say": "8. De2",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 a6 Nc3 axb5 e4 b4 Nb5 Nxe4",
+     "san": "Qe2"
+    },
+    {
+     "say": "8…Cf6",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 a6 Nc3 axb5 e4 b4 Nb5 Nxe4 Qe2",
+     "san": "Nf6"
+    },
+    {
+     "say": "9. Cd6",
+     "after": "d4 Nf6 c4 c5 d5 b5 cxb5 a6 Nc3 axb5 e4 b4 Nb5 Nxe4 Qe2 Nf6",
+     "san": "Nd6#"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._c4/2...c5/3._d5/3...b5/4._cxb5/4...a6",
+    "https://en.wikipedia.org/wiki/Benko_Gambit",
+    "https://it.wikipedia.org/wiki/Gambetto_Benko"
+   ]
+  },
+  "Nimzo-Larsen Attack": {
+   "white": "Con 1. b3 il Bianco porta l’alfiere in b2: da lì lotta per le case centrali e punta al lato di re nero, lasciando al Nero il centro di pedoni per poi attaccarlo.",
+   "black": "Il Nero prende il centro con i pedoni: la risposta più giocata è 1…e5, che limita l’alfiere in b2 e prepara un centro con i pedoni d ed e.",
+   "error": "Dopo 1…Cf6 e 2…g6 il Bianco può spingere 3. e4: il pedone non si prende, perché 3…Cxe4 apre la diagonale e 4. Axh8 cattura la torre.",
+   "moves": [
+    {
+     "say": "1. b3",
+     "after": "",
+     "san": "b3"
+    },
+    {
+     "say": "1…e5",
+     "after": "b3",
+     "san": "e5"
+    },
+    {
+     "say": "1…Cf6",
+     "after": "b3",
+     "san": "Nf6"
+    },
+    {
+     "say": "2…g6",
+     "after": "b3 Nf6 Bb2",
+     "san": "g6"
+    },
+    {
+     "say": "3. e4",
+     "after": "b3 Nf6 Bb2 g6",
+     "san": "e4"
+    },
+    {
+     "say": "3…Cxe4",
+     "after": "b3 Nf6 Bb2 g6 e4",
+     "san": "Nxe4"
+    },
+    {
+     "say": "4. Axh8",
+     "after": "b3 Nf6 Bb2 g6 e4 Nxe4",
+     "san": "Bxh8"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._b3",
+    "https://en.wikipedia.org/wiki/Nimzowitsch%E2%80%93Larsen_Attack"
+   ]
+  },
+  "Bishop's Opening": {
+   "white": "Con 2. Ac4 il Bianco controlla d5 e preme su f7; non avendo ancora sviluppato il cavallo in f3, può ancora spingere il pedone f.",
+   "black": "Il pedone e5 non è attaccato e il Nero ha più scelta: le mosse principali sono 2…Cf6, che attacca il pedone e4, e 2…Ac5.",
+   "error": "Dopo 2…Ac5 il Bianco può giocare 3. Dh5 e minacciare il matto in f7: il Nero para sia il matto sia la presa in e5 con 3…De7.",
+   "moves": [
+    {
+     "say": "2. Ac4",
+     "after": "e4 e5",
+     "san": "Bc4"
+    },
+    {
+     "say": "2…Cf6",
+     "after": "e4 e5 Bc4",
+     "san": "Nf6"
+    },
+    {
+     "say": "2…Ac5",
+     "after": "e4 e5 Bc4",
+     "san": "Bc5"
+    },
+    {
+     "say": "3. Dh5",
+     "after": "e4 e5 Bc4 Bc5",
+     "san": "Qh5"
+    },
+    {
+     "say": "3…De7",
+     "after": "e4 e5 Bc4 Bc5 Qh5",
+     "san": "Qe7"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Bc4",
+    "https://en.wikipedia.org/wiki/Scholar's_mate"
+   ]
+  },
+  "Vienna Game": {
+   "white": "Il Bianco sviluppa il cavallo di donna senza chiudere il pedone f: l’idea originaria è spingerlo di due passi per attaccare il pedone e5.",
+   "black": "Il Nero di solito sviluppa un cavallo: con 2…Cf6 si prepara a rispondere alla spinta del pedone f con la controspinta in d5.",
+   "error": "Dopo 2…Cf6 e 3. f4 il Nero non deve prendere il pedone: su 3…exf4 il Bianco gioca 4. e5 e il cavallo deve tornare in g8.",
+   "moves": [
+    {
+     "say": "2…Cf6",
+     "after": "e4 e5 Nc3",
+     "san": "Nf6"
+    },
+    {
+     "say": "3. f4",
+     "after": "e4 e5 Nc3 Nf6",
+     "san": "f4"
+    },
+    {
+     "say": "3…exf4",
+     "after": "e4 e5 Nc3 Nf6 f4",
+     "san": "exf4"
+    },
+    {
+     "say": "4. e5",
+     "after": "e4 e5 Nc3 Nf6 f4 exf4",
+     "san": "e5"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...e5/2._Nc3",
+    "https://en.wikipedia.org/wiki/Vienna_Game"
+   ]
+  },
+  "Yusupov-Rubinstein System": {
+   "white": "Con 3. e3 il Bianco si schiera come nel sistema Colle: alfiere in d3 e spinta in e4 preparata con calma; l’alfiere scuro può andare in fianchetto dopo la spinta in b3.",
+   "black": "Il Nero sceglie liberamente lo schieramento, perché le mosse del Bianco sono prevedibili; con quello dell’Ovest-Indiana mina il centro e attacca sull’ala di donna.",
+   "moves": [
+    {
+     "say": "3. e3",
+     "after": "d4 Nf6 Nf3 e6",
+     "san": "e3"
+    }
+   ],
+   "sources": [
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._Nf3",
+    "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...Nf6/2._Nf3/2...d5/3._e3",
+    "https://en.wikipedia.org/wiki/Colle_System"
+   ]
+  }
+ }
+}

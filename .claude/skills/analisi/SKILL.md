@@ -9,7 +9,7 @@ description: Da dove viene l'analisi di una partita (quella di Lichess se c'è, 
 
 **L'analisi si fa dentro l'app.** Se Lichess ha già analizzato la partita si mostra la sua analisi, e i suoi giudizi prevalgono sempre. Altrimenti la analizza **Stockfish nel browser**, da solo, appena la partita finisce o la si apre. Nessuna finestra, nessun clic altrove, nessuna azione principale che porta fuori dall'app.
 
-Il motore è ammesso **solo a partita finita** (skill `fair-play`). Tutto il resto viene ancora da Lichess: partite, puzzle, aperture, finali, tornei, repertorio. `chessops` serve per le regole.
+Il motore è ammesso **solo a partita finita** (skill `fair-play`). Tutto il resto viene ancora da Lichess: partite, puzzle, aperture, finali, tornei. `chessops` serve per le regole.
 
 Nessuna intelligenza scacchistica **inventata** da noi: i giudizi usano le formule di Lichess, copiate dal suo codice e citate nei commenti; le etichette positive hanno regole scritte e contate (sotto); niente riconoscimento di forchette o inchiodature, niente testi scritti da un'AI, niente cause o intenzioni.
 

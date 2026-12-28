@@ -26,7 +26,6 @@ Un accesso nuovo chiede tutti i permessi insieme, così la pagina di Lichess com
 | `board:play` | giocare, creare sfide, giocare contro il computer |
 | `challenge:read` `challenge:write` | ricevere, accettare e rifiutare sfide |
 | `puzzle:read` `puzzle:write` | puzzle mai visti, temi deboli, invio dei risultati |
-| `study:read` `study:write` | repertorio negli Studi |
 
 I permessi del token stanno accanto al token (`scopes`). Se Lichess risponde 403 «Missing scope», `scopesMissing` lo ricorda e la sezione chiede il permesso.
 
@@ -90,18 +89,15 @@ Formato ndjson: un oggetto JSON per riga, righe vuote ogni 7 secondi circa per t
 | Aperture, io | `https://explorer.lichess.org/player` | `player`, `color`, `speeds`, `modes`, `recentGames`. Risponde in **ndjson**, più volte, mentre indicizza: ogni riga è la risposta intera aggiornata; `queuePosition` dice quanti aspettano prima. 503 se la coda è piena |
 | Finali | `https://tablebase.lichess.org/standard?fen=` | fino a 7 pezzi, senza token. `category` della posizione vista da chi muove; quella di ogni mossa descrive la posizione **dopo** la mossa, vista dall'avversario: va invertita. `moves` è ordinato dalla migliore |
 | Valutazioni pronte | `GET /api/cloud-eval?fen=` | 404 se la posizione non c'è. `pvs` con `cp` o `mate`, dal punto di vista del Bianco, e `moves` in UCI |
-| Studi | `POST /api/study` (`name`, `visibility=private` e gli altri campi obbligatori), `POST /api/study/{id}/import-pgn` (crea capitoli), `POST /api/study/{id}/{capitolo}/moves` (sostituisce le mosse), `GET /api/study/{id}.pgn`, `GET /api/study/by/{utente}` (ndjson) | massimo 64 capitoli per studio, 30 studi nuovi al giorno. Il PGN esportato porta `ChapterURL`, da cui si legge l'id del capitolo, e l'intestazione `Last-Modified` |
-| Tornei | `GET /api/broadcast/top` (`active`, `past`), `GET /api/broadcast/-/-/{turno}` (`games` con `fen`, `lastMove`, `players` con `clock`, `status`), `GET /api/stream/broadcast/round/{turno}.pgn` | `broadcast/top` non chiede permessi. Il turno e lo stream sono segnati `study:read` nella specifica: con un token senza quel permesso non li chiediamo. Lo stream (`application/x-chess-pgn`) manda prima tutte le partite, poi a ogni mossa il PGN intero di quella partita, con `[%clk]` e a volte `[%eval]` nei commenti; l'id della partita si legge da `GameURL`. `players[].clock` nel JSON del turno è in **centesimi di secondo**. `GET /api/broadcast/round/{turno}.pgn` dà tutto il turno in una volta: serve per un turno finito |
+| Tornei | `GET /api/broadcast/top` (`active`, `past`), `GET /api/broadcast/-/-/{turno}` (`games` con `fen`, `lastMove`, `players` con `clock`, `status`), `GET /api/stream/broadcast/round/{turno}.pgn` | `broadcast/top` non chiede permessi. Il turno e lo stream sono segnati `study:read` nella specifica, ma Lichess li dà a chiunque se la trasmissione è pubblica (verificato senza account: 200, con `access-control-allow-origin: *`): li chiediamo **senza token**, perché con un token vorrebbe quel permesso, che l'app non chiede. Lo stream (`application/x-chess-pgn`) manda prima tutte le partite, poi a ogni mossa il PGN intero di quella partita, con `[%clk]` e a volte `[%eval]` nei commenti; l'id della partita si legge da `GameURL`. `players[].clock` nel JSON del turno è in **centesimi di secondo**. `GET /api/broadcast/round/{turno}.pgn` dà tutto il turno in una volta: serve per un turno finito |
 
 Le risposte delle aperture si tengono in IndexedDB (`cache`) per qualche giorno: cambiano poco e si risparmiano richieste.
 
-Verificato sulla specifica ufficiale (`doc/specs`) per le aperture e gli Studi:
+Verificato sulla specifica ufficiale (`doc/specs`) per le aperture:
 - Nelle risposte dell'esploratore l'arrocco è scritto come «il re sulla propria torre» (`e1h1`), come in chessops: anche `play` va scritto così.
-- `POST /api/study` vuole tutti questi campi: `name`, `visibility`, `computer`, `explorer`, `cloneable`, `shareable`, `chat` (gli ultimi cinque: `nobody`, `owner`, `contributor`, `member` o `everyone`). Risponde `{ id }`.
-- `POST /api/study/{id}/import-pgn`: `pgn`, `name`, `orientation`, `variant`. Risponde `{ chapters: [{ id, name }] }`; 400 oltre i 64 capitoli.
-- `POST /api/study/{id}/{capitolo}/moves`: `pgn`. **Sostituisce** tutto l'albero delle mosse del capitolo, e risponde 204: non usarlo su un capitolo che ha varianti scritte altrove.
-- `GET /api/study/{id}.pgn?clocks=false&comments=false`: un PGN per capitolo, con le varianti tra parentesi. Uno Studio appena creato ha già un capitolo vuoto, «Chapter 1».
-- Non esiste una richiesta per cancellare una singola linea, e noi non cancelliamo comunque nulla.
+- La risposta su una posizione elenca ogni mossa giocata da lì con le sue partite: per contare molte aperture bastano poche richieste (`tools/openings.mjs`, circa 2.450 per tutto il catalogo).
+
+**Gli Studi non si usano più.** Il repertorio viveva in uno Studio privato: creato con `shareable: nobody` non lo rileggeva nemmeno il proprietario. Ora ciò che l'utente tiene delle aperture sta in IndexedDB, e l'accesso chiede solo `board:play`, `challenge:read`, `challenge:write`, `puzzle:read`, `puzzle:write`.
 
 ## Verificato sul Lichess vero, senza account (26 dicembre 2026)
 

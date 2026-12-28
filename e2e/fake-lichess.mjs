@@ -41,8 +41,10 @@ const CORS_OF = {
 };
 const HOSTS = { 'lichess.org': 'lichess', 'explorer.lichess.org': 'explorer', 'tablebase.lichess.org': 'tablebase' };
 export const BASE_SCOPES = ['board:play', 'challenge:read', 'challenge:write'];
-export const ALL_SCOPES = [...BASE_SCOPES, 'puzzle:read', 'puzzle:write', 'study:read', 'study:write'];
-const SCOPES = new Set(ALL_SCOPES);
+/** What the app asks for at login. The Studies are not among them: nothing of the app lives there any more. */
+export const ALL_SCOPES = [...BASE_SCOPES, 'puzzle:read', 'puzzle:write'];
+/** The permissions Lichess knows: a token may hold more than the app asks for. */
+const SCOPES = new Set([...ALL_SCOPES, 'study:read', 'study:write']);
 const ID = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const randomId = (n) => Array.from(randomBytes(n), (b) => ID[b % ID.length]).join('');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -880,17 +882,23 @@ export async function startFakeLichess() {
       return sendSample(req, res, answer, cors);
     }
 
-    if (!token) return send(res, 401, { error: req.headers.authorization ? 'No such token' : 'Missing authorization header' });
+    // The rounds of a public broadcast are given to anyone. A token, if one comes with the request,
+    // must hold the permission to read Studies: so the app asks for them without one.
+    const round = req.method === 'GET' && (/^\/api\/(stream\/)?broadcast\/round\/\w+\.pgn$/.test(path) || /^\/api\/broadcast\/[^/]+\/[^/]+\/\w+$/.test(path));
+    const anonymous = round && !req.headers.authorization;
+    if (!token && !anonymous) return send(res, 401, { error: req.headers.authorization ? 'No such token' : 'Missing authorization header' });
+    const may = (scope) => anonymous || fake.tokens.get(token).has(scope);
+    const who = anonymous ? 'anonymous' : token;
 
     if (!isStream) {
       // One request at a time, as Lichess asks. The long answers of a seek
       // and of a challenge count only until they start.
-      if (inFlight.get(token)) {
+      if (inFlight.get(who)) {
         fake.overlaps++;
         return send(res, 429, { error: 'Too many requests. Wait and retry.' });
       }
-      inFlight.set(token, true);
-      const release = () => inFlight.set(token, false);
+      inFlight.set(who, true);
+      const release = () => inFlight.set(who, false);
       res.release = release;
       res.on('close', release);
       const flush = res.flushHeaders.bind(res);
@@ -909,9 +917,9 @@ export async function startFakeLichess() {
     }
     if (req.method === 'GET' && path === '/api/account') return send(res, 200, fake.account);
 
-    /* Games, puzzles, studies, broadcasts: the sample Lichess answers, after the permission is checked. */
+    /* Games, puzzles, broadcasts: the sample Lichess answers, after the permission is checked. */
     const live = req.method === 'GET' && /^\/api\/stream\/broadcast\/round\/(\w+)\.pgn$/.exec(path);
-    if (live && !fake.tokens.get(token).has('study:read')) return send(res, 403, { error: 'Missing scope: study:read' });
+    if (live && !may('study:read')) return send(res, 403, { error: 'Missing scope: study:read' });
     if (live && live[1] === fake.sample.broadcast.roundId) {
       res.writeHead(200, { ...CORS, 'content-type': 'application/x-chess-pgn', 'cache-control': 'no-cache' });
       for (const board of fake.sample.broadcast.boards) res.write(`${fake.sample.broadcast.pgn(board)}\n\n`);
@@ -924,9 +932,9 @@ export async function startFakeLichess() {
     {
       const wanted = { method: req.method, host, path, query: url.searchParams, body: '' };
       const scope = scopeFor(wanted);
-      const sampled = /^\/api\/(games\/(user|export\/_ids)|puzzle|cloud-eval|study|broadcast)\b/.test(path);
+      const sampled = /^\/api\/(games\/(user|export\/_ids)|puzzle|cloud-eval|broadcast)\b/.test(path);
       if (sampled) {
-        if (scope && !fake.tokens.get(token).has(scope)) return send(res, 403, { error: `Missing scope: ${scope}` });
+        if (scope && !may(scope)) return send(res, 403, { error: `Missing scope: ${scope}` });
         if (req.method !== 'GET') for await (const chunk of req) wanted.body += chunk;
         entry.body = wanted.body;
         const answer = fake.sample.answer(wanted);
