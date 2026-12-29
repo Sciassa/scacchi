@@ -153,9 +153,11 @@
   .rating {
     flex: none;
   }
+  /* Pushed to the far side; beside a name cut short it still keeps its distance from the rating. */
   .time {
     flex: none;
     margin-left: auto;
+    padding-left: 0.45rem;
     font-size: max(13px, 0.74rem);
     font-variant-numeric: tabular-nums;
     font-weight: 620;

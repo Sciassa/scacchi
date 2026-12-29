@@ -109,7 +109,7 @@
     {:else if report.missing > 0}
       <h2 class="big">Servono {ENOUGH_GAMES} partite analizzate.</h2>
       <p class="then">
-        {report.games === 0 ? 'Per ora non ce n’è nessuna' : report.games === 1 ? 'Per ora ce n’è una' : `Per ora ce ne sono ${report.games}`}: ne {report.missing === 1 ? 'manca 1' : `mancano ${report.missing}`}. Con meno partite i conti direbbero poco.
+        {#if report.games === 0}Per ora non ce n’è nessuna.{:else}{report.games === 1 ? 'Per ora ce n’è una' : `Per ora ce ne sono ${report.games}`}: ne {report.missing === 1 ? 'manca 1' : `mancano ${report.missing}`}.{/if} Con meno partite i conti direbbero poco.
       </p>
       <a class="b primary" href={hrefFor('rivedi')}><Icon name="binoculars" />Apri le partite in Rivedi</a>
     {:else if said}

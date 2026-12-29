@@ -851,9 +851,7 @@
             <h4>{phase.name}</h4>
             <p class="soft span">{phase.reached ? phase.moves : 'non ci siete arrivati'}</p>
             <p class={['wide pct', { dim: !whole || phase.accuracy === null }]}>{whole && phase.accuracy !== null ? percent(phase.accuracy) : '—'}</p>
-            {#if !phase.reached}
-              <p class="soft note">La partita è finita prima.</p>
-            {:else if settled}
+            {#if phase.reached && settled}
               {#if phase.good.length > 0}
                 <ul class="points good">
                   {#each phase.good as point (point.text)}
