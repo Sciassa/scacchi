@@ -18,7 +18,6 @@ const BASE = app.base;
 const browser = await launch(fake);
 const group = grouping(browser, fake);
 
-const LABEL = { Inaccuracy: 'Imprecisione', Mistake: 'Errore', Blunder: 'Errore grave' };
 const ITALIAN = { N: 'C', B: 'A', R: 'T', Q: 'D', K: 'R' };
 const italian = (san) => san.replace(/[NBRQK]/g, (letter) => ITALIAN[letter]);
 const exports_ = () => fake.calls(/GET \/api\/games\/user\//);

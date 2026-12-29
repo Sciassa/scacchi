@@ -25,7 +25,8 @@
   import Transport from '../../ui/Transport.svelte';
   import Waiting from '../../ui/Waiting.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
-  import { clockText, columnsFor, evalText, fullName, scoreOf, seenAt, squaresOf, type Player } from '../../watch/round';
+  import { betweenColours } from '../../review/sentence';
+  import { clockText, columnsFor, fullName, scoreOf, seenAt, squaresOf, type Player } from '../../watch/round';
   import { openRound, retryRound, swapOnWall, wall } from '../../watch/wall.svelte';
   import Tile from './Tile.svelte';
 
@@ -57,7 +58,8 @@
   /** The first moves of a finished game, as far as an opening usually goes: the three ways open there. */
   const OPENING_PLIES = 12;
   const opening = $derived(over && big && big.sans.length > 0 && allowed('openings') ? hrefFor('aperture', ...restOf('white', pathOf(big.sans, OPENING_PLIES))) : '');
-  const verdict = $derived(big?.eval && allowed('eval') ? evalText(big.eval) : '');
+  /** Between two others no side is mine: the colours by name (`betweenColours`). */
+  const verdict = $derived(big?.eval && allowed('eval') ? betweenColours(big.eval.mate !== undefined ? { mate: big.eval.mate } : { cp: big.eval.cp ?? 0 }) : '');
   const resultText = $derived(big?.result === '1-0' ? 'Ha vinto il Bianco.' : big?.result === '0-1' ? 'Ha vinto il Nero.' : big?.result === '½-½' ? 'Patta.' : '');
 
   /* ---------- the large board ---------- */

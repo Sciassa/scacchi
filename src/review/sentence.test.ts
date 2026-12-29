@@ -14,7 +14,7 @@ import recorded from '../demo/sample/games.json';
 import { readGame } from './game';
 import { consequenceOf, pending, piecesInWords, swingAlong } from './material';
 import { betterAt, errorsCount, evalAfter, judgmentAt, standBefore, verdictAt } from './reading';
-import { change, describeMove, gift, openingInWords, praiseSentence, sentenceFor, signed, standing, stays, wordsFor } from './sentence';
+import { betweenColours, change, describeMove, gift, openingInWords, praiseSentence, sentenceFor, signed, standing, stays, wordsFor } from './sentence';
 
 interface RawEntry { eval?: number; mate?: number; best?: string; variation?: string; judgment?: { name: string } }
 const RAW = (recorded as unknown as Record<string, unknown>[]).map((game) => JSON.parse(JSON.stringify(game).replaceAll('@me', 'tu')) as { id: string; analysis: RawEntry[]; moves: string });
@@ -383,6 +383,19 @@ describe('one consequence, counted on the board', () => {
       }
     }
     expect(told).toBeGreaterThan(20);
+  });
+});
+
+describe('a game between two others', () => {
+  it('names the colours, and writes the number without a sign', () => {
+    expect(betweenColours({ cp: 31 })).toBe('pari (0,3)');
+    expect(betweenColours({ cp: 0 })).toBe('pari (0,0)');
+    expect(betweenColours({ cp: -120 })).toBe('leggero vantaggio del Nero (1,2)');
+    expect(betweenColours({ cp: 240 })).toBe('vantaggio del Bianco (2,4)');
+    expect(betweenColours({ cp: -350 })).toBe('netto vantaggio del Nero (3,5)');
+    expect(betweenColours({ cp: 910 })).toBe('vantaggio decisivo del Bianco (9,1)');
+    expect(betweenColours({ mate: 3 })).toBe('il Bianco ha matto in 3');
+    expect(betweenColours({ mate: -1 })).toBe('il Nero ha matto in 1');
   });
 });
 

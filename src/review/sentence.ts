@@ -63,6 +63,19 @@ export function signedEval(value: Eval | null): string {
   return signed(value.cp);
 }
 
+/**
+ * The standing of a game between two others, where no side is mine: the
+ * colours by name, and the number without a sign. "pari (0,2)", "leggero
+ * vantaggio del Bianco (0,8)", "il Nero ha matto in 3". `value` is seen from
+ * White, as Lichess writes it.
+ */
+export function betweenColours(value: Eval): string {
+  const s = standing(value)!;
+  if ('moves' in s) return s.moves === 0 ? 'matto' : `il ${s.kind === 'mating' ? 'Bianco' : 'Nero'} ha matto in ${s.moves}`;
+  const number = written(s.cp).toFixed(1).replace('.', ',');
+  return s.kind === 'level' ? `pari (${number})` : `${LEAD[s.band]} del ${s.kind === 'ahead' ? 'Bianco' : 'Nero'} (${number})`;
+}
+
 const LEAD: Readonly<Record<Band, string>> = { slight: 'leggero vantaggio', plain: 'vantaggio', clear: 'netto vantaggio', decisive: 'vantaggio decisivo' };
 const TRAIL: Readonly<Record<Band, string>> = { slight: 'leggero svantaggio', plain: 'svantaggio', clear: 'netto svantaggio', decisive: 'svantaggio decisivo' };
 

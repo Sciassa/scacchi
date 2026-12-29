@@ -582,7 +582,7 @@ await group('After an error: what to play, how it is punished, another move, try
   await settles(async () => /Errore grave/.test(await words(page)));
   await page.getByRole('button', { name: 'Prova qui' }).click();
   const value = page.locator('.words .value');
-  check('try here: Stockfish evaluates the position', (await settles(async () => /^[+−]\d+,\d$|^0,0$|^[−]?#\d+$/.test((await value.innerText().catch(() => '')).trim()), 30_000)) && (await says(page, 'Vantaggio del Bianco secondo Stockfish.')), await words(page));
+  check('try here: Stockfish evaluates the position', (await settles(async () => /^[+−]\d+,\d$|^0,0$|^[−]?#\d+$/.test((await value.innerText().catch(() => '')).trim()), 30_000)) && /(La partita è pari|vantaggio|svantaggio|matto in \d+).*, secondo Stockfish\./.test(await words(page)) && !/Vantaggio del Bianco/.test(await words(page)), await words(page));
   const first = (await value.innerText()).trim();
   await clickMove(page, 'g8', 'h8');
   check('a move of the other side is played', await settles(async () => (await value.getAttribute('data-trial')) === '1'));

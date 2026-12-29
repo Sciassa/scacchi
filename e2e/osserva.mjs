@@ -322,8 +322,11 @@ await group('A game ends, a round ends', async () => {
   await open(page);
   check('a game still being played has no link to its opening', (await page.getByRole('link', { name: 'Le tre vie su questa apertura' }).count()) === 0 && (await says(page, 'In diretta.')));
   const lastEval = first.moves[first.ply - 1].eval;
-  const shown = lastEval === undefined ? '' : `${Number(lastEval) > 0 ? '+' : Number(lastEval) < 0 ? '−' : ''}${Math.abs(Number(lastEval)).toFixed(1).replace('.', ',')}`;
-  check('Lichess’s evaluation is shown as it came with the PGN', lastEval !== undefined && (await page.locator('.wall .foot').innerText()).includes(`Valutazione di Lichess: ${shown}`), `${lastEval} // ${await page.locator('.wall .foot').innerText()}`);
+  // Between two others no side is mine: the colours by name, the number without a sign.
+  const size = Math.round(Math.abs(Number(lastEval)) * 10) / 10;
+  const band = size < 0.5 ? 'pari' : `${size < 1.5 ? 'leggero vantaggio' : size < 3 ? 'vantaggio' : size <= 6 ? 'netto vantaggio' : 'vantaggio decisivo'} del ${Number(lastEval) > 0 ? 'Bianco' : 'Nero'}`;
+  const shown = lastEval === undefined ? '' : `${band} (${size.toFixed(1).replace('.', ',')})`;
+  check(`Lichess’s evaluation is shown as it came with the PGN, with the names of the colours: ${shown}`, lastEval !== undefined && (await page.locator('.wall .foot').innerText()).includes(`Valutazione di Lichess: ${shown}`), `${lastEval} // ${await page.locator('.wall .foot').innerText()}`);
   move();
   check('the last move arrives: the result, in words', await settles(async () => (await page.locator('.wall .state').innerText()).trim() === 'Patta.', 6000), await page.locator('.wall .state').innerText());
   check('each side has its half point where the clock was', (await page.locator('.wall .player[data-side=white] .clock').innerText()).trim() === '½' && (await page.locator('.wall .player[data-side=black] .clock').innerText()).trim() === '½');

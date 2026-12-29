@@ -259,14 +259,6 @@ export function fullName(name: string): string {
 /** What each side scored: "1", "0", "½"; nothing while the game goes on. */
 export const scoreOf = (result: Result, color: 'white' | 'black'): string => (result === '*' ? '' : result === '½-½' ? '½' : (result === '1-0') === (color === 'white') ? '1' : '0');
 
-/** Lichess's evaluation as it is usually written: "+0,3", "−1,2", "matto in 3". */
-export function evalText(ev: Eval): string {
-  if (ev.mate !== undefined) return ev.mate === 0 ? 'matto' : `matto in ${Math.abs(ev.mate)} per il ${ev.mate > 0 ? 'Bianco' : 'Nero'}`;
-  const pawns = (ev.cp ?? 0) / 100;
-  const text = Math.abs(pawns).toFixed(1).replace('.', ',');
-  return pawns > 0 ? `+${text}` : pawns < 0 ? `−${text}` : text;
-}
-
 /** The order of the wall after a small board and the large one change places: nothing else moves. */
 export function swapped(order: readonly string[], big: string, small: string): string[] {
   const a = order.indexOf(big);

@@ -180,7 +180,7 @@ await group('I play, I review, I train, I play again', async () => {
     const row = exercises.find((candidate) => candidate.id === item);
     done.push(row);
     await playUci(page, row.best);
-    await settles(async () => (await itemOf(page)) !== `e:${row.id}` || (await phase(page)) === 'end', 8000);
+    await settles(async () => (await itemOf(page)) !== `e:${row.id}` || (await phase(page)) === 'finished', 8000);
   }
   check('the run holds exactly the errors of that game', done.every((row) => row?.gameId === id) && new Set(done.map((row) => row.id)).size === n, done.map((row) => row?.gameId).join(' '));
   check('end of the session: a sentence, never a mark', await settles(async () => new RegExp(`^${n} su ${n}\\.`).test((await page.locator('.zone.right.run .info .big').innerText().catch(() => '')).trim()), 8000), await page.locator('.zone.right.run .info').innerText().catch(() => ''));
@@ -249,9 +249,9 @@ await group('The summary by phase: one exercise for each, and back to the summar
     const row = exercises.find((candidate) => candidate.id === item);
     done.push(row);
     await playUci(page, row.best);
-    await settles(async () => (await itemOf(page)) !== `e:${row.id}` || (await phase(page)) === 'end', 8000);
+    await settles(async () => (await itemOf(page)) !== `e:${row.id}` || (await phase(page)) === 'finished', 8000);
   }
-  check('the run holds exactly the errors of that phase', (await settles(async () => (await phase(page)) === 'end', 8000)) && new Set(done.map((row) => row?.id)).size === n && done.every((row) => inMiddle.includes(row)), done.map((row) => `${row?.gameId}/${row?.ply}`).join(' '));
+  check('the run holds exactly the errors of that phase', (await settles(async () => (await phase(page)) === 'finished', 8000)) && new Set(done.map((row) => row?.id)).size === n && done.every((row) => inMiddle.includes(row)), done.map((row) => `${row?.gameId}/${row?.ply}`).join(' '));
   check('it says which errors these were', await says(page, 'Gli errori del mediogioco'), await run(page).innerText());
   check('then the main action goes back to the summary', (await forward(page).innerText()).trim() === 'Torna al riepilogo' && (await forward(page).getAttribute('href')) === `#/rivedi/${id}`, await forward(page).innerText());
   await forward(page).click();
@@ -274,16 +274,16 @@ await group('The summary by phase: one exercise for each, and back to the summar
   const asked = fake.calls(new RegExp(`GET /api/puzzle/batch/${theme}`));
   check('Lichess was asked for that theme, a few puzzles', asked.length === 1 && /nb=5\b/.test(asked[0].query), JSON.stringify(asked.map((entry) => [entry.path, entry.query])));
   let solved = 0;
-  for (let i = 0; i < 5 && (await phase(page)) !== 'end'; i++) {
+  for (let i = 0; i < 5 && (await phase(page)) !== 'finished'; i++) {
     await thinking(page);
     const item = await itemOf(page);
     const puzzle = PUZZLES.find((candidate) => `p:${candidate.puzzle.id}` === item);
     if (!puzzle?.puzzle.themes.includes(theme)) break;
     await solvePuzzle(page, puzzle);
-    await settles(async () => (await itemOf(page)) !== item || (await phase(page)) === 'end', 9000);
+    await settles(async () => (await itemOf(page)) !== item || (await phase(page)) === 'finished', 9000);
     solved++;
   }
-  check('five puzzles of that phase, and the run ends', solved === 5 && (await settles(async () => (await phase(page)) === 'end', 8000)), `${solved} ${await phase(page)}`);
+  check('five puzzles of that phase, and the run ends', solved === 5 && (await settles(async () => (await phase(page)) === 'finished', 8000)), `${solved} ${await phase(page)}`);
   check('it says what they were', await says(page, `Puzzle di Lichess sul ${word}`), await run(page).innerText());
   await forward(page).click();
   check('back on the summary of that game', (await settles(async () => (await hash(page)) === `#/rivedi/${other}`)) && (await settledSummary(page, 20_000)));
