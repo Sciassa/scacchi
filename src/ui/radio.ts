@@ -1,6 +1,6 @@
 /**
- * Arrow keys for a group of `role="radio"` buttons that are direct children
- * of their group: the arrows move the choice and the focus together, Home and
+ * Arrow keys for a group of `role="radio"` buttons inside a
+ * `role="radiogroup"`: the arrows move the choice and the focus together, Home and
  * End jump to the ends. Tab reaches only the chosen one (roving tabindex).
  */
 const STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
@@ -19,6 +19,8 @@ export function roveRadio(event: KeyboardEvent, index: number, count: number, ch
   if (next === null) return;
   event.preventDefault();
   choose(next);
-  const group = (event.currentTarget as HTMLElement).parentElement;
-  (group?.children[next] as HTMLElement | undefined)?.focus();
+  const here = event.currentTarget as HTMLElement;
+  // The radios of the group in the order of the page: they need not be its direct children (a row may hold a radio and a star).
+  const group = here.closest('[role="radiogroup"]') ?? here.parentElement;
+  (group?.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')[next] ?? (group?.children[next] as HTMLElement | undefined))?.focus();
 }

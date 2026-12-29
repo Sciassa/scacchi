@@ -19,3 +19,10 @@ const forced = typeof location !== 'undefined' && demoRequested(location.search)
 export const inDemo = (): boolean => forced || auth.me === null;
 
 export const who = (): Me => (inDemo() ? DEMO_ME : auth.me!);
+
+/**
+ * Whose data a file or a saved list holds. The demo has a name no account of
+ * Lichess can have, so its example progress never ends up in a real archive.
+ */
+export const DEMO_OWNER = '(demo)';
+export const ownerName = (): string => (inDemo() ? DEMO_OWNER : who().id);

@@ -13,7 +13,8 @@
   import { replay, type Step } from '../../board/replay';
   import { timeLeft, untilNextTick } from '../../play/clock';
   import { cancelWait, challengeFriend, playComputer, seek } from '../../play/lobby.svelte';
-  import { TIME_CONTROLS } from '../../play/options';
+  import { aheadBy, leadInWords, materialAt } from '../../play/material';
+  import { opponentFor, parseControl, refusal } from '../../play/options';
   import { verdict } from '../../play/outcome';
   import {
     abortGame,
@@ -143,6 +144,15 @@
     viewing = null;
     showNow();
   }
+  /**
+   * Pieces taken and points of material, of the position on the board: the
+   * one I am looking at when I look back. Counted on the pieces, nothing else.
+   */
+  const material = $derived.by(() => {
+    if (viewing === null) return materialAt(game.fen);
+    const steps = past();
+    return materialAt(viewing > 0 ? (steps[viewing - 1]?.fen ?? game.fen) : (steps[0]?.fenBefore ?? game.fen));
+  });
   // Another game: nothing of the one before is being looked at.
   $effect(() => {
     void serial;
@@ -275,23 +285,45 @@
   /** A game with moves is on Lichess and can be reviewed; one called off before it began is not. */
   const reviewable = $derived(real && game.id !== null && game.sans.length >= 2 && game.ending !== null && game.ending.reason !== 'aborted' && game.ending.reason !== 'no-start');
 
+  /**
+   * The clock of this game as one that can be asked for again from here, and
+   * against whom: null for a game begun elsewhere with a clock this app
+   * cannot play (a Bullet, half a minute).
+   */
+  const again = $derived.by(() => {
+    const control = parseControl(game.control.id);
+    if (!control) return null;
+    const wanted = opponentFor(control, play.opponent, play.other);
+    const opponent = wanted === 'friend' && !play.friend ? 'random' : wanted;
+    return refusal(control, opponent) ? null : { control, opponent };
+  });
+
   /** The same game again: same time, same kind, same sort of opponent. */
   function another(): void {
-    const control = game.control.id;
+    const next = again;
     leaveGame();
-    if (TIME_CONTROLS.some((c) => c.id === control)) play.control = control;
-    if (play.opponent === 'computer') playComputer();
-    else if (play.opponent === 'friend' && play.friend) challengeFriend(play.friend);
+    if (!next) return;
+    play.control = next.control.id;
+    if (next.opponent === 'computer') playComputer();
+    else if (next.opponent === 'friend') challengeFriend(play.friend);
     else seek();
   }
+
+  /** A rematch needs a clock a challenge can carry from here. */
+  const canRematch = $derived.by(() => {
+    const clock = parseControl(game.control.id);
+    return clock !== null && refusal(clock, 'friend') === null;
+  });
 
   /** A new challenge to who we have just played. */
   function rematch(): void {
     const { opponentId, control, rated } = game;
     if (!opponentId) return;
+    const clock = parseControl(control.id);
+    if (!clock || refusal(clock, 'friend')) return;
     leaveGame();
     cancelWait();
-    if (TIME_CONTROLS.some((c) => c.id === control.id)) play.control = control.id;
+    play.control = clock.id;
     play.rated = rated;
     play.opponent = 'friend';
     play.friend = opponentId;
@@ -304,7 +336,7 @@
 <section class={['zone left them', { go: toMove === them }]} aria-label="Avversario" in:zoneIn out:zoneOut>
   <p class="ask name" style:--n={Math.max(9, game.players[them].name.length)}>{game.players[them].name}</p>
   <p class="soft">{game.players[them].rating ?? ''}{game.players[them].provisional ? '?' : ''}</p>
-  <Captured color={me} roles={game.lost[me]} />
+  <Captured color={me} roles={material.lost[me]} lead={aheadBy(material, them)} said={leadInWords(material, me)} />
   <div class="end">
     <ClockFace ms={left(them)} label="Tempo dell’avversario" active={toMove === them} low={low(them)} />
   </div>
@@ -332,7 +364,7 @@
     {/if}
   </div>
   <div class="self">
-    <Captured color={them} roles={game.lost[them]} />
+    <Captured color={them} roles={material.lost[them]} lead={aheadBy(material, me)} said={leadInWords(material, me)} />
     <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>{game.players[me].name}</p>
     <p class="soft">
       {game.players[me].rating ?? ''}{game.players[me].provisional ? '?' : ''}{#if real}{game.players[me].rating ? ' · ' : ''}{game.control.label}
@@ -350,13 +382,13 @@
         {#if reviewable}
           <!-- The game is over: looking at it again comes first, the next one stays beside it. -->
           <a class="b primary main" href={hrefFor('rivedi', game.id ?? '')}>Rivedi</a>
-          <button type="button" class="b" onclick={another}>Un’altra {game.control.label}</button>
+          <button type="button" class="b" onclick={another}>{again ? `Un’altra ${game.control.label}` : 'Nuova partita'}</button>
         {:else}
-          <button type="button" class="b primary main" onclick={another}>Un’altra {game.control.label}</button>
+          <button type="button" class="b primary main" onclick={another}>{again ? `Un’altra ${game.control.label}` : 'Nuova partita'}</button>
         {/if}
       </div>
       <div class="after">
-        {#if !vsComputer}
+        {#if !vsComputer && canRematch}
           <button type="button" class="quiet" onclick={rematch}><Icon name="arrows-down-up" />Rivincita</button>
         {/if}
         <button type="button" class="quiet" onclick={leaveGame}><Icon name="skip-back" />Cambia tempo</button>

@@ -56,7 +56,7 @@ Ordine in cui un'etichetta vince sull'altra (`verdictAt`): Scacco matto, Unica m
 - Ottima, Buona, Da manuale e Unica mossa sono **solo testo** nella zona a sinistra di Rivedi: nessun simbolo sulla scacchiera, nessun effetto, nessun segno sulla linea della partita. Nessuna mossa resta senza spiegazione.
 - Accanto all'etichetta, «Come si decide?» apre un foglio breve (`views/rivedi/HowDecided.svelte`) con la tabella in parole semplici. Niente nomi di altri siti nell'interfaccia.
 
-Misurato sulle 34 partite d'esempio (`sentence.test.ts`): con le soglie di Lichess 250 Imprecisioni, 128 Errori, 289 Errori gravi; con la scala dell'app 188, 182 e 282.
+Misurato sulle 34 partite d'esempio (`sentence.test.ts`): con le soglie di Lichess 250 Errori gravi, 128 Errori, 289 Imprecisioni; con la scala dell'app 188, 182 e 282.
 
 Un'analisi del motore porta `by: 'stockfish'` sulla partita e sugli esercizi che ne nascono, e finché la prima passata non è completa `partial: true`. Un giudizio che sto guardando non cambia sotto gli occhi quando la seconda passata lo rifinisce (`held` in `views/rivedi/Game.svelte`).
 

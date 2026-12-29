@@ -65,8 +65,9 @@ Quando un dato manca, l'app lo dice. **Ogni frase che leggo deve essere vera e d
 Menu verticale a sinistra: **Gioca, Rivedi, Allenati, Aperture, Osserva, Aspetto**.
 
 ### Gioca
-- Partite vere su Lichess: avversario casuale (Rapid, Classical, corrispondenza), sfida a un amico, computer di Lichess (anche Blitz).
-- Tempi offerti oggi: `10+0` (predefinito), `10+5`, `15+10`, `30+0`, `30+20`, con la scelta tra Classificata e Amichevole. La corrispondenza arriva con la sua scrivania.
+- Partite vere su Lichess: avversario casuale (Rapid, Classical, corrispondenza), sfida a un amico e computer di Lichess (anche Blitz).
+- Accanto ai pezzi presi di chi è avanti c'è il vantaggio di materiale (+1, +3…), contato sui pezzi che stanno sulla scacchiera: non è un aiuto, è ciò che si vede.
+- Tempi: Blitz `3+0`, `3+2`, `5+0`, `5+3`; Rapid `10+0` (predefinito), `10+5`, `15+10` e, più veloci, `8+0`, `7+2`, `5+5`; Classical `30+0`, `30+20`; più «Scegli tu minuti e secondi» (da 0 a 180 e da 0 a 180). La categoria è quella di Lichess: secondi iniziali + 40 × incremento (Bullet sotto 180, Blitz fino a 479, Rapid fino a 1499, poi Classical). Avversario casuale solo Rapid e Classical; amico e computer da Blitz in su; Bullet mai. Fino a quattro tempi preferiti, per account, in alto e grandi. Classificata o Amichevole. La corrispondenza arriva con la sua scrivania.
 - Una ricerca classificata, con variante normale, colore casuale e uno di questi tempi, viene offerta anche al gruppo dell'accoppiamento rapido di Lichess: per questo non si mandano `color` né `ratingRange`. Un'amichevole aspetta che qualcuno la scelga dalla lista e può volerci molto di più.
 - **Pareti del tempo** (21:9): ai lati della scacchiera due pareti alte quanto lo schermo si svuotano con il tempo. Sotto il 10% diventano ambra. Le percepisco con la coda dell'occhio.
 - Patta, abbandono, ripresa della mossa, premove, chat nascosta di default, riconnessione automatica.

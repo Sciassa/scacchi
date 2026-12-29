@@ -89,6 +89,7 @@ export async function startFakeLichess() {
       id: 'tester',
       username: 'Tester',
       perfs: {
+        blitz: { games: 40, rating: 1455, rd: 75, prog: -3 },
         rapid: { games: 120, rating: 1512, rd: 60, prog: 4 },
         classical: { games: 3, rating: 1480, rd: 150, prog: 0, prov: true },
       },
@@ -993,7 +994,9 @@ export async function startFakeLichess() {
       if (!form.has('clock.limit') || !(limit >= 0 && limit <= 10_800) || !(increment >= 0 && increment <= 60)) return send(res, 400, { error: 'Invalid clock' });
       const asked = form.get('color');
       const color = asked === 'white' || asked === 'black' ? asked : (fake.aiColor ?? (Math.random() < 0.5 ? 'white' : 'black'));
-      const game = fake.startGame({ color, opponent: { aiLevel: level }, limit, increment, rated: false, source: 'ai' });
+      // The Board API plays the computer from Blitz up: a Bullet is refused, as on Lichess.
+      if (['ultraBullet', 'bullet'].includes(speedOf(limit, increment))) return send(res, 400, { error: 'Game incompatible with Board API' });
+      const game = fake.startGame({ color, opponent: { aiLevel: level }, limit, increment, rated: false, source: 'ai', time: fake.aiTime });
       fake.lastAi = { level, limit, increment, color: asked };
       return send(res, 201, {
         id: game.id, variant: { key: 'standard', name: 'Standard', short: 'Std' }, speed: game.speed, perf: game.speed, rated: false,
@@ -1025,6 +1028,7 @@ export async function startFakeLichess() {
       const limit = Number(form.get('clock.limit'));
       const increment = Number(form.get('clock.increment'));
       if (!form.has('clock.limit') || !form.has('clock.increment') || !(limit >= 0 && limit <= 10_800) || !(increment >= 0 && increment <= 60)) return send(res, 400, { error: 'Invalid clock' });
+      if (['ultraBullet', 'bullet'].includes(speedOf(limit, increment))) return send(res, 400, { error: 'Game incompatible with Board API' });
       const mine = { ...me(), rating: fake.account.perfs.rapid.rating };
       const c = { id: randomId(8), status: 'created', challenger: mine, dest, limit, increment, rated: form.get('rated') === 'true', finalColor: fake.challengeColor ?? 'white' };
       fake.challenges.set(c.id, c);
@@ -1097,6 +1101,7 @@ export async function startFakeLichess() {
     fake.games.clear();
     fake.challenges.clear();
     fake.seeks.clear();
+    fake.aiTime = undefined;
     fake.rules.length = 0;
     fake.log.length = 0;
     fake.overlaps = 0;

@@ -10,7 +10,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { makeSquare, parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { animatedProps, check, clickMove, failed, gradeAt, grouping, launch, login, measureCovered, measureLayout, openPage, pointsLostAt, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { animatedProps, check, clickMove, failed, gradeAt, grouping, launch, leadOn, login, measureCovered, measureLayout, openPage, pointsLostAt, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4181);
@@ -552,6 +552,15 @@ await group('Rivedi in the demo, without an account', async () => {
   check('demo: the engine analyses it here, by itself, in the same window', (await says(page, 'Stockfish analizza la partita, qui.')) && context.pages().length === 1, await words(page));
   check('demo: it ends, with the accuracy and the moments', await settles(async () => /La tua precisione/.test(await words(page)), 120_000), await words(page));
   check('demo: when it is over no engine is left', await settles(() => engines(page) === 0, 120_000), String(engines(page)));
+  // Who is ahead on material, in words, where the zone has room for one more line.
+  await page.goto(`${BASE}?demo#/rivedi/demo0002/65`);
+  await settles(() => review(page, 'demo0002').isVisible(), 8000);
+  const lead = await leadOn(page);
+  const points = Math.abs(lead) === 1 ? '1 punto' : `${Math.abs(lead)} punti`;
+  check('material: said in words from my side, counted on the pieces of the board', lead < 0 && (await settles(async () => (await page.locator('.facts [data-lead]').innerText()).trim() === `L’avversario è avanti di ${points} di materiale.`)), `${lead} ${await page.locator('.facts [data-lead]').innerText().catch(() => '')}`);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  check('material: in a low zone the line gives way to the words of the move', await settles(async () => !(await page.locator('.facts [data-lead]').isVisible())));
+  await page.setViewportSize({ width: 2560, height: 1080 });
   check('demo: nothing left the browser', seen.requests.every((url) => url.startsWith(BASE) || url.startsWith('data:') || url.startsWith('blob:')), seen.requests.filter((url) => !url.startsWith(BASE)).slice(0, 3).join(' '));
   check('demo: the fake Lichess was never asked', fake.log.length === 0, String(fake.log.length));
   check('demo: no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));

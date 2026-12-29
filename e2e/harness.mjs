@@ -197,6 +197,25 @@ export async function point(page, square) {
 }
 
 /** Two clicks: the piece, then its square. */
+/** The clocks Gioca proposes, by category; any other is written in «Scegli tu minuti e secondi». */
+export const CLOCKS = { Blitz: ['3+0', '3+2', '5+0', '5+3'], Rapid: ['10+0', '10+5', '15+10', '8+0', '7+2', '5+5'], Classical: ['30+0', '30+20'] };
+/** Chooses a clock in Gioca the way a person does: its category and its row, or the two fields. */
+export async function pickClock(page, id) {
+  const [minutes, seconds] = id.split('+').map(Number);
+  const speed = Object.keys(CLOCKS).find((name) => CLOCKS[name].includes(id));
+  if (speed) {
+    await page.getByRole('radiogroup', { name: 'Categoria' }).getByRole('radio', { name: speed, exact: true }).click();
+    await page.locator('.clocks .list').getByRole('radio', { name: id, exact: true }).click();
+    return;
+  }
+  const more = page.getByRole('button', { name: /Scegli tu minuti e secondi/ });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+  await page.getByLabel('Minuti', { exact: true }).fill(String(minutes));
+  await page.getByLabel('Secondi per mossa', { exact: true }).fill(String(seconds));
+}
+/** The clock chosen in Gioca, whichever list shows it. */
+export const chosenClock = (page) => page.evaluate(() => document.querySelector('.clocks [role=radio][aria-checked=true] strong, .clocks .more .mine b')?.textContent ?? '');
+
 export async function clickMove(page, from, to) {
   const a = await point(page, from);
   const b = await point(page, to);
@@ -232,6 +251,12 @@ export const pieces = (page) =>
   });
 
 /** What a chessops position would look like in the same form, to compare. */
+/** By how many points of material White is ahead on the large board (1, 3, 3, 5, 9); negative for Black. */
+export async function leadOn(page) {
+  const worth = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  return (await pieces(page)).reduce((sum, piece) => sum + (piece[0] === 'w' ? 1 : -1) * worth[piece[1]], 0);
+}
+
 export function piecesOf(pos) {
   const out = [];
   for (const [square, piece] of pos.board) {

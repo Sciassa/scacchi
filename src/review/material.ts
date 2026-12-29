@@ -15,10 +15,12 @@ import { parseSan } from 'chessops/san';
 import type { Role } from 'chessops/types';
 
 import { exchange } from '../engine/labels';
+import { WORTH } from '../play/material';
 
 import type { Color } from './game';
 
-export const VALUE: Readonly<Record<Role, number>> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
+/** The same values the game shows beside the pieces taken (`play/material.ts`). */
+export const VALUE: Readonly<Record<Role, number>> = WORTH;
 const ROLES: readonly Exclude<Role, 'king'>[] = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
 
 type Count = Record<Exclude<Role, 'king'>, number>;
