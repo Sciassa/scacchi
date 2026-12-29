@@ -147,9 +147,10 @@
   .sheet {
     gap: var(--s3);
   }
+  /* As tall as the row the same link stands in in Esplora: going from one screen to the next it does not move. */
   .back {
     align-self: flex-start;
-    min-height: 2rem;
+    min-height: var(--hit);
   }
   .big {
     font-size: clamp(1.9rem, 2.35vw, 3.3rem);

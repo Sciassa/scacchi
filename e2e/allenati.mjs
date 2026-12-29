@@ -797,7 +797,7 @@ await group('429 and no network in Allenati', async () => {
   const plain = () => fake.log.filter((entry) => !/stream/.test(entry.path)).length;
   const before = plain();
   await to(page, '#/allenati/puzzle');
-  check('429: the run of puzzles says why it is empty', (await says(page, 'Una pausa di un minuto.')) && (await says(page, 'Troppe richieste: Lichess chiede una pausa di un minuto.')), await page.locator('.zone.right').last().innerText());
+  check('429: the run of puzzles says why it is empty', (await says(page, 'Una pausa di un minuto.')) && (await says(page, 'Troppe richieste: Lichess chiede di aspettare.')), await page.locator('.zone.right').last().innerText());
   await to(page, '#/allenati/finali/lucena');
   check('429: the tablebase waits too, and says so', await says(page, 'Troppe richieste: Lichess chiede di aspettare.'), await page.locator('.endings .says').innerText());
   await to(page, '#/allenati');

@@ -629,8 +629,13 @@
     appearance: none;
     margin: 0;
   }
+  /* In the column of the stars above it. */
   .fields .star {
-    margin: 0 -0.4rem 0 0;
+    margin: 0 -0.6rem 0 0;
+  }
+  /* A label is one line: on two, «Minuti» and the field beside it would no longer start together. */
+  .fields label span {
+    white-space: nowrap;
   }
   .says {
     grid-column: 1 / -1;

@@ -27,8 +27,9 @@ describe('Per te', () => {
 
   it('with fewer than three games it only says the count', () => {
     expect(mineSentence(undefined)).toBe('Nelle tue partite non c’è ancora.');
-    expect(mineSentence({ games: 2, wins: 2, draws: 0, losses: 0 })).toBe('Nelle tue partite: 2. Troppo poche per dire come ti va.');
-    expect(mineSentence({ games: 5, wins: 2, draws: 1, losses: 2 })).toBe('Nelle tue partite: 5. 2 vinte, 1 patta, 2 perse.');
+    expect(mineSentence({ games: 2, wins: 2, draws: 0, losses: 0 })).toBe('Nelle tue partite c’è 2 volte: troppo poche per dire come ti va.');
+    expect(mineSentence({ games: 1, wins: 0, draws: 0, losses: 1 })).toBe('Nelle tue partite c’è 1 volta: troppo poco per dire come ti va.');
+    expect(mineSentence({ games: 5, wins: 2, draws: 1, losses: 2 })).toBe('Nelle tue partite c’è 5 volte: 2 vinte, 1 patta, 2 perse.');
   });
 
   it('rule 1: what I choose often and score worse with, said with its numbers', () => {

@@ -185,6 +185,12 @@
   .live.turn {
     font-weight: 700;
   }
+  /* On a laptop the bar is narrower and its words are already at their smallest: «Tocca a te» keeps air at its sides. */
+  @media (max-width: 1700px) {
+    .live {
+      font-stretch: 88%;
+    }
+  }
   /* The dot sits on the corner of the icon, where a glance finds it. */
   .playing::after,
   .due::after {

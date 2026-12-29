@@ -300,9 +300,10 @@
   .learn {
     gap: var(--s4);
   }
+  /* As tall as the row the same link stands in in Esplora: going from one screen to the next it does not move. */
   .back {
     align-self: flex-start;
-    min-height: 2rem;
+    min-height: var(--hit);
   }
   .big {
     font-size: clamp(2rem, 2.1vw, 3.2rem);

@@ -137,7 +137,9 @@ async function calm(page, most = 4000) {
   const state = () =>
     page.evaluate(() => {
       const moving = document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).length;
-      return `${moving}:${document.body.innerText.length}:${document.querySelectorAll('*').length}`;
+      // Una zona che esce resta nel documento finché quella che entra non l'ha sostituita: due insieme non è una schermata ferma.
+      const leaving = ['left', 'right'].filter((side) => document.querySelectorAll(`.zone.${side}`).length > 1).length;
+      return `${moving + leaving}:${document.body.innerText.length}:${document.querySelectorAll('*').length}`;
     });
   const until = Date.now() + most;
   let last = '';
@@ -155,11 +157,23 @@ const app = await startApp(4990);
 const browser = await launch(fake);
 let count = 0;
 let shots = 0;
+/** Due schermate insieme: quella che esce c'è ancora mentre quella che entra compare. */
+const between = (page) => page.evaluate(() => ['left', 'right'].some((side) => document.querySelectorAll(`.zone.${side}`).length > 1));
 const shoot = async (page, name) => {
   const size = `${page.viewportSize().width}x${page.viewportSize().height}`;
-  await page.screenshot({ path: `${OUT}/${name}-${size}.png` });
+  /*
+   * Una schermata può cambiare sotto la fotografia: il catalogo arriva, e la zona che c'era lascia
+   * il posto alla successiva proprio tra l'ultima occhiata di `calm` e lo scatto. La fotografia e lo
+   * sguardo valgono solo se in quel momento non c'erano due schermate insieme; altrimenti si rifanno.
+   */
+  let seen = [];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.screenshot({ path: `${OUT}/${name}-${size}.png` });
+    seen = await look(page);
+    if (!(await between(page))) break;
+    await calm(page, 3000);
+  }
   shots++;
-  const seen = await look(page);
   count += seen.length;
   if (seen.length) console.log(`${size}  ${name}\n   ${seen.slice(0, 12).join('\n   ')}`);
 };

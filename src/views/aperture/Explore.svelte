@@ -300,7 +300,7 @@
       {:else if typed}
         {hits.length === 1 ? '1 apertura' : `${hits.length} aperture`}, {linesText(foundLines)}.
       {:else}
-        {hits.length === 1 ? '1 apertura' : `${hits.length} aperture`}, le più giocate dai maestri per prime. {placeHint} Muovi un pezzo sulla scacchiera per vedere solo quelle che passano di lì.
+        {hits.length === 1 ? '1 apertura' : `${hits.length} aperture`}, le più giocate dai maestri per prime. {placeHint} Muovi un pezzo sulla scacchiera per vedere solo quelle che&nbsp;passano&nbsp;di&nbsp;lì.
       {/if}
     </p>
   </div>
@@ -333,7 +333,7 @@
   {#if browsing.mine}
     <div class="tabs" role="group" aria-label="Le mie">
       {#each TABS as tab (tab.id)}
-        <button type="button" class="tab" aria-pressed={browsing.tab === tab.id} title={tab.name.length > 18 ? tab.name : undefined} onclick={() => chooseTab(tab.id)}><span class="tabname">{tab.name}</span><small class="wide">{tab.n}</small></button>
+        <button type="button" class="tab" aria-pressed={browsing.tab === tab.id} title={tab.name.length > 18 ? tab.name : undefined} onclick={() => chooseTab(tab.id)}><span class="tabname">{tab.name}</span><small>{tab.n}</small></button>
       {/each}
       {#if naming === 'new'}
         <input class="naming" bind:this={nameField} bind:value={named} maxlength={GROUP_NAME_MAX} aria-label="Nome del gruppo" placeholder="Nome, poi Invio" onkeydown={onNameKey} onblur={() => (named.trim() === '' ? (naming = null) : undefined)} />
