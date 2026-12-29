@@ -1,8 +1,8 @@
 <script lang="ts">
   /*
    * The whole game on one line, as wide as the window: the advantage after
-   * every move, the moves Lichess judged, and under them the time each move
-   * took. Everything is drawn once per game; only the cursor moves, with a
+   * every move seen from my side (up is me), the moves that were errors or
+   * earned a label, and under them the time each move took. Everything is drawn once per game; only the cursor moves, with a
    * transform.
    */
   import { KINDS } from '../../board/kinds';
@@ -95,8 +95,9 @@
           <path class="edge" d={line.line} />
         </svg>
         <i class="level"></i>
-        <span class="caption top">Vantaggio del Bianco</span>
-        <span class="caption bottom">Vantaggio del Nero</span>
+        <!-- Read from my side, whatever my colour: up is me, down the opponent. -->
+        <span class="caption top">In vantaggio tu</span>
+        <span class="caption bottom">In vantaggio l’avversario</span>
       {:else}
         <span class="caption none">{waiting ? 'L’analisi è partita: la linea del vantaggio si disegna qui.' : 'Senza un’analisi qui c’è solo il tempo di ogni mossa.'}</span>
       {/if}

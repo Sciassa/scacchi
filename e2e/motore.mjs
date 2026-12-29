@@ -502,10 +502,14 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   const theirs = fake.sample.games.raw(LABELS).analysis.map((entry) => entry.judgment?.name ?? '');
   check('a game Lichess analysed is opened', await openGame(page, LABELS));
   const summary = await words(page);
-  check('its numbers are there at once, and they are of Lichess', /La tua precisione/.test(summary) && /secondo Lichess|Lichess non segnala|momento da rivedere/.test(summary), summary);
+  const phases = fake.sample.games.raw(LABELS).players.white.analysis.phases;
+  check('its numbers are there at once, and they are of Lichess', /La tua precisione/.test(summary), summary);
+  const columns = await right(page);
+  check('the accuracy of each phase is there at once too', Object.values(phases).every((value) => columns.includes(`${value}%`)), columns);
   check('the engine starts by itself, only for what Lichess does not give', await settles(() => engines(page) >= 1, 15_000), String(engines(page)));
-  check('the labels arrive, and say whose they are', await settles(async () => /Secondo Stockfish/.test(await right(page)), 180_000), await right(page));
-  check('my Geniale is among them', (await page.locator('.praised button', { hasText: '25. Axg6' }).count()) === 1, await page.locator('.praised').innerText().catch(() => ''));
+  check('while the engine works the columns wait, and say so', /Stockfish sta finendo di guardare la partita/.test(await right(page)) && (await page.locator('.phase .points').count()) === 0, await right(page));
+  check('the labels arrive, and the columns fill all at once', await settles(async () => (await page.locator('.phases[data-settled="true"]').count()) === 1, 180_000), await right(page));
+  check('my Geniale is among the good points of its phase', (await page.locator('.phase[data-phase="middlegame"] .good button', { hasText: 'Una mossa Geniale: 25. Axg6.' }).count()) === 1, await right(page));
   check('when they are found the engines are closed', await settles(() => engines(page) === 0, 10_000), String(engines(page)));
 
   const record = await recordOf(page, LABELS);
@@ -518,7 +522,7 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   check('the accuracy is still the one of Lichess', (await words(page)).includes(`${Math.round(fake.sample.games.raw(LABELS).players.white.analysis.accuracy)}%`), await words(page));
 
   // On the board: the whole effect, the room in its colour, and a sentence that can be checked.
-  await page.locator('.praised button', { hasText: '25. Axg6' }).click();
+  await page.locator('.phase .good button', { hasText: '25. Axg6' }).click();
   check('Geniale: the large word, on the move', await settles(async () => (await page.locator('.judged h2').innerText().catch(() => '')) === 'Geniale'), await words(page));
   check('Geniale: what is offered, and whose first choice it is', (await words(page)).replace(/\s+/g, ' ').includes('Offre l’Alfiere in g6. È la prima scelta di Stockfish.'), await words(page));
   check('Geniale: its mark is on the line of the game, with its symbol because the move is mine', (await page.locator('.strip .mark[data-kind="brilliant"]:not(.theirs)').count()) >= 1, String(await page.locator('.strip .mark[data-kind="brilliant"]').count()));
@@ -529,10 +533,11 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   await page.screenshot({ path: `${SHOTS}/motore-geniale.png` });
 
   // La migliore is said beside its move, without the large word.
-  const best = Object.entries(kept.labels).find(([ply, praise]) => praise.kind === 'best' && Number(ply) % 2 === 0);
+  // (Inside the opening the same move is «Da manuale»: the first after it is looked for.)
+  const best = Object.entries(kept.labels).find(([ply, praise]) => praise.kind === 'best' && Number(ply) % 2 === 0 && Number(ply) >= kept.opening.ply);
   if (best) {
     await to(page, `#/rivedi/${LABELS}/${Number(best[0]) + 1}`);
-    check('La migliore: a quiet line, no large word', (await settles(async () => (await words(page)).includes('La migliore: è la prima scelta di Stockfish.'))) && (await page.locator('.judged').count()) === 0, await words(page));
+    check('La migliore: a quiet line, no large word, and whose first choice it is', (await settles(async () => /La migliore\./.test(await words(page)) && (await words(page)).includes('La prima scelta è quella di Stockfish.'))) && (await page.locator('.judged').count()) === 0, await words(page));
   }
 
   // Found once: a reload shows them without any engine.
@@ -540,7 +545,7 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   await page.reload();
   await settles(() => review(page, LABELS).isVisible(), 8000);
   await page.keyboard.press('Home');
-  check('after a reload the labels are there', await settles(async () => /Secondo Stockfish/.test(await right(page)), 5000), await right(page));
+  check('after a reload the labels are there', await settles(async () => (await page.locator('.phases[data-settled="true"]').count()) === 1 && /Una mossa Geniale: 25\. Axg6\./.test(await right(page)), 5000), await right(page));
   await sleep(2500);
   check('and nothing is asked of an engine again', engines(page) === 0 && (await asked(page)).length === before && (await order(page)).length === 0, `${engines(page)} ${(await asked(page)).length - before}`);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
@@ -550,9 +555,9 @@ await group('After an error: what to play, how it is punished, another move, try
   const { page, seen } = await start();
   await to(page, `#/rivedi/${LABELS}/53`);
   await settles(() => review(page, LABELS).isVisible(), 8000);
-  check('27.Qd3 is an error of mine for Lichess', (await settles(async () => /Errore grave/.test(await words(page)))) && /Lichess giocava Af5\./.test(await words(page)), await words(page));
+  check('27.Qd3 is a grave error of mine, on the values of Lichess', (await settles(async () => /Errore grave/.test(await words(page)))) && /Eri in netto vantaggio \(\+3,5\)\. Ora è in vantaggio l’avversario \(−2,2\)\./.test(await words(page)) && /Meglio Af5\./.test(await words(page)) && /Analisi di Lichess\./.test(await words(page)), await words(page));
   check('the second board offers both: what to play, and how it is punished', await settles(async () => /Cosa giocare/.test(await right(page)) && /Come ti punisce/.test(await right(page)), 120_000), await right(page));
-  check('whose the second line is: said in words', (await words(page)).includes('«Come ti punisce» è la linea di Stockfish.'), await words(page));
+  check('whose the second line is: said in words', (await words(page)).includes('«Come ti punisce» è di Stockfish.'), await words(page));
   await page.locator('.zone.right.review [role=radio]', { hasText: 'Come ti punisce' }).click();
   check('the punishment begins with the move of the other side', await settles(async () => /27… \S+/.test((await page.locator('.zone.right.review .moves').innerText()).replace(/\s+/g, ' ')), 4000), await right(page));
   await page.screenshot({ path: `${SHOTS}/motore-punisce.png` });
@@ -577,7 +582,7 @@ await group('After an error: what to play, how it is punished, another move, try
   await settles(async () => /Errore grave/.test(await words(page)));
   await page.getByRole('button', { name: 'Prova qui' }).click();
   const value = page.locator('.words .value');
-  check('try here: Stockfish evaluates the position', (await settles(async () => /^[+−]\d+,\d$|^0,0$|^[−]?#\d+$/.test((await value.innerText().catch(() => '')).trim()), 30_000)) && (await says(page, 'Vantaggio del Bianco secondo Stockfish.')), await words(page));
+  check('try here: Stockfish evaluates the position', (await settles(async () => /^[+−]\d+,\d$|^0,0$|^[−]?#\d+$/.test((await value.innerText().catch(() => '')).trim()), 30_000)) && /(La partita è pari|vantaggio|svantaggio|matto in \d+).*, secondo Stockfish\./.test(await words(page)) && !/Vantaggio del Bianco/.test(await words(page)), await words(page));
   const first = (await value.innerText()).trim();
   await clickMove(page, 'g8', 'h8');
   check('a move of the other side is played', await settles(async () => (await value.getAttribute('data-trial')) === '1'));

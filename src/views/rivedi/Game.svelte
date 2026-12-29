@@ -6,10 +6,12 @@
    * window, the whole game on one line.
    *
    * The analysis is the one of Lichess when it has made one, and otherwise
-   * the one Stockfish makes in this browser, judged with the rules of
-   * Lichess (`engine/judge.ts`): it starts by itself, the line of the
-   * advantage grows as it goes, and every sentence says whose it is. See
-   * the skill `analisi`.
+   * the one Stockfish makes in this browser: it starts by itself, and the
+   * line of the advantage grows as it goes. The labels are worked out here
+   * from its values (`review/reading.ts`), every move has its words
+   * (`review/sentence.ts`), and before the first move stands the summary,
+   * phase by phase (`review/summary.ts`). Everything is told from my side.
+   * Who judged is said once, small. See the skill `analisi`.
    */
   import { Chess } from 'chessops/chess';
   import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
@@ -21,9 +23,10 @@
 
   import { attachInput } from '../../board/input';
   import { hasLabel, KINDS, type MoveKind } from '../../board/kinds';
+  import HowDecided from './HowDecided.svelte';
   import { motion } from '../../board/motion';
   import { moveNumber, toItalian } from '../../board/notation';
-  import { replay, type Step } from '../../board/replay';
+  import { forcedMoves, replay, type Step } from '../../board/replay';
   import { LichessError } from '../../lichess/http.svelte';
   import { endingOf, verdict } from '../../play/outcome';
   import { analyse, engine, needsAnalysis, needsEngine, replyTo, withAnalysis } from '../../engine/analysis.svelte';
@@ -33,11 +36,15 @@
   import { whyNot } from '../../lichess/why';
   import { fetchGame, gameById } from '../../review/archive.svelte';
   import { judgeAttempt, type Attempt } from '../../review/find';
-  import { mySide, opponentOf, timeLabel, type Entry, type Phase, type Praise, type StoredGame } from '../../review/game';
-  import { chartHeight, clockAfter, colorAt, evalAfter, evalBefore, evalText, judgmentAt, moments, timeSpent, type Judgment } from '../../review/reading';
-  import { praiseSentence, sentenceFor, SEVERITY_LABEL } from '../../review/sentence';
+  import { mySide, opponentOf, timeLabel, type Entry, type Praise, type StoredGame } from '../../review/game';
+  import { consequenceOf } from '../../review/material';
+  import { betterAt, chartHeight, clockAfter, colorAt, heavier, judgmentAt, moments, seenBy, standBefore, timeSpent, verdictAt, type Judgment, type Verdict } from '../../review/reading';
+  import { praiseSentence, sentenceFor, SEVERITY_LABEL, signedEval, standing, stays, wordsFor } from '../../review/sentence';
+  import { exerciseOf, summaryOf } from '../../review/summary';
   import { clockText, thinkText, timelineOf, valueAt } from '../../review/timeline';
+  import { phaseErrors, puzzlesDone, wordOf } from '../../train/phases.svelte';
   import { errorsOf } from '../../train/run.svelte';
+  import { inDays } from '../../train/schedule';
   import { training } from '../../train/store.svelte';
   import Icon from '../../ui/Icon.svelte';
   import { pathOf, restOf } from '../../openings/route';
@@ -51,7 +58,6 @@
   import Retry from '../../ui/Retry.svelte';
   import { hrefFor } from '../../ui/route';
   import { remember } from '../../ui/router.svelte';
-  import SideBoard from '../../ui/SideBoard.svelte';
   import { stage } from '../../ui/stage.svelte';
   import Transport from '../../ui/Transport.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
@@ -181,6 +187,15 @@
   const source = $derived(game?.by === 'stockfish' ? 'Stockfish' : 'Lichess');
   /** The whole game has been looked at: the summary and the moments can be shown. */
   const whole = $derived(game !== null && wholeGame(game));
+  /**
+   * Nothing more is on its way for this game: the engine has finished with
+   * it, or cannot work on it now. Only then the columns of the summary say
+   * their points and offer their exercise: a praise or an exercise that came
+   * later would push down what is being read.
+   */
+  const settled = $derived(
+    base !== null && whole && (!needsEngine(base) || work === undefined || work.stage === 'done' || work.stage === 'failed' || (work.stage === 'waiting' && !allowed('engine'))),
+  );
   /** The first pass is still on its way through the game. */
   const analysing = $derived(base !== null && needsAnalysis(base) && !whole && work !== undefined && (work.stage === 'first' || (work.stage === 'waiting' && allowed('engine'))));
 
@@ -194,41 +209,34 @@
     }
   });
   const last = $derived(steps.length - 1);
-  const line = $derived(game ? timelineOf(game) : null);
+  /** The moves that were the only legal ones: nothing else is said of them. */
+  const forced = $derived(forcedMoves(steps));
+  const line = $derived(game ? timelineOf(game, 16, forced) : null);
   const key = $derived(game && whole ? moments(game) : []);
   /** My errors of this game that became exercises and are not learned yet. */
   const toTrain = $derived(game ? errorsOf(game.id, training.list).length : 0);
-  /** The moments with the position each one left on the board. */
-  const pictures = $derived(key.flatMap((moment) => (steps[moment.ply] ? [{ moment, step: steps[moment.ply]! }] : [])));
   const mine = $derived(game ? mySide(game) : null);
   const theirs = $derived(game ? opponentOf(game) : null);
   const said = $derived(game ? verdict(endingOf(game.status, game.winner) ?? { winner: null, reason: 'closed' }, game.me) : null);
 
+  /** What is said of a move: one label, the strongest (`verdictAt`). */
+  const verdictOf = (at: number): Verdict | null => (game && at >= 0 ? verdictAt(game, at, forced[at]) : null);
+  /** Ottima, Buona, Da manuale and the only move are words beside the board: on it they are a move like any other. */
+  const SHOWN: Readonly<Partial<Record<Verdict, MoveKind>>> = { mate: 'mate', brilliant: 'brilliant', great: 'great', blunder: 'blunder', mistake: 'mistake', inacc: 'inacc', best: 'best' };
   function kindAt(at: number): MoveKind {
-    if (!game || at < 0) return 'good';
-    const judged = judgmentAt(game, at);
-    if (judged) return judged.severity;
-    if (at === last && game.status === 'mate') return 'mate';
     // Geniale and Grande mossa with their whole effect; La migliore with its one quiet ring.
-    return game.labels?.[at]?.kind ?? 'good';
+    return SHOWN[verdictOf(at) ?? 'good'] ?? 'good';
   }
   /** La migliore is said without stopping: no light, no pause, no large word. */
   const loud = (shown: MoveKind): boolean => hasLabel(shown) && shown !== 'best';
   const label = (at: number): string => `${moveNumber(at + 1)}${toItalian(game?.sans[at] ?? '')}`;
 
-  const judgment = $derived(game && ply >= 0 ? judgmentAt(game, ply) : null);
+  const told = $derived(verdictOf(ply));
+  /** The move on the board as an error, when that is what is said of it. */
+  const judgment = $derived(game && (told === 'blunder' || told === 'mistake' || told === 'inacc') ? judgmentAt(game, ply) : null);
   const kind = $derived(kindAt(ply));
-  const sentence = $derived(judgment && game ? sentenceFor(judgment, game.me, source) : null);
   /** A label Lichess does not give: always the engine's, and its sentence says so. */
-  const praise = $derived(game && ply >= 0 && !judgment && kind !== 'mate' ? (game.labels?.[ply] ?? null) : null);
-  /** My moves the engine marked Geniale or Grande mossa: worth going back to. */
-  const praised = $derived(
-    game
-      ? Object.entries(game.labels ?? {})
-          .map(([at, found]) => ({ ply: Number(at), kind: found.kind }))
-          .filter((found) => found.kind !== 'best' && colorAt(found.ply) === game.me)
-      : [],
-  );
+  const praise = $derived(game && (told === 'brilliant' || told === 'great') ? (game.labels?.[ply] ?? null) : null);
   const myMove = $derived(game !== null && ply >= 0 && colorAt(ply) === game.me);
   const upcoming = $derived(key.find((moment) => moment.ply > ply));
 
@@ -329,6 +337,8 @@
   type Tried = Attempt | 'fine' | 'better';
   let find = $state.raw<{ ply: number; outcome: Tried | null; revealed: boolean; looking?: boolean; answer?: { fen: string; sans: readonly string[] } } | null>(null);
   const solved = $derived(find !== null && (find.outcome === 'best' || find.outcome === 'mate' || find.outcome === 'fine'));
+  /** The error whose better move is being looked for. */
+  const finding = $derived(find && game ? judgmentAt(game, find.ply) : null);
   let asked = 0;
 
   function startFind(): void {
@@ -512,7 +522,7 @@
       const at = find.ply;
       if (find.outcome === 'better' && find.answer && !find.revealed) list = [{ id: 'answer', name: 'Come risponde Stockfish', fen: find.answer.fen, ply: at + 1, sans: find.answer.sans }];
     } else if (judgment && step && game) {
-      list = [{ id: 'best', name: 'Cosa giocare', by: source, fen: step.fenBefore, ply, sans: judgment.line }];
+      list = [{ id: 'best', name: 'Cosa giocare', by: judgment.by, fen: step.fenBefore, ply, sans: judgment.line }];
       if (reply?.ply === ply) list.push({ id: 'reply', name: myMove ? 'Come ti punisce' : 'Come punirla', by: 'Stockfish', fen: step.fen, ply: ply + 1, sans: reply.sans });
     }
     // The same lines are the same list: the second board does not start again while the engine goes on.
@@ -522,33 +532,96 @@
   });
 
   /* ---------- words ---------- */
-  const PHASES: readonly { id: Phase; name: string }[] = [
-    { id: 'opening', name: 'Apertura' },
-    { id: 'middlegame', name: 'Mediogioco' },
-    { id: 'endgame', name: 'Finale' },
-  ];
-  const percent = (value: number | undefined): string => (value === undefined ? '' : `${Math.round(value)}%`);
+  const percent = (value: number | null | undefined): string => (value === undefined || value === null ? '' : `${Math.round(value)}%`);
+  /**
+   * The one consequence that can be counted on the board: what the move
+   * loses along the engine's answer, or what the better move won. It needs
+   * that answer, so it comes a moment after the rest; nothing moves for it.
+   */
+  const consequence = $derived.by(() => {
+    const step = steps[ply];
+    if (!game || !judgment || !step || reply?.ply !== ply) return {};
+    return consequenceOf(step.fenBefore, step.san, reply.sans, judgment.line, judgment.color, (game.sans[ply - 1] ?? '').includes('x'));
+  });
+  const sentence = $derived(judgment && game ? sentenceFor(judgment, game.me, consequence) : null);
+  /** What is said of a move that is not an error. */
+  const words = $derived.by((): string => {
+    if (!game || ply < 0 || judgment) return '';
+    const before = standBefore(game, ply);
+    const after = valueAt(game, ply);
+    if (praise) return [praiseSentence(praise, game.sans[ply] ?? ''), wordsFor(null, myMove, game.me, before, after)].filter(Boolean).join(' ');
+    // A little better was there: said only when somebody named it.
+    const better = told === 'good' ? betterAt(game, ply)?.line[0] : undefined;
+    return wordsFor(told, myMove, game.me, before, after, { better, opening: game.opening?.name });
+  });
+  /** Who judged, said once and small: the analysis, and what beside it is the engine's. */
+  const whose = $derived.by((): string => {
+    if (!game?.analysis) return '';
+    if (source === 'Stockfish') return 'Analisi di Stockfish, in questo browser.';
+    const extra =
+      judgment?.by === 'Stockfish'
+        ? ' La mossa migliore è di Stockfish.'
+        : praise
+          ? ''
+          : told === 'best'
+            ? ' La prima scelta è quella di Stockfish.'
+            : reply?.ply === ply
+              ? ` «${myMove ? 'Come ti punisce' : 'Come punirla'}» è di Stockfish.`
+              : '';
+    return `Analisi di Lichess.${extra}`;
+  });
   const facts = $derived.by(() => {
     if (!game || ply < 0) return [];
     const list: string[] = [];
-    const before = evalBefore(game, ply);
-    const after = evalAfter(game, ply);
-    if (judgment && before && after) list.push(`Vantaggio del Bianco: da ${evalText(before)} a ${evalText(after)}`);
-    else if (after) list.push(`Vantaggio del Bianco: ${evalText(after)}`);
     const spent = timeSpent(game, ply);
     const left = clockAfter(game, ply);
     if (spent !== null && left !== null) list.push(`Pensata ${thinkText(spent)}, restavano ${clockText(left)}`);
-    // Two lines beside the board, and only one is of Lichess: say whose the other is.
-    if (source === 'Lichess' && reply?.ply === ply) list.push(`«${myMove ? 'Come ti punisce' : 'Come punirla'}» è la linea di Stockfish.`);
-    else if (silent === ply && judgment) list.push(`Stockfish non risponde: «${myMove ? 'Come ti punisce' : 'Come punirla'}» adesso non c’è.`);
+    if (silent === ply && judgment) list.push(`Stockfish non risponde: «${myMove ? 'Come ti punisce' : 'Come punirla'}» adesso non c’è.`);
     return list;
   });
-  /** How much of the bar on the edge of the board is White's, from 0 to 1. */
+  let deciding = $state(false);
+
+  /** How much of the bar on the edge of the board is mine, from 0 to 1: I am at the bottom, whatever my colour. */
   const share = $derived.by(() => {
-    if (trial) return trialValue ? (chartHeight(trialValue) + 1) / 2 : null;
-    if (!game || ply < 0) return 0.5;
+    if (!game) return null;
+    if (trial) return trialValue ? (chartHeight(seenBy(trialValue, game.me)) + 1) / 2 : null;
+    if (ply < 0) return 0.5;
     const value = valueAt(game, ply);
-    return value ? (chartHeight(value) + 1) / 2 : null;
+    return value ? (chartHeight(seenBy(value, game.me)) + 1) / 2 : null;
+  });
+  /** Where a position tried stands for me, in words. */
+  const trialWords = $derived.by((): string => {
+    const now = game && trialValue ? standing(seenBy(trialValue, game.me)) : null;
+    return now ? `${stays(null, now)}, secondo Stockfish.` : '';
+  });
+
+  /* ---------- the summary, phase by phase ---------- */
+  const recap = $derived(game ? summaryOf(game) : null);
+  /** The phase that holds my heaviest error: its exercise is the one that stands out. */
+  const heaviest = $derived.by(() => {
+    if (!game || !whole || !recap) return null;
+    const worst = [...moments(game)].sort(heavier)[0];
+    return worst ? (recap.phases.find((phase) => worst.ply >= phase.from && worst.ply < phase.to)?.id ?? null) : null;
+  });
+  /** For each phase: the one exercise it offers, or what was done of it. */
+  const offers = $derived.by(() => {
+    if (!game || !recap || !whole) return [];
+    const current = game;
+    return recap.phases.map((phase) => {
+      const work = phaseErrors(current.id, phase, training.list, training.today);
+      const exercise = exerciseOf(current, phase, { errors: work.all.length, trainable: work.todo.length, openings: allowed('openings'), puzzles: allowed('puzzles') });
+      const solved = phase.id === 'middlegame' || phase.id === 'endgame' ? puzzlesDone(current.id, phase.id) : null;
+      // Done: its errors all tried and none due, or its puzzles solved today.
+      let done = '';
+      if (exercise?.kind !== 'opening' && work.all.length > 0 && work.todo.length === 0) {
+        const next = work.all.filter((found) => !found.learned).sort((a, b) => a.due - b.due)[0];
+        const count = work.all.length === 1 ? 'Errore allenato' : `${work.all.length} errori allenati`;
+        done = next ? `${count}: ${work.all.length === 1 ? 'torna' : 'tornano'} ${inDays(next.due, training.today)}.` : `${count}: ${work.all.length === 1 ? 'imparato' : 'imparati'}.`;
+      } else if (exercise?.kind === 'puzzles' && solved?.day === training.today) {
+        done = `Puzzle fatti: ${solved.right} su ${solved.total} al primo colpo.`;
+      }
+      return { exercise: done ? null : exercise, done };
+    });
   });
 
   function onkeydown(e: KeyboardEvent): void {
@@ -590,14 +663,14 @@
   {:else if game && said && mine && theirs}
     <div class="words" aria-live="polite">
       {#if trial}
-        <h2 class={['wide value', { dim: trial.thinking }]} data-trial={trial.sans.length}>{trial.over ? (trial.over.startsWith('Scacco') ? '#' : '0,0') : trialValue ? evalText(trialValue) : '…'}</h2>
+        <h2 class={['wide value', { dim: trial.thinking }]} data-trial={trial.sans.length}>{trial.over ? (trial.over.startsWith('Scacco') ? '#' : '0,0') : trialValue ? signedEval(seenBy(trialValue, game.me)) : '…'}</h2>
         <p class="say" role="status">
           {#if trial.over}
             {trial.over}
           {:else if trial.thinking}
             Stockfish guarda la posizione.
           {:else if trialValue}
-            Vantaggio del Bianco secondo Stockfish.
+            {trialWords}
           {:else}
             Il motore non risponde: la valutazione non c’è.
           {/if}
@@ -606,11 +679,11 @@
       {:else if find}
         {#if find.outcome === 'fine'}
           <h2 class="headline">Va bene anche questa</h2>
-          <p class="say">Per Stockfish vale quanto la sua scelta, entro 2 punti di probabilità di vittoria. {source} giocava {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.</p>
+          <p class="say">Per Stockfish vale quanto la sua scelta, entro 2 punti di probabilità di vittoria. {finding?.by ?? source} giocava {toItalian(finding?.bestSan ?? '')}.</p>
         {:else if solved}
           <div class="judged"><KindGlyph kind={find.outcome === 'mate' ? 'mate' : 'best'} /><h2 class="wide">{find.outcome === 'mate' ? 'Scacco matto' : 'La migliore'}</h2></div>
           <p class="say">
-            {#if find.outcome === 'best'}È la mossa di {source}: {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.{:else}{source} ne indicava un’altra, ma questo è matto: di meglio non c’è.{/if}
+            {#if find.outcome === 'best'}È la mossa di {finding?.by ?? source}: {toItalian(finding?.bestSan ?? '')}.{:else}{finding?.by ?? source} ne indicava un’altra, ma questo è matto: di meglio non c’è.{/if}
           </p>
         {:else if find.looking}
           <h2 class="headline">Trova la mossa</h2>
@@ -622,13 +695,13 @@
           <h2 class="headline">Trova la mossa</h2>
           <p class="say">
             {#if find.revealed}
-              {source} giocava {toItalian(judgmentAt(game, find.ply)?.bestSan ?? '')}.
+              {finding?.by ?? source} giocava {toItalian(finding?.bestSan ?? '')}.
             {:else if find.outcome === 'played'}
-              È la mossa che hai giocato in partita. {source} ne preferisce un’altra.
+              È la mossa che hai giocato in partita. {finding?.by ?? source} ne preferisce un’altra.
             {:else if find.outcome === 'other'}
-              {source} preferisce un’altra mossa. Riprova, oppure fattela mostrare.
+              {finding?.by ?? source} preferisce un’altra mossa. Riprova, oppure fattela mostrare.
             {:else}
-              Muove il {colorAt(find.ply) === 'white' ? 'Bianco' : 'Nero'}. Qui {source} non giocava {label(find.ply)}: che cosa, allora?
+              Muove il {colorAt(find.ply) === 'white' ? 'Bianco' : 'Nero'}. Qui {finding?.by ?? source} non giocava {label(find.ply)}: che cosa, allora?
             {/if}
           </p>
         {/if}
@@ -649,21 +722,9 @@
               <div><dt title={game.by === 'stockfish' ? 'Con la formula di Lichess, sulle valutazioni di Stockfish' : 'Secondo Lichess'}>La tua precisione</dt><dd class="wide">{percent(mine.accuracy)}</dd></div>
               {#if theirs.accuracy !== undefined}<div><dt>La sua</dt><dd class="wide dim">{percent(theirs.accuracy)}</dd></div>{/if}
             </dl>
-            {#if mine.phases}
-              <p class="soft phases">
-                {#each PHASES.filter((phase) => mine.phases?.[phase.id] !== undefined) as phase, i (phase.id)}{i > 0 ? ' · ' : ''}{phase.name} {percent(mine.phases[phase.id])}{/each}
-              </p>
-            {/if}
           {/if}
-          <p class="say after">
-            {#if key.length === 0}
-              {source} non segnala errori tuoi in questa partita.
-            {:else if key.length === 1}
-              Un momento da rivedere.
-            {:else}
-              {key.length} momenti da rivedere: i tuoi errori più pesanti secondo {source}.
-            {/if}
-          </p>
+          <!-- One sentence for the whole game, by the rules of `review/summary.ts`. -->
+          {#if recap?.headline}<p class="say after recap">{recap.headline}</p>{/if}
         {:else if analysing && work}
           <p class="say after" role="status">Stockfish analizza la partita, qui. Intanto puoi scorrerla.</p>
           <!-- The count changes many times a second: for the eyes only, not read aloud each time. -->
@@ -683,15 +744,17 @@
           {label(ply)}{#if !myMove}<span class="soft whose">mossa di {theirs.name}</span>{/if}
         </p>
         {#if sentence}
-          <p class="say">{sentence.change} {sentence.instead}</p>
-        {:else if kind === 'mate'}
-          <p class="say">{myMove ? 'Hai dato scacco matto.' : 'Hai subito scacco matto.'}</p>
-        {:else if praise && praise.kind !== 'best'}
-          <p class="say">{praiseSentence(praise, game.sans[ply] ?? '')}</p>
-        {:else if praise}
-          <p class="soft best"><KindGlyph kind="best" />La migliore: è la prima scelta di Stockfish.</p>
+          <p class="say" data-verdict={told}>{sentence.text}</p>
+        {:else if words}
+          <p class={['say', { best: told === 'best' }]} data-verdict={told}>{#if told === 'best'}<KindGlyph kind="best" />{/if}<span>{words}</span></p>
         {/if}
         {#if facts.length > 0}<div class="facts">{#each facts as fact (fact)}<p class="soft fact">{fact}</p>{/each}</div>{/if}
+        {#if whose}
+          <p class="soft fact by">
+            {whose}
+            <button type="button" class="quiet how" onclick={() => (deciding = true)}><Icon name="question" />Come si decide?</button>
+          </p>
+        {/if}
       {/if}
     </div>
 
@@ -750,7 +813,7 @@
     </div>
 
     {#if (trial || (game.analysis && ply >= 0 && !find)) && share !== null}
-      <div class={['bar', { flipped: game.me === 'black' }]} aria-hidden="true"><i style:transform="scaleY({share})"></i></div>
+      <div class="bar" aria-hidden="true"><i style:transform="scaleY({share})"></i></div>
     {/if}
   {/if}
 </section>
@@ -762,32 +825,74 @@
     {:else if trial}
       <p class="soft hidden-line">{trial.over ? 'La partita qui è finita.' : 'Qui compare la linea di Stockfish per ogni posizione che provi.'}</p>
     {:else if find && !(solved || find.revealed)}
-      <p class="soft hidden-line">La linea di {source} resta nascosta finché cerchi la mossa.</p>
-    {:else}
-      {#if pictures.length > 0}
-        <h3>I momenti</h3>
-        <ol class="moments">
-          {#each pictures as { moment, step } (moment.ply)}
-            <li>
-              <button type="button" onclick={() => go(moment.ply)}>
-                <SideBoard fen={step.fen} move={step.move} orientation={game.me} label="Posizione dopo {label(moment.ply)}" />
-                <span class="cap"><KindGlyph kind={moment.severity} /><span><b class="narrow">{label(moment.ply)}</b><span class="soft">{SEVERITY_LABEL[moment.severity]}</span></span></span>
-              </button>
-            </li>
-          {/each}
-        </ol>
-      {/if}
-      {#if whole && praised.length > 0}
-        <p class="soft praised">
-          <span>Secondo Stockfish</span>
-          {#each praised as found (found.ply)}
-            <button type="button" class="quiet" onclick={() => go(found.ply)}><KindGlyph kind={found.kind} /><span class="narrow">{label(found.ply)}</span><span class="sr-only">, {KINDS[found.kind].label}</span></button>
-          {/each}
-        </p>
+      <p class="soft hidden-line">La linea di {finding?.by ?? source} resta nascosta finché cerchi la mossa.</p>
+    {:else if recap}
+      <!--
+        How it went, phase by phase. The columns are there from the start,
+        and fill when the analysis is whole: nothing moves when it does. An
+        error of a column is a way to its move; they are the moments
+        «Primo momento» walks through.
+      -->
+      <h3>Com’è andata, fase per fase</h3>
+      <div class={['phases', { one: recap.phases.length === 1 }]} data-whole={whole} data-settled={settled}>
+        {#each recap.phases as phase, i (phase.id)}
+          <section class={['phase', { off: !phase.reached }]} aria-label={phase.name} data-phase={phase.id}>
+            <h4>{phase.name}</h4>
+            <p class="soft span">{phase.reached ? phase.moves : 'non ci siete arrivati'}</p>
+            <p class={['wide pct', { dim: !whole || phase.accuracy === null }]}>{whole && phase.accuracy !== null ? percent(phase.accuracy) : '—'}</p>
+            {#if !phase.reached}
+              <p class="soft note">La partita è finita prima.</p>
+            {:else if settled}
+              {#if phase.good.length > 0}
+                <ul class="points good">
+                  {#each phase.good as point (point.text)}
+                    <li>
+                      {#if point.ply !== undefined}
+                        <button type="button" onclick={() => go(point.ply!)}><span class="sign">{#if point.kind}<KindGlyph kind={point.kind} />{:else}<i class="ok"><Icon name="check" /></i>{/if}</span><span>{point.text}</span></button>
+                      {:else}
+                        <span class="sign"><i class="ok"><Icon name="check" /></i></span><span>{point.text}</span>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+              {#if phase.bad.length > 0}
+                <!-- Where there is room, the whole line; where there is not, the move alone, and the line is its description. -->
+                <ul class="points bad">
+                  {#each phase.bad as point (point.ply)}
+                    <li>
+                      <button type="button" data-moment={point.ply} title={point.text} aria-label={point.text} onclick={() => go(point.ply!)}>
+                        <span class="sign"><KindGlyph kind={point.kind ?? 'mistake'} /></span><span class="full">{point.text}</span><span class="brief narrow">{point.label}</span>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+              {#if phase.note}<p class="soft note">{phase.note}</p>{/if}
+              {#if offers[i]?.done}
+                <p class="soft done" data-done={phase.id}><Icon name="check" />{offers[i]?.done}</p>
+              {:else if offers[i]?.exercise?.kind === 'opening' && game.opening}
+                <a class="b" data-exercise="opening" href={hrefFor('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)))}>Ripassa l’apertura</a>
+              {:else if offers[i]?.exercise?.kind === 'errors'}
+                <a class={['b', { primary: phase.id === heaviest }]} data-exercise="errors" href={hrefFor('allenati', 'errori', game.id, ...(phase.id === 'game' ? [] : [wordOf(phase.id)]))}>{offers[i].exercise.count === 1 ? 'Allena questo errore' : `Allena questi ${offers[i].exercise.count} errori`}</a>
+              {:else if offers[i]?.exercise?.kind === 'puzzles'}
+                <a class="b" data-exercise="puzzles" href={hrefFor('allenati', 'puzzle', wordOf(offers[i].exercise.theme), game.id)}>Puzzle sul {offers[i].exercise.theme === 'endgame' ? 'finale' : 'mediogioco'}</a>
+              {/if}
+            {/if}
+          </section>
+        {/each}
+      </div>
+      {#if settled}
+        <p class="soft fact by">{source === 'Stockfish' ? 'Secondo l’analisi di Stockfish, in questo browser.' : 'Secondo l’analisi di Lichess.'} <button type="button" class="quiet how" onclick={() => (deciding = true)}><Icon name="question" />Come si decide?</button></p>
+      {:else if whole}
+        <!-- The engine is still at it: the points of each phase arrive together, when it has finished. -->
+        <p class="soft fact by" role="status">Stockfish sta finendo di guardare la partita: tra poco i dettagli di ogni fase.</p>
       {/if}
     {/if}
   {/if}
 </section>
+
+<HowDecided bind:open={deciding} />
 
 <div class="strip" in:zoneIn out:zoneOut>
   {#if game && line && load === 'ready'}
@@ -926,21 +1031,32 @@
     font-size: 1.25rem;
     line-height: 1.5;
   }
-  /* La migliore: said beside the move, as quiet as its ring on the board. */
-  .best {
+  /* La migliore: its star beside the words, as quiet as its ring on the board. */
+  .say.best {
     display: flex;
-    align-items: center;
-    gap: var(--s2);
-    font-size: 1rem;
+    align-items: flex-start;
+    gap: var(--s3);
   }
-  /* My moves the engine marked: a row of quiet ways back to them. */
-  .praised {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s1) var(--s3);
-    margin-top: var(--s4);
+  .say.best > :global(.glyph) {
+    margin-top: 0.15em;
+    font-size: 0.62em;
+  }
+  /* Who judged, once and small, with the way to how it is decided. */
+  /* Who judges, once and small; «Come si decide?» follows it on the same line, as words do. */
+  .by {
+    text-wrap: pretty;
+  }
+  .how {
+    display: inline;
+    min-height: 0;
+    margin-left: var(--s1);
     font-size: 1rem;
+    white-space: nowrap;
+  }
+  .how :global(.icon) {
+    display: inline-block;
+    margin-right: 0.3rem;
+    vertical-align: -0.22em;
   }
   .actions {
     display: flex;
@@ -1003,7 +1119,7 @@
     visibility: visible;
     transition: opacity var(--quick, 150ms) var(--out);
   }
-  /* The advantage, on the edge of the board: light for White, dark for Black. */
+  /* The advantage, on the edge of the board: the light part is mine, from my side of the board up. */
   .bar {
     position: fixed;
     top: var(--by);
@@ -1021,9 +1137,6 @@
     transform-origin: 50% 100%;
     transition: transform var(--settle) var(--out);
   }
-  .bar.flipped i {
-    transform-origin: 50% 0;
-  }
   :global(.calm) .bar i {
     transition: none;
   }
@@ -1031,50 +1144,149 @@
   .zone.right.review {
     gap: var(--s3);
   }
+  /* As tall as a control when it is one line; on two, in a very narrow zone, it keeps its own height. */
   h3 {
+    flex: none;
     min-height: var(--hit);
+    padding-block: calc((var(--hit) - 1.2em) / 2);
     font-size: 1.35rem;
     font-weight: 640;
     font-stretch: 108%;
-    line-height: var(--hit);
+    line-height: 1.2;
+    text-wrap: balance;
   }
   .hidden-line {
     margin-top: var(--s7);
     max-width: 26ch;
     font-size: 1.15rem;
   }
-  .moments {
+  /* How it went: three columns that stand from the title to the line of the game. */
+  .phases {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--s5);
+    flex: 1 1 auto;
+    min-height: 0;
     max-width: 62rem;
   }
-  .moments button {
+  .phases.one {
+    grid-template-columns: minmax(0, 26rem);
+  }
+  .phase {
     display: flex;
     flex-direction: column;
+    min-height: 0;
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
+  }
+  h4 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 640;
+    font-stretch: 108%;
+    line-height: 1.25;
+  }
+  .span {
+    font-size: var(--small);
+  }
+  .pct {
+    margin-block: var(--s2) var(--s4);
+    font-size: clamp(1.9rem, 100cqw / 21, 3rem);
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .pct.dim {
+    color: var(--soft);
+  }
+  .off h4 {
+    color: var(--soft);
+  }
+  /* What went well and what went wrong: a sign and a line each. The lines scroll before a button is covered. */
+  .points {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
     gap: var(--s3);
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    list-style: none;
+  }
+  .points li,
+  .points button {
+    display: grid;
+    grid-template-columns: 1.7rem minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s3);
+    font-size: 1rem;
+    line-height: 1.4;
+    text-align: left;
+    text-wrap: pretty;
+  }
+  .points li:has(button) {
+    display: block;
+  }
+  .good + .bad,
+  .points + .note {
+    margin-top: var(--s3);
+  }
+  .brief {
+    display: none;
+    font-size: 1.05rem;
+    font-weight: 640;
+    white-space: nowrap;
+  }
+  .points button {
     width: 100%;
-    border-radius: 0.5rem;
-    transition: transform var(--quick) var(--out);
+    border-radius: 0.4rem;
   }
-  .moments button:hover {
-    transform: translateY(-0.2rem);
+  .points button:hover > span:last-child {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
   }
-  .cap {
+  .sign {
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    margin-top: -0.1rem;
+    font-size: 0.85rem;
+  }
+  .ok {
+    display: grid;
+    place-items: center;
+    width: 2em;
+    height: 2em;
+    border-radius: 0.56em;
+    background: #ffffff14;
+    color: #8fd18a;
+  }
+  .phase > .b,
+  .done {
+    flex: none;
+    align-self: flex-start;
+    margin-top: auto;
+  }
+  .phase > .b {
+    min-height: 3.2rem;
+    margin-bottom: 1.6vh;
+    padding-inline: 1.3rem;
+  }
+  .points + .b,
+  .points + .done {
+    /* Anchored to the bottom of the column, and never touching the lines above. */
+    padding-top: 0;
+  }
+  .done {
     display: flex;
     align-items: center;
-    gap: var(--s3);
-    font-size: 0.9rem;
-  }
-  .cap > span {
-    display: flex;
-    flex-direction: column;
+    gap: var(--s2);
+    margin-bottom: 1.6vh;
     font-size: 1rem;
-    line-height: 1.3;
   }
-  .cap b {
-    font-size: 1.12rem;
-    font-weight: 700;
+  .note {
+    font-size: 1rem;
   }
 
   .strip {
@@ -1111,6 +1323,22 @@
     .facts {
       gap: var(--s1);
     }
+    .by {
+      font-size: 0.875rem;
+      line-height: 1.35;
+    }
+    .by .how {
+      font-size: 0.875rem;
+    }
+    /* The mark no taller than its line, or it would open every line it stands on. */
+    .by .how :global(.icon) {
+      width: 1.05em;
+      height: 1.05em;
+      vertical-align: -0.18em;
+    }
+    .facts {
+      margin-top: 0;
+    }
     .headline {
       font-size: clamp(1.8rem, 100cqw / 10, 2.6rem);
     }
@@ -1119,17 +1347,39 @@
       font-size: 1.05rem;
       line-height: 1.35;
     }
-    /* The two accuracies, each beside its name. */
+    /* The two accuracies, each beside its name; where the zone is narrow too, each under its name, never cut. */
     .numbers {
-      gap: var(--s4);
+      gap: var(--s1) var(--s4);
     }
     .numbers div {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
-      gap: var(--s2);
+      gap: 0 var(--s2);
+    }
+    dt {
+      white-space: nowrap;
     }
     dd {
       font-size: 1.4rem;
+    }
+    /* The way to the opening follows its name on the same line, as words do. */
+    .opening {
+      display: block;
+    }
+    .opening .quiet {
+      display: inline;
+      margin-left: var(--s2);
+      white-space: nowrap;
+    }
+    .opening .quiet :global(.icon) {
+      display: inline-block;
+      margin-right: 0.35rem;
+      vertical-align: -0.2em;
+    }
+    .say.after,
+    .numbers {
+      margin-top: var(--s1);
     }
     /* One question only: it stands beside the arrows, and the speed goes below. */
     .row.one :global(.transport) {
@@ -1146,20 +1396,101 @@
     }
   }
 
-  /* Three small boards: the symbol sits on their corner, as on the large one, and the words have the whole width. */
-  @container (max-width: 29rem) {
-    .moments button {
-      position: relative;
+  /*
+   * A narrow zone: one phase under the other, each with its number beside
+   * its name. The errors are their moves alone, in a row, each a way to its
+   * move, where the whole line is said; the exercise stands beside them.
+   */
+  /* Low and narrow: the two numbers are short enough to stand under their names in one row. */
+  @container (max-height: 42.5rem) and (max-width: 24rem) {
+    .numbers div {
+      display: block;
     }
-    .cap > :global(:first-child) {
-      position: absolute;
-      top: -1.4em;
-      right: -1.4em;
-      font-size: var(--small);
+    dt {
+      font-size: 0.875rem;
     }
-    .cap b {
-      font-size: 1.05rem;
+  }
+  @container (max-width: 33rem) {
+    .phases {
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: max-content;
+      align-content: start;
+      gap: var(--s3);
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+    .phase {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0 var(--s4);
+      min-height: auto;
+      padding-top: var(--s2);
+    }
+    .pct {
+      grid-area: 1 / 2 / span 2;
+      justify-self: end;
+      margin: 0;
+      font-size: 1.7rem;
+    }
+    .good,
+    .note {
+      grid-column: 1 / -1;
+      margin-top: var(--s2);
+    }
+    .points {
+      gap: var(--s1);
+      overflow: visible;
+    }
+    .bad {
+      grid-column: 1;
+      flex-flow: row wrap;
+      gap: var(--s1) var(--s4);
+      margin-top: var(--s2);
+    }
+    .bad button {
+      display: flex;
+      align-items: center;
+      gap: var(--s2);
+      min-height: 2.4rem;
+    }
+    .full {
+      display: none;
+    }
+    .brief {
+      display: inline;
+    }
+    .phase > .b,
+    .done {
+      grid-column: 2;
+      justify-self: end;
+      margin: var(--s2) 0 0;
+    }
+    .phase > .b {
+      min-height: 2.6rem;
+      padding-inline: 1rem;
+    }
+    .span {
       white-space: nowrap;
+    }
+    /* Nothing beside it: the exercise takes the row. */
+    .phase:not(:has(.bad)) > .b,
+    .phase:not(:has(.bad)) > .done {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+  }
+
+  /* Narrower still: the exercise goes under the moves it is about. */
+  @container (max-width: 19rem) {
+    .bad,
+    .phase > .b,
+    .done {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .phase > .b {
+      margin-top: var(--s1);
     }
   }
 
@@ -1186,7 +1517,33 @@
   :global(.narrow-layout) .bar {
     display: none;
   }
-  :global(.narrow-layout) .moments {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  :global(.narrow-layout) .phases {
+    overflow: visible;
+  }
+  /* Under a finger the question is as tall as any other control. */
+  :global(.narrow-layout) .how {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit);
+  }
+  /* In one column there is all the height the page wants: the whole lines again. */
+  :global(.narrow-layout) .bad {
+    grid-column: 1 / -1;
+    flex-flow: column;
+  }
+  :global(.narrow-layout) .bad button {
+    display: grid;
+    align-items: start;
+  }
+  :global(.narrow-layout) .full {
+    display: inline;
+  }
+  :global(.narrow-layout) .brief {
+    display: none;
+  }
+  :global(.narrow-layout) .phase > .b,
+  :global(.narrow-layout) .done {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 </style>

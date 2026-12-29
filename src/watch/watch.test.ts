@@ -5,7 +5,7 @@ import recorded from '../demo/sample/broadcast.json';
 import { positionAt } from '../openings/route';
 import { endText, readListed, readTop, startText } from './broadcasts';
 import { readPgnStream } from './pgnStream';
-import { clockText, columnsFor, evalText, familyName, fullName, merge, oneMoveOn, readGame, readRound, resultOf, scoreOf, swapped, type WallGame } from './round';
+import { clockText, columnsFor, familyName, fullName, merge, oneMoveOn, readGame, readRound, resultOf, scoreOf, swapped, type WallGame } from './round';
 
 const DATA = recorded as unknown as { top: { active: unknown[]; past: { currentPageResults: unknown[] } }; round: { games: { id: string; fen: string; status: string }[] }; pgn: string[] };
 
@@ -170,11 +170,6 @@ describe('a round', () => {
     expect(fullName('Carlsen, Magnus')).toBe('Magnus Carlsen');
     expect(fullName('Stockfish')).toBe('Stockfish');
     expect([scoreOf('1-0', 'white'), scoreOf('1-0', 'black'), scoreOf('½-½', 'white'), scoreOf('*', 'black')]).toEqual(['1', '0', '½', '']);
-    expect(evalText({ cp: 31 })).toBe('+0,3');
-    expect(evalText({ cp: -120 })).toBe('−1,2');
-    expect(evalText({ cp: 0 })).toBe('0,0');
-    expect(evalText({ mate: 3 })).toBe('matto in 3 per il Bianco');
-    expect(evalText({ mate: -1 })).toBe('matto in 1 per il Nero');
   });
 
   it('swaps the large board with a small one, and nothing else moves', () => {

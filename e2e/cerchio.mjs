@@ -14,10 +14,10 @@ import { join } from 'node:path';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
-import { makeUci } from 'chessops/util';
+import { makeUci, parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { check, clickMove, failed, grouping, launch, login, openPage, problems, says, settles, SHOTS, sleep, startApp } from './harness.mjs';
+import { check, clickMove, failed, grouping, launch, login, openPage, pieces, piecesOf, problems, ROOT, says, settles, SHOTS, sleep, startApp } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4186);
@@ -180,7 +180,7 @@ await group('I play, I review, I train, I play again', async () => {
     const row = exercises.find((candidate) => candidate.id === item);
     done.push(row);
     await playUci(page, row.best);
-    await settles(async () => (await itemOf(page)) !== `e:${row.id}` || (await phase(page)) === 'end', 8000);
+    await settles(async () => (await itemOf(page)) !== `e:${row.id}` || (await phase(page)) === 'finished', 8000);
   }
   check('the run holds exactly the errors of that game', done.every((row) => row?.gameId === id) && new Set(done.map((row) => row.id)).size === n, done.map((row) => row?.gameId).join(' '));
   check('end of the session: a sentence, never a mark', await settles(async () => new RegExp(`^${n} su ${n}\\.`).test((await page.locator('.zone.right.run .info .big').innerText().catch(() => '')).trim()), 8000), await page.locator('.zone.right.run .info').innerText().catch(() => ''));
@@ -188,6 +188,107 @@ await group('I play, I review, I train, I play again', async () => {
   check('then the main action is "Gioca"', (await forward(page).innerText()).trim() === 'Gioca' && (await forward(page).getAttribute('href')) === '#/gioca');
   await forward(page).click();
   check('one gesture: Gioca, ready for the next game', (await settles(async () => (await hash(page)) === '#/gioca')) && (await settles(() => page.getByRole('button', { name: 'Un’altra 10+0' }).or(page.getByRole('button', { name: 'Cerca avversario' })).first().isVisible())));
+  check('one request at a time, all the way', fake.together === 1, fake.whichTogether.slice(0, 3).join(' | '));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
+const PUZZLES = JSON.parse(readFileSync(join(ROOT, 'src/demo/sample/puzzles.json'), 'utf8'));
+/** The columns of the summary say their points, and offer their exercise, only when the engine has nothing more to add. */
+const settledSummary = (page, ms = 180_000) => settles(async () => (await page.locator('.phases[data-settled="true"]').count()) === 1, ms);
+const column = (page, name) => page.locator(`section.phase[data-phase="${name}"]`);
+/** Plays the solution of a puzzle of Lichess, move by move, waiting for each answer. */
+async function solvePuzzle(page, puzzle) {
+  const pos = Chess.default();
+  for (const san of puzzle.game.pgn.split(' ')) pos.play(parseSan(pos, san));
+  const solution = puzzle.puzzle.solution;
+  for (let i = 0; i < solution.length; i += 2) {
+    await thinking(page);
+    await settles(async () => (await pieces(page)).join() === piecesOf(pos).join(), 5000);
+    await playUci(page, solution[i]);
+    pos.play(parseUci(solution[i]));
+    if (i + 1 < solution.length) pos.play(parseUci(solution[i + 1]));
+  }
+}
+
+await group('The summary by phase: one exercise for each, and back to the summary', async () => {
+  const { page, seen } = await openPage(browser);
+  await login(page, fake, BASE);
+  await settles(async () => (await stored(page, fake.account.id, 'exercises')).length > 0, 9000);
+  const exercises = await stored(page, fake.account.id, 'exercises');
+
+  // A game with errors of mine in the middlegame, and none in an endgame it never reached.
+  const id = 'demo0002';
+  const game = fake.sample.games.raw(id);
+  const inMiddle = exercises.filter((row) => row.gameId === id && row.ply >= game.division.middle && row.ply < (game.division.end ?? Infinity));
+  const n = inMiddle.length;
+  await to(page, `#/rivedi/${id}`);
+  await settles(() => page.locator(`[data-review="${id}"][data-ready="true"]`).isVisible(), 9000);
+  check('the summary says how it went, phase by phase', (await settledSummary(page)) && (await says(page, 'Com’è andata, fase per fase')));
+  const errors = column(page, 'middlegame').locator('[data-exercise]');
+  const wanted = n === 1 ? 'Allena questo errore' : `Allena questi ${n} errori`;
+  check(`the middlegame offers its own errors, and only those: "${wanted}"`, n > 1 && (await errors.count()) === 1 && (await errors.innerText()).trim() === wanted && (await errors.getAttribute('href')) === `#/allenati/errori/${id}/mediogioco`, `${await errors.innerText().catch(() => '')} ${await errors.getAttribute('href').catch(() => '')}`);
+  const opening = column(page, 'opening').locator('[data-exercise]');
+  check('the opening offers to go over the opening, from the position where its name ends', (await opening.count()) === 1 && (await opening.innerText()).trim() === 'Ripassa l’apertura' && (await opening.getAttribute('href')).startsWith('#/aperture/bianco/e2e4-'), await opening.getAttribute('href').catch(() => ''));
+  check('a phase that was never reached says so, and offers nothing', /non ci siete arrivati/.test(await column(page, 'endgame').innerText()) && (await column(page, 'endgame').locator('[data-exercise], .points').count()) === 0, await column(page, 'endgame').innerText());
+  check('one exercise for each phase at most', (await page.locator('section.phase[data-phase]').evaluateAll((list) => list.map((el) => el.querySelectorAll('[data-exercise]').length))).every((count) => count <= 1));
+  // An error of a column is a way to its move.
+  const moment = column(page, 'middlegame').locator('[data-moment]').first();
+  const ply = Number(await moment.getAttribute('data-moment'));
+  await moment.click();
+  check('an error of a column leads to its move', await settles(async () => (await hash(page)) === `#/rivedi/${id}/${ply + 1}`), await hash(page));
+  await page.keyboard.press('Home');
+  await settles(async () => (await hash(page)) === `#/rivedi/${id}`);
+  await page.screenshot({ path: `${SHOTS}/cerchio-riepilogo.png` });
+
+  await errors.click();
+  check('one gesture: Allenati, on the errors of that phase of that game', (await settles(async () => (await hash(page)) === `#/allenati/errori/${id}/mediogioco`)) && (await thinking(page)));
+  const done = [];
+  for (let i = 0; i < n; i++) {
+    await thinking(page);
+    const item = (await itemOf(page)).slice(2);
+    const row = exercises.find((candidate) => candidate.id === item);
+    done.push(row);
+    await playUci(page, row.best);
+    await settles(async () => (await itemOf(page)) !== `e:${row.id}` || (await phase(page)) === 'finished', 8000);
+  }
+  check('the run holds exactly the errors of that phase', (await settles(async () => (await phase(page)) === 'finished', 8000)) && new Set(done.map((row) => row?.id)).size === n && done.every((row) => inMiddle.includes(row)), done.map((row) => `${row?.gameId}/${row?.ply}`).join(' '));
+  check('it says which errors these were', await says(page, 'Gli errori del mediogioco'), await run(page).innerText());
+  check('then the main action goes back to the summary', (await forward(page).innerText()).trim() === 'Torna al riepilogo' && (await forward(page).getAttribute('href')) === `#/rivedi/${id}`, await forward(page).innerText());
+  await forward(page).click();
+  check('back on the summary', (await settles(async () => (await hash(page)) === `#/rivedi/${id}`)) && (await settledSummary(page, 20_000)));
+  const said = await column(page, 'middlegame').locator('[data-done]').innerText().catch(() => '');
+  check('the summary shows they were done, and when they come back', new RegExp(`^${n} errori allenati: tornano domani\\.$`).test(said.trim()) && (await column(page, 'middlegame').locator('[data-exercise]').count()) === 0, said);
+  check('the other phases still offer theirs', (await column(page, 'opening').locator('[data-exercise]').count()) === 1);
+
+  // A phase with a low accuracy and no error to train: puzzles of Lichess on that phase.
+  const other = ['demo0020', 'demo0032', 'demo0013'].find((candidate) => !fake.sample.state.unanalysed.includes(candidate));
+  await to(page, `#/rivedi/${other}`);
+  await settles(() => page.locator(`[data-review="${other}"][data-ready="true"]`).isVisible(), 9000);
+  await settledSummary(page);
+  const puzzles = page.locator('[data-exercise="puzzles"]');
+  const theme = (await puzzles.count()) === 1 ? ((await puzzles.getAttribute('href')).includes('/mediogioco/') ? 'middlegame' : 'endgame') : '';
+  const word = theme === 'endgame' ? 'finale' : 'mediogioco';
+  check('a phase without errors to train and with a low accuracy offers puzzles on that phase', theme !== '' && (await puzzles.innerText()).trim() === `Puzzle sul ${word}` && (await puzzles.getAttribute('href')) === `#/allenati/puzzle/${word}/${other}`, `${other} ${await page.locator('.zone.right.review').innerText()}`);
+  await puzzles.click();
+  check('one gesture: the puzzles of Lichess on that phase', (await settles(async () => (await hash(page)) === `#/allenati/puzzle/${word}/${other}`)) && (await thinking(page)), await hash(page));
+  const asked = fake.calls(new RegExp(`GET /api/puzzle/batch/${theme}`));
+  check('Lichess was asked for that theme, a few puzzles', asked.length === 1 && /nb=5\b/.test(asked[0].query), JSON.stringify(asked.map((entry) => [entry.path, entry.query])));
+  let solved = 0;
+  for (let i = 0; i < 5 && (await phase(page)) !== 'finished'; i++) {
+    await thinking(page);
+    const item = await itemOf(page);
+    const puzzle = PUZZLES.find((candidate) => `p:${candidate.puzzle.id}` === item);
+    if (!puzzle?.puzzle.themes.includes(theme)) break;
+    await solvePuzzle(page, puzzle);
+    await settles(async () => (await itemOf(page)) !== item || (await phase(page)) === 'finished', 9000);
+    solved++;
+  }
+  check('five puzzles of that phase, and the run ends', solved === 5 && (await settles(async () => (await phase(page)) === 'finished', 8000)), `${solved} ${await phase(page)}`);
+  check('it says what they were', await says(page, `Puzzle di Lichess sul ${word}`), await run(page).innerText());
+  await forward(page).click();
+  check('back on the summary of that game', (await settles(async () => (await hash(page)) === `#/rivedi/${other}`)) && (await settledSummary(page, 20_000)));
+  const told = await page.locator(`[data-done="${theme}"]`).innerText().catch(() => '');
+  check('the summary shows the puzzles were done', /^Puzzle fatti: 5 su 5 al primo colpo\.$/.test(told.trim()) && (await page.locator('[data-exercise="puzzles"]').count()) === 0, told);
   check('one request at a time, all the way', fake.together === 1, fake.whichTogether.slice(0, 3).join(' | '));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });

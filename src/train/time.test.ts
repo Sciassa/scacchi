@@ -5,8 +5,12 @@ import { readGame, type StoredGame } from '../review/game';
 import { ENOUGH_GAMES, timeReport, timeSentences } from './time';
 
 const GAMES = (recorded as unknown[]).map((raw) => readGame(JSON.parse(JSON.stringify(raw).replaceAll('@me', 'tu')), 'tu')!);
-interface Raw { id: string; moves: string; status: string; winner?: string; clocks?: number[]; clock?: { increment: number }; analysis?: { judgment?: { name: string }; best?: string; variation?: string }[]; division?: { middle?: number; end?: number }; players: { white: { user: { id: string } } } }
+interface Raw { id: string; moves: string; status: string; winner?: string; clocks?: number[]; clock?: { increment: number }; analysis?: { eval?: number; mate?: number; judgment?: { name: string }; best?: string; variation?: string }[]; division?: { middle?: number; end?: number }; players: { white: { user: { id: string } } } }
 const RAW = (recorded as unknown as Raw[]);
+const percent = (entry: { eval?: number; mate?: number }): number => {
+  const cp = entry.mate !== undefined ? Math.sign(entry.mate) * 1000 : Math.max(-1000, Math.min(1000, entry.eval!));
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+};
 
 describe('where my time goes', () => {
   const report = timeReport(GAMES);
@@ -22,13 +26,15 @@ describe('where my time goes', () => {
     expect(timeReport(bare).games).toBe(GAMES.length - 20);
   });
 
-  it('every error it counts is a Mistake or Blunder of mine in the raw data, in the phase Lichess gives', () => {
+  it('every error it counts is an Errore or an Errore grave of mine, worked out from the raw data, in the phase Lichess gives', () => {
     // Worked out again from the raw export, without the code under test.
     const expected = { opening: 0, middlegame: 0, endgame: 0 };
     for (const raw of RAW) {
       const white = raw.players.white.user.id === '@me';
       raw.analysis?.forEach((entry, ply) => {
-        if ((ply % 2 === 0) !== white || !entry.judgment || entry.judgment.name === 'Inaccuracy' || !entry.best || !entry.variation) return;
+        // An Errore or an Errore grave: 10 points of winning probability given up, with a better move from Lichess.
+        const before = ply === 0 ? { eval: 15 } : raw.analysis![ply - 1]!;
+        if ((ply % 2 === 0) !== white || !entry.best || !entry.variation || (white ? 1 : -1) * (percent(before) - percent(entry)) < 10) return;
         const phase = raw.division?.end !== undefined && ply >= raw.division.end ? 'endgame' : raw.division?.middle !== undefined && ply >= raw.division.middle ? 'middlegame' : 'opening';
         expected[phase]++;
       });

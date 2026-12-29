@@ -25,3 +25,17 @@ export function replay(sans: readonly string[], fen: string = INITIAL_FEN): Step
     return { fenBefore, fen: makeFen(pos.toSetup()), move, san };
   });
 }
+
+/**
+ * True for each move that was the only legal one in its position: the
+ * rules of the game left no choice.
+ */
+export function forcedMoves(steps: readonly Step[]): boolean[] {
+  return steps.map((step) => {
+    const pos = Chess.fromSetup(parseFen(step.fenBefore).unwrap()).unwrap();
+    let count = 0;
+    for (const [, to] of pos.allDests()) count += to.size();
+    // A pawn that can only promote still chooses what to become.
+    return count === 1 && !step.move.promotion;
+  });
+}

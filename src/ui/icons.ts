@@ -58,8 +58,10 @@ import trash from '@phosphor-icons/core/assets/regular/trash.svg?raw';
 import uploadSimple from '@phosphor-icons/core/assets/regular/upload-simple.svg?raw';
 import starFill from '@phosphor-icons/core/assets/fill/star-fill.svg?raw';
 import star from '@phosphor-icons/core/assets/regular/star.svg?raw';
+import question from '@phosphor-icons/core/assets/regular/question.svg?raw';
 
 const SOURCES = {
+  question,
   star,
   'star-fill': starFill,
   'download-simple': downloadSimple,

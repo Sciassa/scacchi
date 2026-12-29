@@ -1,6 +1,7 @@
 /**
- * The rules Lichess judges a game with, copied from its code: nothing here
- * is a rule of ours. Each function names the file it comes from.
+ * The rules Lichess judges a game with, copied from its code, each function
+ * naming the file it comes from; and, in a part of its own below, the scale
+ * this app judges a move with, which is built on the same probability.
  *
  *   scalachess  core/src/main/scala/eval.scala              WinPercent, winningChances
  *   lila        modules/tree/src/main/Advice.scala          Inaccuracy, Mistake, Blunder
@@ -84,6 +85,43 @@ export function advice(before: Eval, after: Eval, mover: Color): JudgmentName | 
   if (lost) return nextCp > 999 ? 'Inaccuracy' : nextCp > 700 ? 'Mistake' : 'Blunder';
   return null;
 }
+
+/* ---------- the scale of this app ---------- */
+
+/**
+ * How a move is judged here: by the points of winning probability, out of
+ * 100, that it gives up. The probability is the one of Lichess (`winPercent`:
+ * ten pawns at most, a mate counted as ten pawns), and the same rule holds
+ * with a mate on either side: who lets a mate go and is still nine pawns up
+ * has lost a point, not the game. The thresholds are this app's own, chosen
+ * by its user; `advice`, above, keeps those of Lichess, against which the
+ * engine is measured (`npm run test:engine`).
+ */
+export type Grade = 'excellent' | 'good' | 'inacc' | 'mistake' | 'blunder';
+
+/** From how many points lost each grade begins; below the first a move is `excellent`. */
+export const SCALE: readonly (readonly [number, Grade])[] = [
+  [20, 'blunder'],
+  [10, 'mistake'],
+  [5, 'inacc'],
+];
+/** Up to this many points lost a move is `excellent`; from there to the first threshold, `good`. */
+export const EXCELLENT_WITHIN = 2;
+/** From here a move is an error of some kind. */
+export const NEGATIVE_FROM = 5;
+
+/** The points of winning probability `mover` gave up with the move, from -100 to 100. */
+export function pointsLost(before: Eval, after: Eval, mover: Color): number {
+  return winPercent(povOf(before, mover)) - winPercent(povOf(after, mover));
+}
+
+/** The grade of a move that lost `points`. */
+export function gradeOf(points: number): Grade {
+  return SCALE.find(([limit]) => limit <= points)?.[1] ?? (points <= EXCELLENT_WITHIN ? 'excellent' : 'good');
+}
+
+/** True for the three grades that say a move was wrong. */
+export const isNegative = (grade: Grade): grade is 'inacc' | 'mistake' | 'blunder' => grade === 'inacc' || grade === 'mistake' || grade === 'blunder';
 
 /** `AccuracyPercent.fromWinPercents`: the accuracy of one move, from the win percents of who moved. */
 export function moveAccuracy(before: number, after: number): number {

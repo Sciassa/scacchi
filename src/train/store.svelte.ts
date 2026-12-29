@@ -5,7 +5,7 @@
  */
 import { allGames, onGamesStored } from '../review/archive.svelte';
 import { onDatabaseChange, table } from '../store/db';
-import { knownIds, newExercises, type Exercise } from './exercises';
+import { knownIds, newExercises, regrade, type Exercise } from './exercises';
 import { after, isDue, todayIs, type Outcome } from './schedule';
 
 let list = $state.raw<Exercise[]>([]);
@@ -53,10 +53,15 @@ export function harvest(): Promise<void> {
     if (!loaded || mine !== epoch) return;
     const games = await allGames();
     if (mine !== epoch) return;
-    const fresh = newExercises(games, knownIds(list), refreshDay());
-    if (fresh.length === 0) return;
-    list = [...list, ...fresh];
-    await (await exercises()).putAll(fresh).catch(() => {});
+    // The labels of today first: an exercise made with the labels of before keeps its calendar and takes the new gravity.
+    const { changed, gone } = regrade(list, games);
+    const kept = list.filter((exercise) => !gone.includes(exercise.id)).map((exercise) => changed.find((other) => other.id === exercise.id) ?? exercise);
+    const fresh = newExercises(games, knownIds(kept), refreshDay());
+    if (fresh.length === 0 && changed.length === 0 && gone.length === 0) return;
+    list = [...kept, ...fresh];
+    const store = await exercises();
+    await store.putAll([...changed, ...fresh]).catch(() => {});
+    for (const id of gone) await store.delete(id).catch(() => {});
   });
   return harvesting;
 }

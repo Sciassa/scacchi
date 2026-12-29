@@ -10,7 +10,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { makeSquare, parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { animatedProps, check, clickMove, failed, grouping, launch, login, measureCovered, measureLayout, openPage, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { animatedProps, check, clickMove, failed, gradeAt, grouping, launch, login, measureCovered, measureLayout, openPage, pointsLostAt, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4181);
@@ -18,7 +18,6 @@ const BASE = app.base;
 const browser = await launch(fake);
 const group = grouping(browser, fake);
 
-const LABEL = { Inaccuracy: 'Imprecisione', Mistake: 'Errore', Blunder: 'Errore grave' };
 const ITALIAN = { N: 'C', B: 'A', R: 'T', Q: 'D', K: 'R' };
 const italian = (san) => san.replace(/[NBRQK]/g, (letter) => ITALIAN[letter]);
 const exports_ = () => fake.calls(/GET \/api\/games\/user\//);
@@ -29,6 +28,10 @@ const status = (page) => page.locator('.games .status').innerText();
 const review = (page, id) => page.locator(`[data-review="${id}"][data-ready="true"]`);
 const plyOf = (page) => page.locator('.zone.left.review').getAttribute('data-ply').then(Number);
 const words = (page) => page.locator('.zone.left.review .words').innerText();
+/** The other side of the board: the phases of the summary, or the second board. */
+const beside = (page) => page.locator('.zone.right.review').innerText();
+/** The columns of the summary say their points only when the engine has nothing more to add. */
+const settled = (page, ms = 90_000) => settles(async () => (await page.locator('.phases[data-settled="true"]').count()) === 1, ms);
 const main = (page) => page.locator('.zone.left.review .actions .main');
 const raw = (id) => fake.sample.games.raw(id);
 const sideOfMe = (game) => (game.players.white.user.id === '@me' ? 'white' : 'black');
@@ -112,14 +115,25 @@ await group('A game with the analysis of Lichess', async () => {
   const accuracy = game.players[me].analysis.accuracy;
   const theirs = game.players[me === 'white' ? 'black' : 'white'].analysis.accuracy;
   check('summary: result, my accuracy and theirs are those of Lichess', /Hai (vinto|perso)|Patta/.test(summary) && summary.includes(`${accuracy}%`) && summary.includes(`${theirs}%`), summary.replace(/\n/g, ' | '));
+  // How it went, phase by phase: beside the board, and whole only when Stockfish has looked for the moves to praise.
+  check('summary: one sentence for the whole game', (await page.locator('.zone.left.review .recap').innerText()).trim().length > 20, summary.replace(/\n/g, ' | '));
+  check('summary: the phases fill when the engine has finished', await settled(page));
+  const columns = await beside(page);
   const phases = game.players[me].analysis.phases ?? {};
-  check('summary: accuracy by phase', Object.values(phases).every((value) => summary.includes(`${value}%`)), JSON.stringify(phases));
+  check('summary: accuracy by phase, the one of Lichess', /Com’è andata, fase per fase/.test(columns) && Object.values(phases).every((value) => columns.includes(`${value}%`)), `${JSON.stringify(phases)} ${columns.replace(/\n/g, ' | ')}`);
+  const points = await page.locator('section.phase[data-phase]').evaluateAll((list) => list.map((el) => ({ good: el.querySelectorAll('.good li').length, bad: el.querySelectorAll('.bad li').length, exercises: el.querySelectorAll('[data-exercise]').length })));
+  check('summary: three phases; two good points at most, three errors at most, one exercise at most', points.length === 3 && points.every((phase) => phase.good <= 2 && phase.bad <= 3 && phase.exercises <= 1), JSON.stringify(points));
+  check('summary: who judges is said once, and small', (columns.match(/Secondo l’analisi di Lichess\./g) ?? []).length === 1 && !/Lichess|Stockfish/.test(summary.replace(game.opening.name, '')), columns.replace(/\n/g, ' | '));
   await page.screenshot({ path: `${SHOTS}/rivedi-riassunto.png` });
 
   // The moments: my judged moves, three at most, walked with one button.
   const sans = game.moves.split(' ');
   const mine = (ply) => (ply % 2 === 0) === (me === 'white');
-  const myErrors = game.analysis.map((entry, ply) => ({ entry, ply })).filter(({ entry, ply }) => entry.judgment && mine(ply));
+  // My errors by the scale of the app, for which Lichess named a better move. (Where it named none Stockfish may have.)
+  const RANK = { 'Errore grave': 3, Errore: 2, Imprecisione: 1 };
+  const grade = (ply) => gradeAt(game.analysis, ply);
+  const myErrors = game.analysis.map((entry, ply) => ({ entry, ply })).filter(({ entry, ply }) => entry.best && grade(ply) && mine(ply));
+  const momentsShown = await page.locator('.phase [data-moment]').evaluateAll((list) => list.map((el) => Number(el.getAttribute('data-moment'))));
   const visited = [];
   for (let i = 0; i < 4; i++) {
     const label = (await main(page).innerText()).trim();
@@ -129,10 +143,10 @@ await group('A game with the analysis of Lichess', async () => {
     await settles(async () => (await plyOf(page)) !== before);
     visited.push(await plyOf(page));
   }
-  check('moments: three at most, each one a judged move of mine, in the order of the game', visited.length > 0 && visited.length <= 3 && visited.every((ply) => myErrors.some((error) => error.ply === ply)) && visited.every((ply, i) => i === 0 || ply > visited[i - 1]), visited.join(' '));
-  const worst = { Blunder: 3, Mistake: 2, Inaccuracy: 1 };
-  const top = Math.max(...myErrors.map((error) => worst[error.entry.judgment.name]));
-  check('moments: the heaviest errors according to Lichess are among them', visited.some((ply) => worst[game.analysis[ply].judgment.name] === top));
+  check('moments: three at most, each one an error of mine by the scale of the app, in the order of the game', visited.length > 0 && visited.length <= 3 && visited.every((ply) => mine(ply) && grade(ply)) && visited.every((ply, i) => i === 0 || ply > visited[i - 1]), visited.join(' '));
+  const top = Math.max(...myErrors.map((error) => RANK[grade(error.ply)]));
+  check('moments: the heaviest errors are among them', visited.some((ply) => RANK[grade(ply)] === top), `${visited.map(grade).join(' ')} / ${top}`);
+  check('moments: they are errors the columns show, each a way to its move', visited.every((ply) => momentsShown.includes(ply)), `${visited.join(' ')} / ${momentsShown.join(' ')}`);
 
   // Whatever moves here (the board, the light, the line under it, the second board) changes only transform and opacity.
   const props = new Set();
@@ -146,12 +160,13 @@ await group('A game with the analysis of Lichess', async () => {
   await settles(async () => (await plyOf(page)) === -1);
   const wrong = [];
   let judged = 0;
+  let hinted = 0;
   let praised = 0;
   const pos = Chess.default();
   for (let ply = 0; ply < sans.length; ply++) {
     await page.keyboard.press('ArrowRight');
     if (!(await settles(async () => (await plyOf(page)) === ply, 3000))) wrong.push(`${ply}: not reached`);
-    if (game.analysis[ply]?.judgment) {
+    if (grade(ply)) {
       await sleep(90);
       await note();
       await sleep(420);
@@ -159,28 +174,42 @@ await group('A game with the analysis of Lichess', async () => {
     }
     const shown = await page.locator('.zone.left.review .judged h2').allInnerTexts();
     const entry = game.analysis[ply];
+    const forced = [...pos.allDests()].reduce((n, [, to]) => n + to.size, 0) === 1;
     const move = parseSan(pos, sans[ply]);
     pos.play(move);
-    const expected = entry?.judgment ? LABEL[entry.judgment.name] : pos.isCheckmate() ? 'Scacco matto' : undefined;
     const label = shown[0]?.trim() ?? undefined;
-    // Where Lichess judged nothing Stockfish may, meanwhile, have found a move to praise: it is its own
-    // label, said in its name, and it never stands where Lichess has a judgment.
-    const praise = expected === undefined && (label === 'Geniale' || label === 'Grande mossa');
-    if (praise) {
+    const text = (await words(page)).replace(/\n/g, ' ');
+    const lost = pointsLostAt(game.analysis, ply);
+    const wanted = grade(ply);
+    const negative = label in RANK;
+    if (pos.isCheckmate()) {
+      if (label !== 'Scacco matto') wrong.push(`${ply}: ${label} / Scacco matto`);
+    } else if (label === 'Geniale' || label === 'Grande mossa') {
+      // The praise is Stockfish's own, said in its name; it never stands on a move that gave up 5 points.
       praised++;
-      const text = await words(page);
-      if (!/Stockfish/.test(text) || /Lichess giocava/.test(text)) wrong.push(`${ply}: ${label} without the name of Stockfish «${text.replace(/\n/g, ' ')}»`);
-    } else if (label !== expected) wrong.push(`${ply}: ${shown[0]} / ${expected}`);
-    if (entry?.judgment) {
+      if (!/Stockfish/.test(text) || wanted) wrong.push(`${ply}: ${label} ${wanted ?? ''} «${text}»`);
+    } else if (entry?.best && wanted) {
+      // Lichess named a better move: the label is the one of the scale, and the sentence names that move.
       judged++;
-      const text = await words(page);
       const best = italian(entry.variation.split(' ')[0]);
-      if (!text.includes(`Lichess giocava ${best}`)) wrong.push(`${ply}: best ${best} not in «${text.replace(/\n/g, ' ')}»`);
-    }
+      if (label !== wanted) wrong.push(`${ply}: ${label} / ${wanted} (${lost.toFixed(1)})`);
+      if (!text.includes(mine(ply) ? `Meglio ${best}` : `La migliore era ${best}`)) wrong.push(`${ply}: best ${best} not in «${text}»`);
+      if (!/Analisi di Lichess\./.test(text)) wrong.push(`${ply}: not said whose «${text}»`);
+    } else if (negative) {
+      // No better move from Lichess: only Stockfish can have named one, and then it is said.
+      hinted++;
+      if (label !== wanted || !/La mossa migliore è di Stockfish\./.test(text)) wrong.push(`${ply}: ${label} / ${wanted} without a better move «${text}»`);
+    } else if (label !== undefined) wrong.push(`${ply}: ${label} on a move that lost ${lost?.toFixed(1)}`);
+    // No move is left without words; none speaks of pawns, of «who stands better», or in the old way.
+    const said = (await page.locator('.zone.left.review .say').allInnerTexts()).join(' ').trim();
+    if (said.length < 8) wrong.push(`${ply}: nothing said «${text}»`);
+    if (/giocava|sta meglio|Vantaggio del|\d pedon/i.test(text)) wrong.push(`${ply}: old words «${text}»`);
+    if (forced && !/Era l’unica mossa possibile/.test(said)) wrong.push(`${ply}: an only move not said «${said}»`);
+    if (!negative && !wanted && !forced && ply < game.opening.ply && !/Da manuale: è l/.test(said) && label === undefined) wrong.push(`${ply}: in the opening, not «Da manuale» «${said}»`);
   }
-  check(`judgments: identical to the data of Lichess, move by move (${sans.length} moves, ${judged} judged)`, wrong.length === 0 && judged > 6, wrong.slice(0, 4).join(' ; '));
+  check(`judgments: the scale of the app on the values of Lichess, move by move (${sans.length} moves, ${judged} judged, ${hinted} more with a move of Stockfish)`, wrong.length === 0 && judged > 6, wrong.slice(0, 4).join(' ; '));
   check('animations: they ran, and touched only transform and opacity', props.size > 0 && [...props].every((prop) => prop === 'transform' || prop === 'opacity'), [...props].join(', '));
-  check(`judgments: the praise of Stockfish is rare, and never on a move Lichess judged (${praised} seen while walking)`, praised <= 6);
+  check(`judgments: the praise of Stockfish is rare, and never on an error (${praised} seen while walking)`, praised <= 6);
 
   // The line of Lichess plays on the second board; its moves can be clicked.
   const error = myErrors[0];
@@ -194,7 +223,16 @@ await group('A game with the analysis of Lichess', async () => {
   await page.locator('.zone.right.review .moves button').nth(Math.min(2, allMoves.length - 1)).click();
   check('line: a move of the line can be chosen', await settles(async () => (await page.locator('.zone.right.review .moves [aria-current="step"]').innerText()).includes(allMoves[Math.min(2, allMoves.length - 1)])));
   const facts = await words(page);
-  check('move: the change of the advantage and the time spent are there', /Vantaggio del Bianco: da/.test(facts) && (!game.clocks || /Pensata/.test(facts)), facts.replace(/\n/g, ' | '));
+  check('move: what changed, from my side, and the time spent are there', /^(Eri|La partita era|Resti|Avevi)/m.test(facts) && /[+−]\d+,\d|pari|matto in/.test(facts) && !/Vantaggio del/.test(facts) && (!game.clocks || /Pensata/.test(facts)), facts.replace(/\n/g, ' | '));
+  check('move: who judges is said once, and small', (facts.match(/Analisi di Lichess\./g) ?? []).length === 1, facts.replace(/\n/g, ' | '));
+  // How the labels are decided: a short sheet, opened from beside the label.
+  await page.getByRole('button', { name: 'Come si decide?' }).click();
+  const sheet = page.locator('dialog[open]');
+  const rules = (await settles(() => sheet.isVisible())) ? (await sheet.innerText()).replace(/\n+/g, ' | ') : '';
+  check('how it is decided: the table, in plain words', /Ottima \| fino a 2 punti persi \| Buona \| da 2 a 5 \| Imprecisione \| da 5 a 10 \| Errore \| da 10 a 20 \| Errore grave \| 20 o più/.test(rules), rules);
+  check('how it is decided: why the site of Lichess may say otherwise, and no other site is named', /Lo stesso conto sul sito di Lichess può dare etichette diverse, perché usa soglie più severe\./.test(rules) && !/chess\.com/i.test(rules), rules);
+  await page.keyboard.press('Escape');
+  check('how it is decided: Esc closes it and the move is still there', (await settles(async () => (await page.locator('dialog[open]').count()) === 0)) && (await plyOf(page)) === error.ply);
   await page.screenshot({ path: `${SHOTS}/rivedi-mossa.png` });
 
   // The three quiet buttons say what they do: with the pointer on them, and with the keyboard.
@@ -268,7 +306,11 @@ await group('A game with the analysis of Lichess', async () => {
   const box = await track.boundingBox();
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.4);
   check('strip: a click goes to that move', await settles(async () => Math.abs((await plyOf(page)) - sans.length / 2) <= 2), String(await plyOf(page)));
-  check('strip: marks for the judged moves, bars for the time of each move', (await page.locator('.strip .mark:is([data-kind="inacc"], [data-kind="mistake"], [data-kind="blunder"])').count()) === game.analysis.filter((entry) => entry.judgment).length && (await page.locator('.strip .times rect').count()) > sans.length * 0.8);
+  // One mark for each error: those Lichess named a better move for, and those Stockfish did, never more than the moves that lost 5 points.
+  const errorMarks = await page.locator('.strip .mark:is([data-kind="inacc"], [data-kind="mistake"], [data-kind="blunder"])').count();
+  const withBest = game.analysis.filter((entry, ply) => entry.best && grade(ply)).length;
+  const mayBe = game.analysis.filter((entry, ply) => grade(ply)).length;
+  check('strip: marks for the judged moves, bars for the time of each move', errorMarks >= withBest && errorMarks <= mayBe && (await page.locator('.strip .times rect').count()) > sans.length * 0.8);
   await page.keyboard.press('End');
   check('keyboard: End, Home and the arrows', (await settles(async () => (await plyOf(page)) === sans.length - 1)) && (await page.keyboard.press('ArrowLeft'), await settles(async () => (await plyOf(page)) === sans.length - 2)));
   check('address: it follows the move, so a reload comes back to it', (await hash(page)) === `#/rivedi/${id}/${sans.length - 1}`, await hash(page));
@@ -338,7 +380,8 @@ await group('A game without analysis: the engine analyses it here; the analysis 
 
   // The first pass is over: the summary and the moments, in the words of who judged.
   const summary = await words(page);
-  check('first pass over: accuracy, and moments by Stockfish', /La tua precisione/.test(summary) && /Stockfish/.test(summary) && !/Lichess/.test(summary.replace(game.opening.name, '')), summary.replace(/\n/g, ' | '));
+  const columns = await beside(page);
+  check('first pass over: accuracy and one sentence; the phases by Stockfish', /La tua precisione/.test(summary) && /Stockfish/.test(columns) && !/Lichess/.test((summary + columns).replace(game.opening.name, '')), `${summary} ${columns}`.replace(/\n/g, ' | '));
   check('first pass over: the main action leads to the first moment, or through the game', /momento|Scorri la partita/.test(await main(page).innerText()), await main(page).innerText());
   check('the line covers the whole game', (await lineEnd(page)) > 1000 * (1 - 1.6 / plies), String(await lineEnd(page)));
   const marks = await page.locator('.strip .mark').count();
@@ -347,7 +390,7 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   // A judged move says whose judgment it is.
   if (/momento/.test(await main(page).innerText())) {
     await main(page).click();
-    check('a moment: «Stockfish giocava …», never «Lichess giocava»', (await settles(async () => /Stockfish giocava [A-Za-z0-9+#=-]+\./.test(await words(page)))) && !/Lichess giocava/.test(await words(page)), await words(page));
+    check('a moment: a better move, in the name of Stockfish and never of Lichess', (await settles(async () => /Meglio [A-Za-z0-9+#=-]+[.:]/.test(await words(page)) && /Analisi di Stockfish, in questo browser\./.test(await words(page)))) && !/Lichess/.test(await words(page)), await words(page));
     check('a moment: the second board plays the line of Stockfish', await settles(async () => (await page.locator('.zone.right.review').innerText()).includes('Cosa giocare')), await page.locator('.zone.right.review').innerText());
   }
 
@@ -372,7 +415,7 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   await page.keyboard.press('2');
   await settles(async () => (await rows(page).count()) > 5, 8000);
   await openGame(page, id);
-  check('Lichess prevails: its analysis takes the place of the engine\u2019s', await settles(async () => /secondo Lichess|Lichess non segnala/.test(await words(page)), 8000), await words(page));
+  check('Lichess prevails: its analysis takes the place of the engine\u2019s', (await settled(page, 240_000)) && (await settles(async () => /Secondo l’analisi di Lichess\./.test(await beside(page)), 20_000)), `${await page.locator('.phases').getAttribute('data-whole')} ${await page.locator('.phases').getAttribute('data-settled')} ${JSON.stringify(await page.evaluate(labelled, id))} ${(await beside(page)).replace(/\n+/g, ' | ')}`);
   const theirs = game.players[sideOfMe(game)].analysis.accuracy;
   check('Lichess prevails: the accuracy is the one of Lichess', (await words(page)).includes(`${theirs}%`), `${theirs} | ${(await words(page)).replace(/\n/g, ' | ')}`);
 
@@ -522,10 +565,10 @@ await group('No text is covered in Rivedi, at any size', async () => {
   const id = 'demo0002';
   await openGame(page, id);
   // With the moves Stockfish praises the screen is as full as it gets.
-  check('covered: the praised moves are there', await settles(async () => /Secondo Stockfish/.test(await page.locator('.zone.right.review').innerText()), 60_000));
+  check('covered: the praised moves are there', (await settled(page)) && /Geniale/.test(await beside(page)), await beside(page));
   const game = raw(id);
   const me = sideOfMe(game) === 'white' ? 0 : 1;
-  const judged = game.analysis.flatMap((entry, i) => (entry.judgment ? [i] : []));
+  const judged = game.analysis.flatMap((entry, i) => (entry.best && gradeAt(game.analysis, i) ? [i] : []));
   const mine = judged.filter((i) => i % 2 === me).at(-2);
   const theirs = judged.find((i) => i % 2 !== me);
   // `fits`: the words of the screen are all in view, with nothing to scroll.

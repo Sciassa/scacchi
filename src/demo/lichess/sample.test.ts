@@ -10,6 +10,8 @@ import { parseSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { describe, expect, it } from 'vitest';
 
+import { AMONG, angleFor, weakThemes } from '../../train/weak';
+
 import { PUZZLES, SampleLichess, scopeFor, type SampleAnswer, type SampleHost } from './index';
 
 const NOW = Date.UTC(2026, 11, 20, 18, 0, 0);
@@ -181,6 +183,19 @@ describe('puzzles', () => {
         pos.play(move);
       }
       if (puzzle.themes.includes('mate')) expect(pos.isCheckmate()).toBe(true);
+    }
+  });
+
+  it('the three weakest themes of the dashboard each fill a session, whichever day it is', () => {
+    // The theme of the day turns among the three weakest: a thin one made the session of one day in three shorter.
+    const sample = sampleOf();
+    const dashboard = ask(sample, 'GET', '/api/puzzle/dashboard/30').json;
+    const weakest = weakThemes(dashboard).slice(0, AMONG);
+    expect(weakest.map((theme) => theme.key)).toEqual(['deflection', 'pin', 'endgame']);
+    for (const day of [0, 1, 2]) {
+      const { angle } = angleFor(dashboard, day);
+      const batch = ask(sample, 'GET', `/api/puzzle/batch/${angle}?nb=15`).json as { puzzles: typeof PUZZLES };
+      expect(`${angle} ${batch.puzzles.length >= 10}`).toBe(`${angle} true`);
     }
   });
 
