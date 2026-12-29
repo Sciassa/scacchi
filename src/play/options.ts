@@ -12,21 +12,115 @@ export interface TimeControl {
   readonly increment: number;
 }
 
+/** How Lichess calls a game of a given length. */
+export type Speed = 'Bullet' | 'Blitz' | 'Rapid' | 'Classical';
+
 /**
- * The Board API of Lichess plays Rapid and Classical against people.
- * Correspondence needs a screen of its own and is not here yet.
+ * How Lichess sorts a clock: the seconds a game of 40 moves would give each
+ * side, initial time plus forty increments. Under 3 minutes Bullet, under 8
+ * Blitz, under 25 Rapid, Classical from there (scalachess, `Speed.scala`).
  */
-export const TIME_CONTROLS: readonly TimeControl[] = [
-  { id: '10+0', label: '10+0', speed: 'Rapid', minutes: 10, increment: 0 },
-  { id: '10+5', label: '10+5', speed: 'Rapid', minutes: 10, increment: 5 },
-  { id: '15+10', label: '15+10', speed: 'Rapid', minutes: 15, increment: 10 },
-  { id: '30+0', label: '30+0', speed: 'Classical', minutes: 30, increment: 0 },
-  { id: '30+20', label: '30+20', speed: 'Classical', minutes: 30, increment: 20 },
-];
+export function speedOf(minutes: number, increment: number): Speed {
+  const estimate = minutes * 60 + 40 * increment;
+  return estimate < 180 ? 'Bullet' : estimate < 480 ? 'Blitz' : estimate < 1500 ? 'Rapid' : 'Classical';
+}
+
+/** The largest values Lichess takes: 180 minutes, and 180 seconds a move. */
+export const MAX_MINUTES = 180;
+export const MAX_INCREMENT = 180;
+/** A challenge, to a friend or to the computer, takes 60 seconds a move at most (`doc/specs` of lichess-org/api). */
+export const MAX_CHALLENGE_INCREMENT = 60;
+
+const time = (minutes: number, increment: number): TimeControl => ({ id: `${minutes}+${increment}`, label: `${minutes}+${increment}`, speed: speedOf(minutes, increment), minutes, increment });
+
+/**
+ * A clock by its name, "10+0": whole minutes and whole seconds within what
+ * Lichess takes, and not both zero. Null for anything else.
+ */
+export function parseControl(id: unknown): TimeControl | null {
+  const found = typeof id === 'string' ? /^(\d{1,3})\+(\d{1,3})$/.exec(id) : null;
+  if (!found) return null;
+  const minutes = Number(found[1]);
+  const increment = Number(found[2]);
+  if (minutes > MAX_MINUTES || increment > MAX_INCREMENT || (minutes === 0 && increment === 0)) return null;
+  // "010+00" is not a name of its own.
+  return id === `${minutes}+${increment}` ? time(minutes, increment) : null;
+}
+
+/** The categories shown, in order. Bullet is not among them: it cannot be played from an app like this one. */
+export const SPEEDS: readonly Exclude<Speed, 'Bullet'>[] = ['Blitz', 'Rapid', 'Classical'];
+
+/**
+ * The clocks offered for each category. `faster` are the Rapid ones nearest
+ * to Blitz: the place to look for who wanted a Blitz against a stranger.
+ */
+export const PROPOSED: Readonly<Record<Exclude<Speed, 'Bullet'>, { readonly main: readonly TimeControl[]; readonly faster: readonly TimeControl[] }>> = {
+  Blitz: { main: [time(3, 0), time(3, 2), time(5, 0), time(5, 3)], faster: [] },
+  Rapid: { main: [time(10, 0), time(10, 5), time(15, 10)], faster: [time(8, 0), time(7, 2), time(5, 5)] },
+  Classical: { main: [time(30, 0), time(30, 20)], faster: [] },
+};
 
 export const DEFAULT_TIME_CONTROL = '10+0';
 
-export const controlById = (id: string): TimeControl => TIME_CONTROLS.find((c) => c.id === id) ?? TIME_CONTROLS[0]!;
+export const controlById = (id: string): TimeControl => parseControl(id) ?? time(10, 0);
+
+/**
+ * The clocks of the quick-pairing buttons of Lichess for these speeds: a
+ * rated seek with one of them also goes to that pool, where an opponent comes
+ * in seconds. With any other clock the seek waits in the lobby.
+ */
+export const QUICK_POOL: readonly string[] = ['10+0', '10+5', '15+10', '30+0', '30+20'];
+export const inQuickPool = (control: TimeControl): boolean => QUICK_POOL.includes(control.id);
+
+/* ---------- what can be played from an app that is not Lichess ---------- */
+
+/**
+ * Why this clock cannot be played against this kind of opponent, in words for
+ * the screen; null when it can. The rules are those of Lichess for the Board
+ * API: a stranger only at Rapid and Classical, a friend or the computer from
+ * Blitz, Bullet never.
+ */
+export function refusal(control: TimeControl, opponent: Opponent['id']): string | null {
+  const speed = speedOf(control.minutes, control.increment);
+  if (speed === 'Bullet') return 'Lichess non permette il Bullet dalle altre app: scegli un tempo da 3+0 in su.';
+  if (opponent === 'random') return speed === 'Blitz' ? 'Lichess non lo permette dalle altre app.' : null;
+  if (control.increment > MAX_CHALLENGE_INCREMENT) return `Contro un amico o il computer Lichess accetta al massimo ${MAX_CHALLENGE_INCREMENT} secondi per mossa.`;
+  return null;
+}
+
+/** The nearest clock a stranger can be met with, for who chose a Blitz: the fastest Rapid offered. */
+export const NEAREST_RAPID = '5+5';
+
+/**
+ * Who is played when the choice cannot be: with a Blitz a stranger is not
+ * allowed, and the choice moves to the friend or the computer, whichever was
+ * used last. The choice itself is not changed: back at Rapid it is there again.
+ */
+export function opponentFor(control: TimeControl, chosen: Opponent['id'], other: Exclude<Opponent['id'], 'random'>): Opponent['id'] {
+  return chosen === 'random' && speedOf(control.minutes, control.increment) === 'Blitz' ? other : chosen;
+}
+
+/* ---------- favourites ---------- */
+
+export const MAX_FAVOURITES = 4;
+export const DEFAULT_FAVOURITES: readonly string[] = [DEFAULT_TIME_CONTROL];
+
+/** Makes safe a list of favourites found in storage or in a file: valid clocks, each once, four at most. */
+export function sanitizeFavourites(value: unknown): string[] {
+  if (!Array.isArray(value)) return [...DEFAULT_FAVOURITES];
+  const found: string[] = [];
+  for (const id of value) {
+    const control = parseControl(id);
+    if (control && !found.includes(control.id) && found.length < MAX_FAVOURITES) found.push(control.id);
+  }
+  return found;
+}
+
+/** The list with `id` added at the end, or taken away. A fifth favourite is not added: the list comes back as it was. */
+export function toggleFavourite(list: readonly string[], id: string): string[] {
+  if (list.includes(id)) return list.filter((other) => other !== id);
+  return list.length >= MAX_FAVOURITES || !parseControl(id) ? [...list] : [...list, id];
+}
 
 const SPEED_NAMES: Readonly<Record<string, string>> = {
   ultraBullet: 'UltraBullet',
@@ -42,7 +136,7 @@ export function controlOf(initialMs: number, incrementMs: number, speed = ''): T
   const increment = Math.round(incrementMs / 1000);
   const shown = Number.isInteger(minutes) ? String(minutes) : minutes === 0.5 ? '½' : minutes.toFixed(1).replace('.', ',');
   const label = `${shown}+${increment}`;
-  return { id: label, label, speed: SPEED_NAMES[speed] ?? '', minutes, increment };
+  return { id: label, label, speed: SPEED_NAMES[speed] ?? speedOf(minutes, increment), minutes, increment };
 }
 
 export interface Opponent {
@@ -73,6 +167,8 @@ export interface Choices {
   level: number;
   /** Username of the friend challenged last. */
   friend: string;
+  /** The friend or the computer, whichever was chosen last: who is played when a stranger cannot be. */
+  other: Exclude<Opponent['id'], 'random'>;
 }
 
 export const DEFAULT_CHOICES: Readonly<Choices> = {
@@ -81,6 +177,7 @@ export const DEFAULT_CHOICES: Readonly<Choices> = {
   rated: true,
   level: 1,
   friend: '',
+  other: 'computer',
 };
 
 /** A Lichess username: letters, digits, dash and underscore. */
@@ -91,10 +188,11 @@ export function sanitizeChoices(value: unknown): Choices {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const level = Number(raw.level);
   return {
-    control: TIME_CONTROLS.some((c) => c.id === raw.control) ? (raw.control as string) : DEFAULT_CHOICES.control,
+    control: parseControl(raw.control)?.id ?? DEFAULT_CHOICES.control,
     opponent: OPPONENTS.some((o) => o.id === raw.opponent) ? (raw.opponent as Opponent['id']) : DEFAULT_CHOICES.opponent,
     rated: typeof raw.rated === 'boolean' ? raw.rated : DEFAULT_CHOICES.rated,
     level: Number.isInteger(level) && level >= 1 && level <= 8 ? level : DEFAULT_CHOICES.level,
     friend: typeof raw.friend === 'string' && isUsername(raw.friend) ? raw.friend : '',
+    other: raw.other === 'friend' || raw.other === 'computer' ? raw.other : raw.opponent === 'friend' ? 'friend' : DEFAULT_CHOICES.other,
   };
 }

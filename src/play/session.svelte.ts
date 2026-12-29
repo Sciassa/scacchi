@@ -143,8 +143,8 @@ export const telling = $state({ text: '' });
 /** Remembers the choices for the next visit. */
 export function rememberChoices(): void {
   try {
-    const { control, opponent, rated, level, friend } = play;
-    localStorage.setItem(STORE, JSON.stringify({ control, opponent, rated, level, friend }));
+    const { control, opponent, other, rated, level, friend } = play;
+    localStorage.setItem(STORE, JSON.stringify({ control, opponent, other, rated, level, friend }));
   } catch {
     // No storage: the choices last as long as the page.
   }

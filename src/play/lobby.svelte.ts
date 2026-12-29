@@ -14,7 +14,7 @@ import { notify } from '../ui/notice.svelte';
 import { go, route } from '../ui/router.svelte';
 import { gameFinished, gameStarted, setKnown, setSeeking } from './assistance.svelte';
 import { closeGame, liveGameId, onGameOver, openGame, setRatingDiff } from './live.svelte';
-import { controlById, isUsername, type TimeControl } from './options';
+import { controlById, isUsername, refusal, type TimeControl } from './options';
 import { leaveGame, play } from './session.svelte';
 
 export interface Challenge {
@@ -107,7 +107,11 @@ function begin(phase: 'seeking' | 'challenging' | 'starting'): number {
  */
 export function seek(): void {
   if (lobby.phase !== 'idle' || liveGameId()) return;
-  void look(begin('seeking'), controlById(play.control), play.rated, false);
+  const control = controlById(play.control);
+  // What Lichess would refuse is never asked: a stranger only at Rapid and Classical.
+  const no = refusal(control, 'random');
+  if (no) return void (lobby.problem = no);
+  void look(begin('seeking'), control, play.rated, false);
 }
 
 async function look(mine: number, control: TimeControl, rated: boolean, again: boolean): Promise<void> {
@@ -139,8 +143,10 @@ async function look(mine: number, control: TimeControl, rated: boolean, again: b
 /** A game against the computer of Lichess. `clock.limit` is in seconds. */
 export function playComputer(): void {
   if (lobby.phase !== 'idle' || liveGameId()) return;
-  const mine = begin('starting');
   const control = controlById(play.control);
+  const no = refusal(control, 'computer');
+  if (no) return void (lobby.problem = no);
+  const mine = begin('starting');
   request<{ id?: unknown }>('/api/challenge/ai', {
     method: 'POST',
     priority: 'game',
@@ -186,10 +192,12 @@ export function challengeFriend(name: string, color?: 'white' | 'black'): void {
     lobby.problem = 'Quello sei tu: scrivi il nome utente di un’altra persona.';
     return;
   }
+  const control = controlById(play.control);
+  const no = refusal(control, 'friend');
+  if (no) return void (lobby.problem = no);
   const mine = begin('challenging');
   lobby.friend = friend;
   challengeId = '';
-  const control = controlById(play.control);
   void (async () => {
     await whenLive();
     if (mine !== epoch) return;

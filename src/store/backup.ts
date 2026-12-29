@@ -7,8 +7,12 @@
  * Version 1 held the calendar of the repertoire, when its lines lived in a
  * Study of Lichess: such a file is still read, and its calendar becomes the
  * calendar of the shelf (a line is its moves, so nothing else is needed).
+ *
+ * The favourite clocks of Gioca came later and did not need a new version:
+ * a file without them is a file of before, and brings none.
  */
 import { emptyShelf, readShelf, type Shelf } from '../openings/shelf';
+import { sanitizeFavourites } from '../play/options';
 import type { Exercise } from '../train/exercises';
 import type { Progress } from '../train/schedule';
 
@@ -25,10 +29,12 @@ export interface Backup {
   readonly exercises: readonly Exercise[];
   /** Stars, how far I am with each opening, my groups, my lines and their calendar. */
   readonly shelf: Shelf;
+  /** My favourite clocks, "10+0": four at most. Missing in a file written before they existed. */
+  readonly favourites?: readonly string[];
 }
 
-export function makeBackup(owner: string, at: number, exercises: readonly Exercise[], shelf: Shelf): Backup {
-  return { kind: BACKUP_KIND, version: BACKUP_VERSION, owner, at, exercises: [...exercises], shelf: readShelf(JSON.parse(JSON.stringify(shelf))) };
+export function makeBackup(owner: string, at: number, exercises: readonly Exercise[], shelf: Shelf, favourites?: readonly string[]): Backup {
+  return { kind: BACKUP_KIND, version: BACKUP_VERSION, owner, at, exercises: [...exercises], shelf: readShelf(JSON.parse(JSON.stringify(shelf))), ...(favourites ? { favourites: sanitizeFavourites(favourites) } : {}) };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -88,6 +94,7 @@ export function readBackup(text: string): Backup | null {
     at: typeof raw.at === 'number' && Number.isFinite(raw.at) ? raw.at : 0,
     exercises,
     shelf,
+    ...(Array.isArray(raw.favourites) ? { favourites: sanitizeFavourites(raw.favourites) } : {}),
   };
 }
 

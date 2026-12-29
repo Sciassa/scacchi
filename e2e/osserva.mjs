@@ -7,7 +7,7 @@
  *
  *   npm run build && node e2e/osserva.mjs [filter]
  */
-import { animatedProps, check, failed, grouping, launch, login, measureLayout, openPage, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { animatedProps, check, failed, grouping, launch, leadOn, login, measureLayout, openPage, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
 import { startFakeLichess } from './fake-lichess.mjs';
 
 const fake = await startFakeLichess();
@@ -202,6 +202,28 @@ await group('A round on the wall', async () => {
   check('→ held down: it runs through the moves and stops at the last', await settles(async () => (await at(page, 'ply')) === String(Math.min(20, first.ply))), await at(page, 'ply'));
   await steps.getByRole('button', { name: 'Ultima posizione' }).click();
   check('small buttons: the last position, and the game is followed again', await settles(async () => (await at(page, 'ply')) === String(first.ply) && (await page.getByRole('button', { name: 'Torna alla diretta' }).count()) === 0));
+  // Material: a number beside the player who is ahead, counted on the pieces of the large board.
+  const leads = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.wall .player')].map((el) => [el.dataset.side, el.querySelector('[data-lead]')?.dataset.lead ?? ''])));
+  const agreed = async () => {
+    const lead = await leadOn(page);
+    const shown = await leads();
+    if (shown.white !== (lead > 0 ? String(lead) : '') || shown.black !== (lead < 0 ? String(-lead) : '')) return false;
+    if (lead === 0) return true;
+    // Who does not see the number hears which colour is ahead, and by how much.
+    const points = Math.abs(lead) === 1 ? '1 punto' : `${Math.abs(lead)} punti`;
+    return (await page.locator('.wall .player [data-lead] .sr-only').textContent()) === `Il ${lead > 0 ? 'Bianco' : 'Nero'} è avanti di ${points} di materiale`;
+  };
+  const met = new Set();
+  let wrong = '';
+  for (let back = 0; back < Math.min(first.ply, 30) && !wrong; back++) {
+    if (!(await settles(agreed, 2000))) wrong = `${await at(page, 'ply')}: ${JSON.stringify(await leads())} with ${await leadOn(page)} on the board`;
+    met.add(Math.sign(await leadOn(page)));
+    await page.keyboard.press('ArrowLeft');
+    await settles(async () => (await at(page, 'ply')) === String(first.ply - back - 1), 2000);
+  }
+  check('material: a number beside who is ahead and nobody else, with the words for who does not see it, at every position looked at', wrong === '' && met.size >= 2, `${wrong} ${[...met].join()}`);
+  await page.keyboard.press('ArrowDown');
+  await settles(async () => (await at(page, 'ply')) === String(first.ply));
   check('one stream for all of it', asked(/GET \/api\/stream\/broadcast\/round/).length === 1 && streams() === 1);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });

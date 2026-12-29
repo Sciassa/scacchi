@@ -7,7 +7,7 @@
  * Non sostituisce l'occhio: le fotografie in e2e/shots/finestre vanno guardate.
  */
 import { mkdirSync } from 'node:fs';
-import { clickMove, launch, login, openPage, sleep, startApp } from './harness.mjs';
+import { clickMove, launch, login, openPage, pickClock, sleep, startApp } from './harness.mjs';
 import { startFakeLichess } from './fake-lichess.mjs';
 
 const OUT = 'e2e/shots/finestre';
@@ -100,8 +100,32 @@ for (const [width, height] of SIZES) {
     await sleep(name === 'studia' ? 5000 : 2500);
     await shoot(page, name);
   }
+  // Gioca in ogni stato della scelta dei tempi: un Blitz (l'avversario casuale è spento e dice perché),
+  // un tempo mio con i campi aperti, un Bullet (l'azione è spenta) e quattro preferiti.
+  await page.goto(`${app.base}?demo&f=${size}tempi#/gioca`);
+  await sleep(1500);
+  await pickClock(page, '3+2');
+  await sleep(400);
+  await shoot(page, 'gioca-blitz');
+  await pickClock(page, '20+10');
+  await sleep(400);
+  await shoot(page, 'gioca-mio');
+  await pickClock(page, '1+0');
+  await sleep(400);
+  await shoot(page, 'gioca-bullet');
+  await page.evaluate(() => localStorage.setItem('scacchi:preferiti', JSON.stringify({ '(demo)': ['10+0', '15+10', '3+2', '30+20'] })));
+  await page.goto(`${app.base}?demo&f=${size}preferiti#/gioca`);
+  await sleep(1500);
+  await shoot(page, 'gioca-preferiti');
   await page.context().close();
-  // Una partita vera, e la sua fine con il matto.
+  // Una partita vera con un pedone di vantaggio, poi un'altra e la sua fine con il matto.
+  fake.reset();
+  const ahead = await openPage(browser, { viewport: { width, height } });
+  await login(ahead.page, fake, app.base);
+  fake.startGame({ color: 'white', source: 'lobby', moves: ['e2e4', 'd7d5', 'e4d5', 'g8f6', 'd2d4', 'f6d5', 'c2c4', 'd5b6', 'c4c5', 'b6d5', 'f1c4', 'e7e6', 'c4d5', 'e6d5', 'd1e2', 'd8e7', 'e2e7', 'f8e7', 'c1g5', 'e7g5'] });
+  await sleep(2500);
+  await shoot(ahead.page, 'partita-materiale');
+  await ahead.page.context().close();
   fake.reset();
   const live = await openPage(browser, { viewport: { width, height } });
   await login(live.page, fake, app.base);

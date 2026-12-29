@@ -57,6 +57,23 @@ describe('the file of "I miei dati"', () => {
     expect(readBackup(JSON.stringify({ kind: 'scacchi-dati', version: 1 }))).toBeNull();
   });
 
+  it('carries my favourite clocks, four at most and only real ones', () => {
+    const backup = makeBackup('tu', 1, [], emptyShelf(), ['10+0', '20+10', '3+2']);
+    expect(readBackup(JSON.stringify(backup))?.favourites).toEqual(['10+0', '20+10', '3+2']);
+    const odd = { ...backup, favourites: ['10+0', '10+0', 'x', 7, '0+0', '181+0', '5+5', '30+0', '15+10', '8+0'] };
+    expect(readBackup(JSON.stringify(odd))?.favourites).toEqual(['10+0', '5+5', '30+0', '15+10']);
+    // No favourites at all is a choice too, and travels.
+    expect(readBackup(JSON.stringify(makeBackup('tu', 1, [], emptyShelf(), [])))?.favourites).toEqual([]);
+  });
+
+  it('a file written before the favourites existed is read as it was', () => {
+    const backup = makeBackup('tu', 1, [exercise('a')], emptyShelf());
+    expect('favourites' in backup).toBe(false);
+    const read = readBackup(JSON.stringify(backup));
+    expect(read?.exercises).toHaveLength(1);
+    expect(read?.favourites).toBeUndefined();
+  });
+
   it('leaves out rows that are not exercises, and keeps the others', () => {
     const backup = makeBackup('tu', 1, [exercise('a')], emptyShelf());
     const text = JSON.stringify({

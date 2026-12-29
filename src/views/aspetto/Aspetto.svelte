@@ -217,8 +217,9 @@
   async function saveData(): Promise<void> {
     const made = await exportMine().catch(() => null);
     if (!made) return storageTrouble('preparare il file');
-    const { exercises, openings } = made;
-    notify(exercises + openings === 0 ? 'File salvato. Per ora è vuoto: non c’è ancora nessun esercizio.' : `File salvato: ${count(exercises, 'esercizio', 'esercizi')}, ${count(openings, 'voce', 'voci')} delle aperture.`);
+    const { exercises, openings, clocks } = made;
+    const also = clocks > 0 ? ` e ${count(clocks, 'tempo preferito', 'tempi preferiti')}` : '';
+    notify(exercises + openings === 0 ? `File salvato. Non c’è ancora nessun esercizio${clocks > 0 ? `: dentro ${clocks === 1 ? 'c’è' : 'ci sono'} ${count(clocks, 'tempo preferito', 'tempi preferiti')}` : ': per ora è vuoto'}.` : `File salvato: ${count(exercises, 'esercizio', 'esercizi')}, ${count(openings, 'voce', 'voci')} delle aperture${also}.`);
   }
 
   async function loadData(input: HTMLInputElement): Promise<void> {
@@ -231,10 +232,10 @@
     if (!result.ok) {
       const here = inDemo() ? 'qui c’è la demo' : `qui ci sono i dati di ${who().username}`;
       notify(result.why === 'unreadable' ? 'Questo file non contiene dati di Scacchi.' : result.owner === DEMO_OWNER ? `Questo file viene dalla demo: ${here}.` : `Questo file è di ${result.owner}: ${here}.`, 7000);
-    } else if (result.exercises + result.openings === 0) {
+    } else if (result.exercises + result.openings + result.clocks === 0) {
       notify('Niente di nuovo: quello che c’è nel file è già qui.');
     } else {
-      notify(`Presi dal file: ${count(result.exercises, 'esercizio', 'esercizi')}, ${count(result.openings, 'voce', 'voci')} delle aperture.`);
+      notify(`Presi dal file: ${count(result.exercises, 'esercizio', 'esercizi')}, ${count(result.openings, 'voce', 'voci')} delle aperture${result.clocks > 0 ? ` e ${count(result.clocks, 'tempo preferito', 'tempi preferiti')}` : ''}.`);
     }
   }
 

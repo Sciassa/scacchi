@@ -20,7 +20,7 @@ export interface Rating {
 export interface Me {
   readonly id: string;
   readonly username: string;
-  readonly ratings: Readonly<Partial<Record<'rapid' | 'classical', Rating>>>;
+  readonly ratings: Readonly<Partial<Record<RatedSpeed, Rating>>>;
 }
 
 const STORE = 'scacchi:lichess';
@@ -65,6 +65,10 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+/** The speeds Gioca offers: the rating of each is shown beside its clocks. */
+const RATED_SPEEDS = ['blitz', 'rapid', 'classical'] as const;
+export type RatedSpeed = (typeof RATED_SPEEDS)[number];
+
 /** Keeps of an account only what the app shows, whatever Lichess sent. */
 export function readMe(value: unknown): Me | null {
   if (!value || typeof value !== 'object') return null;
@@ -72,8 +76,8 @@ export function readMe(value: unknown): Me | null {
   const id = str(raw.id);
   if (!id) return null;
   const source = (raw.perfs ?? raw.ratings ?? {}) as Record<string, unknown>;
-  const ratings: Partial<Record<'rapid' | 'classical', Rating>> = {};
-  for (const key of ['rapid', 'classical'] as const) {
+  const ratings: Partial<Record<RatedSpeed, Rating>> = {};
+  for (const key of RATED_SPEEDS) {
     const perf = source[key] as { rating?: unknown; prov?: unknown; provisional?: unknown } | undefined;
     if (perf && typeof perf.rating === 'number' && Number.isFinite(perf.rating)) {
       ratings[key] = { rating: Math.round(perf.rating), provisional: perf.prov === true || perf.provisional === true };

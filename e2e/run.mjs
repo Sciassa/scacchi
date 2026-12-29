@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
 
-import { animatedProps, measureCoords, measureLayout, quietly } from './harness.mjs';
+import { animatedProps, chosenClock, CLOCKS, measureCoords, measureLayout, pickClock, quietly } from './harness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = join(ROOT, 'e2e', 'shots');
@@ -220,16 +220,33 @@ try {
   const lampsLit = () => page.evaluate(() => [...document.querySelectorAll('.light .lamp')].filter((el) => Number(getComputedStyle(el).opacity) > 0.01).length);
   check('the board lights the room', (await lampsLit()) === 1);
   check('two questions, no title repeating the section', (await page.locator('main h2').allTextContents()).join('|') === 'Quanto tempo hai?|Contro chi?');
-  const times = page.getByRole('radiogroup', { name: 'Quanto tempo hai?' }).getByRole('radio');
-  check('five time controls, one chosen', (await times.count()) === 5 && (await page.getByRole('radio', { name: /10\+0/, checked: true }).count()) === 1 && (await times.first().innerText()).startsWith('10+0'));
-  await page.getByRole('radio', { name: /30\+20/ }).click();
-  check('a click chooses a time', await settles(async () => (await page.getByRole('radio', { checked: true, name: /30\+20/ }).count()) === 1));
+  const labels = (locator) => locator.evaluateAll((els) => els.map((el) => el.textContent.trim()));
+  const categories = page.getByRole('radiogroup', { name: 'Categoria' }).getByRole('radio');
+  check('three categories, and never Bullet', (await labels(categories)).join() === 'Blitz,Rapid,Classical' && !(await page.locator('.clocks').innerText()).includes('Bullet'));
+  check('the first visit: 10+0 is the favourite and the chosen one', (await labels(page.locator('.favourites [role=radio] strong'))).join() === '10+0' && (await chosenClock(page)) === '10+0');
+  const listed = async () => (await labels(page.locator('.clocks .list [role=radio]'))).join();
+  check('Rapid: 10+0, 10+5, 15+10 and the faster ones', (await listed()) === CLOCKS.Rapid.join() && (await page.locator('.clocks .faster').getByText('Più veloci').isVisible()), await listed());
+  await categories.nth(0).click();
+  check('Blitz: 3+0, 3+2, 5+0, 5+3', await settles(async () => (await listed()) === CLOCKS.Blitz.join()));
+  await categories.nth(2).click();
+  check('Classical: 30+0, 30+20', await settles(async () => (await listed()) === CLOCKS.Classical.join()));
+  await page.locator('.clocks .list').getByRole('radio', { name: '30+20', exact: true }).click();
+  check('a click chooses a time', await settles(async () => (await chosenClock(page)) === '30+20'));
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  check('arrows move the choice and the focus', await settles(() => page.evaluate(() => document.activeElement?.getAttribute('aria-checked') === 'true' && document.activeElement.textContent.includes('15+10'))));
+  check('arrows move the choice and the focus', await settles(() => page.evaluate(() => document.activeElement?.getAttribute('aria-checked') === 'true' && document.activeElement.textContent.includes('30+0'))));
+  // The star, with the keyboard: it adds a favourite, and takes it away.
+  await page.keyboard.press('Tab');
+  check('the star follows its clock in the order of Tab', await page.evaluate(() => document.activeElement?.classList.contains('star') && document.activeElement.getAttribute('aria-label') === 'Aggiungi 30+0 ai preferiti'));
+  await page.keyboard.press('Enter');
+  check('the star adds a favourite, from the keyboard', await settles(async () => (await labels(page.locator('.favourites [role=radio] strong'))).join() === '10+0,30+0' && (await page.evaluate(() => document.activeElement?.getAttribute('aria-pressed'))) === 'true'));
+  await page.keyboard.press('Space');
+  check('and takes it away', await settles(async () => (await labels(page.locator('.favourites [role=radio] strong'))).join() === '10+0'));
+  await pickClock(page, '15+10');
+  await page.locator('.clocks .list .row').filter({ hasText: '15+10' }).locator('.star').click();
+  await page.locator('.favourites').getByRole('radio', { name: /^15\+10/ }).waitFor();
   const digits = await page.evaluate(() => {
     const size = (el) => parseFloat(getComputedStyle(el).fontSize);
-    const strong = document.querySelector('.times [aria-checked=true] strong');
+    const strong = document.querySelector('.favourites [aria-checked=true] strong');
     return { big: size(strong), body: size(document.body), stretch: getComputedStyle(strong).fontStretch };
   });
   check('time controls are the largest thing, in wide type', digits.big > digits.body * 4 && digits.stretch === '125%', JSON.stringify(digits));
@@ -360,7 +377,7 @@ try {
   check('after the game no clock runs', await settles(async () => ((cols = await columns()), !cols[0].running && !cols[1].running)));
   await page.screenshot({ path: join(SHOTS, 'gioca-fine.png') });
   await page.getByRole('button', { name: 'Nuova partita' }).click();
-  check('Nuova partita goes back to the choice', await settles(async () => (await times.count()) === 5 && (await readPieces(page)).length === 32));
+  check('Nuova partita goes back to the choice', await settles(async () => (await categories.count()) === 3 && (await chosenClock(page)) !== '' && (await readPieces(page)).length === 32));
   await sleep(300);
   await note();
   const strange = [...propsSeen].filter((p) => !ALLOWED_PROPS.has(p));
@@ -1138,7 +1155,7 @@ try {
     await table.clock.install();
     await table.goto(`${HOME}#/gioca`);
     await table.waitForSelector('.stage .cb-pc');
-    await table.getByRole('radio', { name: /15\+10/ }).click();
+    await pickClock(table, '15+10');
     await table.getByRole('button', { name: 'Cerca avversario' }).click();
     await table.getByRole('timer').first().waitFor();
     const state = () =>

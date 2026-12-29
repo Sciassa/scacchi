@@ -28,6 +28,7 @@
   import { moveNumber, toItalian } from '../../board/notation';
   import { forcedMoves, replay, type Step } from '../../board/replay';
   import { LichessError } from '../../lichess/http.svelte';
+  import { leadInWords, materialAt } from '../../play/material';
   import { endingOf, verdict } from '../../play/outcome';
   import { analyse, engine, needsAnalysis, needsEngine, replyTo, withAnalysis } from '../../engine/analysis.svelte';
   import { opinionOf, probe } from '../../engine/probe';
@@ -579,6 +580,8 @@
     if (silent === ply && judgment) list.push(`Stockfish non risponde: «${myMove ? 'Come ti punisce' : 'Come punirla'}» adesso non c’è.`);
     return list;
   });
+  /** Who is ahead on material in the position shown, in words: counted on the pieces, as in the game. */
+  const lead = $derived(game && ply >= 0 && steps[ply] ? leadInWords(materialAt(steps[ply]!.fen), game.me) : '');
   let deciding = $state(false);
 
   /** How much of the bar on the edge of the board is mine, from 0 to 1: I am at the bottom, whatever my colour. */
@@ -748,7 +751,13 @@
         {:else if words}
           <p class={['say', { best: told === 'best' }]} data-verdict={told}>{#if told === 'best'}<KindGlyph kind="best" />{/if}<span>{words}</span></p>
         {/if}
-        {#if facts.length > 0}<div class="facts">{#each facts as fact (fact)}<p class="soft fact">{fact}</p>{/each}</div>{/if}
+        {#if facts.length > 0 || lead}
+          <div class="facts">
+            {#each facts as fact (fact)}<p class="soft fact">{fact}</p>{/each}
+            <!-- Only where there is room: in a low zone the words of the move come first. -->
+            {#if lead}<p class="soft fact spare" data-lead>{lead}.</p>{/if}
+          </div>
+        {/if}
         {#if whose}
           <p class="soft fact by">
             {whose}
@@ -1322,6 +1331,9 @@
     .words,
     .facts {
       gap: var(--s1);
+    }
+    .spare {
+      display: none;
     }
     .by {
       font-size: 0.875rem;

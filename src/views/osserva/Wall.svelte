@@ -14,6 +14,7 @@
   import { pathOf, restOf } from '../../openings/route';
   import { inDemo } from '../../lichess/who.svelte';
   import { allowed } from '../../play/assistance.svelte';
+  import { aheadBy, leadInWords, LEVEL, materialAt } from '../../play/material';
   import { navKey, stepTo } from '../../ui/keys';
   import { fly } from '../../ui/fly';
   import Icon from '../../ui/Icon.svelte';
@@ -46,6 +47,9 @@
   const ply = $derived(big ? (wall.shown === null ? Math.max(0, big.ply) : Math.min(wall.shown, big.ucis.length)) : 0);
   const following = $derived(wall.shown === null);
   const toMove = $derived(big?.fen.split(' ')[1] === 'b' ? 'black' : 'white');
+  const metaOf = (p: Player, color: 'white' | 'black'): string => [p.title, p.rating, p.fed, color === 'white' ? 'Bianco' : 'Nero'].filter(Boolean).join(' · ');
+  /** Who is ahead on material in the position on the large board: counted on its pieces, nothing asked. */
+  const material = $derived(big ? materialAt(big.ucis.length > 0 ? seenAt(big.ucis, ply).fen : big.fen) : LEVEL);
 
   const rows = $derived(
     Array.from({ length: Math.ceil((big?.sans.length ?? 0) / 2) }, (_, i) => ({
@@ -182,7 +186,9 @@
 {#snippet player(p: Player, color: 'white' | 'black')}
   <div class={['player', { turn: !over && toMove === color }]} data-side={color}>
     <p class="name" title={fullName(p.name)}>{fullName(p.name)}</p>
-    <p class="meta soft">{[p.title, p.rating, p.fed, color === 'white' ? 'Bianco' : 'Nero'].filter(Boolean).join(' · ')}</p>
+    <p class="meta soft">
+      {metaOf(p, color)}{#if aheadBy(material, color) > 0}<b class="wide lead" data-lead={aheadBy(material, color)} title="{leadInWords(material)}."><span aria-hidden="true">+{aheadBy(material, color)}</span><span class="sr-only">{leadInWords(material)}</span></b>{/if}
+    </p>
     {#if big && over}
       <p class="clock wide" aria-label="Punti: {scoreOf(big.result, color)}">{scoreOf(big.result, color)}</p>
     {:else if p.clock !== undefined}
@@ -314,6 +320,12 @@
 </section>
 
 <style>
+  /* Beside the player who is ahead on material, and only there. */
+  .lead {
+    margin-left: 0.7em;
+    color: var(--ink);
+    font-weight: 700;
+  }
   .cols {
     display: flex;
     flex: 1 1 0;

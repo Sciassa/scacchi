@@ -5,11 +5,15 @@
  *
  *   npm run build && node e2e/partita.mjs [filter]
  */
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { check, clickMove, dragMove, failed, launch, measureLayout, openPage, pieces, piecesOf, point, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { check, chosenClock, clickMove, dragMove, failed, launch, measureLayout, openPage, pieces, pickClock, piecesOf, point, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
 
 const only = process.argv[2];
 const fake = await startFakeLichess();
@@ -201,7 +205,7 @@ const sent = (g) => moveCalls().filter((c) => c.path.includes(`/${g.id}/`)).map(
 await group('Rapid 10+0 as White and as Black, from the seek to mate', async () => {
   const { context, page, seen } = await start();
   await page.addInitScript(() => {});
-  check('10+0 is the first time and the chosen one', (await page.locator('.times [role=radio]').first().innerText()).startsWith('10+0') && (await page.locator('.times [aria-checked=true]').innerText()).startsWith('10+0'));
+  check('10+0 is the first time and the chosen one', (await page.locator('.clocks [role=radio]').first().innerText()).startsWith('10+0') && (await page.locator('.clocks .list [aria-checked=true]').innerText()).startsWith('10+0') && (await chosenClock(page)) === '10+0');
   check('no "3 giorni" for now', !(await page.getByText('3 giorni').count()));
   check('rated is the default kind of game', (await page.getByRole('radiogroup', { name: 'Tipo di partita' }).getByRole('radio', { checked: true }).innerText()).trim() === 'Classificata');
   await page.screenshot({ path: `${SHOTS}/lichess-scelta.png` });
@@ -548,10 +552,10 @@ await group('Looking for an opponent: cancelling, expiry, kinds of game, refusal
   // A casual game waits in the lobby: say so, send it, remember it.
   await page.getByRole('radio', { name: 'Amichevole' }).click();
   check('casual: one line says it can take much longer', await says(page, 'può volerci molto di più'));
-  await page.getByRole('radio', { name: /^15\+10/ }).click();
+  await pickClock(page, '15+10');
   await page.reload();
   await settles(() => seekButton(page).isVisible(), 6000);
-  check('the choices are remembered between visits', (await page.locator('.times [aria-checked=true]').innerText()).startsWith('15+10') && (await page.getByRole('radio', { name: 'Amichevole' }).getAttribute('aria-checked')) === 'true');
+  check('the choices are remembered between visits', (await chosenClock(page)) === '15+10' && (await page.locator('.clocks .list [aria-checked=true]').innerText()).startsWith('15+10') && (await page.getByRole('radio', { name: 'Amichevole' }).getAttribute('aria-checked')) === 'true');
   await settles(() => fake.open('event').length === 1, 5000);
   await seekButton(page).click();
   await settles(() => fake.seeks.size === 1, 6000);
@@ -688,7 +692,7 @@ await group('Computer and friends', async () => {
   fake.aiAuto = true;
   await page.getByRole('radio', { name: /Computer/ }).click();
   await page.getByRole('radiogroup', { name: 'Livello del computer' }).getByRole('radio', { name: '3' }).click();
-  await page.getByRole('radio', { name: /^30\+20/ }).click();
+  await pickClock(page, '30+20');
   await mainButton(page).click();
   check('computer: the game opens', await onTable(page));
   check('computer: level, and the clock in seconds', fake.lastAi.level === 3 && fake.lastAi.limit === 1800 && fake.lastAi.increment === 20, JSON.stringify(fake.lastAi));
@@ -713,7 +717,7 @@ await group('Computer and friends', async () => {
 
   // A friend, by username.
   await page.getByRole('radio', { name: /Un amico/ }).click();
-  await page.getByRole('radio', { name: /^10\+0/ }).click();
+  await pickClock(page, '10+0');
   const field = page.getByLabel('Nome utente del tuo amico su Lichess');
   await mainButton(page).click();
   check('friend: without a name nothing is sent', (await says(page, 'Scrivi il nome utente')) && fake.calls(/POST \/api\/challenge\/(?!ai$)\w+$/).length === 0);
@@ -1584,6 +1588,265 @@ await group('Looking back at the moves already played', async () => {
   check('reduced motion: looking back works', await settles(async () => (await calm.page.locator('.past').getAttribute('data-viewing')) === '1'));
   check('reduced motion: the controls are there', (await calm.page.locator('.past').getByRole('button', { name: 'Mossa precedente' }).isVisible()) && (await calm.page.getByRole('button', { name: 'Torna alla partita' }).isVisible()));
   await calm.context.close();
+});
+
+await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async () => {
+  const { context, page, seen } = await start({ init: spy });
+  const random = page.getByRole('radio', { name: /Avversario casuale/ });
+  const computer = page.getByRole('radio', { name: /Computer/ });
+  const friend = page.getByRole('radio', { name: /Un amico/ });
+  const checked = async (radio) => (await radio.getAttribute('aria-checked')) === 'true';
+  const asked = () => fake.calls(/POST \/api\/(board\/seek|challenge\/)/).length;
+  const favs = async () => (await page.locator('.favourites [role=radio] strong').evaluateAll((els) => els.map((el) => el.textContent))).join();
+  const flat = async (selector) => (await page.locator(selector).innerText()).replace(/\s+/g, ' ').trim();
+  const star = (id) => page.locator('.clocks .list .row').filter({ hasText: id }).locator('.star');
+  const back = () => settles(() => mainButton(page).isVisible(), 6000);
+  const me = { ...fake.account };
+
+  check('a favourite says its category and my rating in it', (await flat('.favourites')).includes('10+0 Rapid · 1512'), await flat('.favourites'));
+
+  // Blitz: never a stranger, from an app that is not Lichess.
+  await pickClock(page, '3+2');
+  check('Blitz: a stranger cannot be met, and it is said why, with the nearest clock', await settles(async () => (await random.isDisabled()) && /^Lichess non lo permette dalle altre app\. Il più vicino è 5\+5$/.test(await flat('#no-stranger'))), await flat('#no-stranger').catch(() => ''));
+  check('Blitz: the choice moves to the computer', (await checked(computer)) && (await mainButton(page).innerText()).trim() === 'Gioca contro il computer');
+  await friend.click();
+  check('Blitz: a friend can be chosen', await settles(() => checked(friend)));
+  await pickClock(page, '10+5');
+  check('a Rapid again: the stranger of before is back', await settles(async () => (await checked(random)) && (await random.isEnabled()) && (await seekButton(page).isVisible())));
+  await pickClock(page, '5+0');
+  check('Blitz again: the last one used, the friend', await settles(() => checked(friend)));
+  await page.locator('#no-stranger .near').click();
+  check('the nearest clock is one press away: 5+5, with a stranger', await settles(async () => (await chosenClock(page)) === '5+5' && (await checked(random)) && (await seekButton(page).isVisible())));
+  check('choosing asked nothing of Lichess', asked() === 0);
+
+  // The wait: said while looking, not before, and only for the clocks Lichess does not pair in seconds.
+  check('nothing about a slower pairing before looking', (await page.locator('.slow').count()) === 0);
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  check('5+5: asked in minutes and seconds', fake.lastSeek.time === 5 && fake.lastSeek.increment === 5);
+  check('5+5: while looking, one line says the opponent can take longer', await settles(async () => (await flat('.slow')).startsWith('5+5 non è tra i tempi dell’accoppiamento rapido di Lichess')));
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  await settles(() => seekButton(page).isVisible(), 6000);
+  await pickClock(page, '10+0');
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  check('10+0: Lichess pairs it in seconds, nothing more is said', (await says(page, 'Cerco un avversario per una 10+0')) && (await page.locator('.slow').count()) === 0);
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  await settles(() => seekButton(page).isVisible(), 6000);
+
+  // 3+0 against the computer: seconds, tenths, amber and the warning, with a tenth of three minutes.
+  await pickClock(page, '3+0');
+  await computer.click();
+  fake.aiColor = 'white';
+  fake.aiAuto = false;
+  fake.aiTime = { white: 21_500, black: 180_000 };
+  await mainButton(page).click();
+  check('3+0 against the computer: asked in seconds', (await onTable(page)) && fake.lastAi.limit === 180 && fake.lastAi.increment === 0, JSON.stringify(fake.lastAi));
+  let g = game();
+  check('3+0: Lichess calls it a Blitz, and the game says its clock', g.speed === 'blitz' && (await says(page, '3+0 amichevole')));
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  const mineLow = () => page.locator('.zone.mine .clock').evaluate((el) => el.classList.contains('low'));
+  const columnLow = () => page.evaluate(() => [...document.querySelectorAll('.light .column')].some((el) => el.classList.contains('low')));
+  const seconds = async () => Number((await digits(page, 'mine')).slice(2));
+  const early = { low: await mineLow(), column: await columnLow(), left: await seconds() };
+  check('3+0: above 18 seconds nothing is amber', !early.low && !early.column && early.left > 18.5, JSON.stringify(early));
+  await sleep(300);
+  const sounds = await page.evaluate(() => window.__sounds);
+  check('3+0: tenths under twenty seconds', await settles(async () => /^0:1\d\.\d$/.test(await digits(page, 'mine')), 5000), await digits(page, 'mine'));
+  check('3+0: under 18 seconds, a tenth of three minutes, digits and column turn amber', await settles(async () => (await mineLow()) && (await columnLow()) && (await seconds()) < 18, 6000), `${await digits(page, 'mine')}`);
+  check('3+0: one warning of low time', await settles(async () => (await page.evaluate(() => window.__sounds)) === sounds + 2, 3000), `${sounds} -> ${await page.evaluate(() => window.__sounds)}`);
+  fake.aiTime = undefined;
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  await page.getByRole('button', { name: 'Un’altra 3+0' }).click();
+  check('another 3+0: the same clock, against the computer again', await settles(() => fake.games.size === 2 && fake.lastAi.limit === 180, 6000) && (await onTable(page)));
+  g = game();
+  fake.finish(g.id, 'aborted');
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  await page.getByRole('button', { name: 'Cambia tempo' }).click();
+  await back();
+
+  // A clock of my own: any minutes and seconds Lichess takes.
+  await pickClock(page, '20+10');
+  check('my own clock: while I write it says the category, with my rating', await settles(async () => /^20\+10 è Classical · 1480\?\.$/.test(await flat('.says'))), await flat('.says').catch(() => ''));
+  check('my own clock: the category shown follows', (await page.getByRole('radiogroup', { name: 'Categoria' }).getByRole('radio', { checked: true }).innerText()).trim() === 'Classical');
+  check('20+10 is slow enough for a stranger', await settles(async () => (await checked(random)) && (await seekButton(page).isEnabled())));
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  check('20+10: asked in minutes and seconds', fake.lastSeek.time === 20 && fake.lastSeek.increment === 10);
+  g = fake.pair({ color: 'white' });
+  check('20+10: the game opens and is named so', (await onTable(page, g)) && (await says(page, '20+10')));
+  await mine(page, 'e2e4', { g });
+  await theirs(page, 'e7e5', g);
+  await page.reload();
+  check('20+10: after a reload the game is back, with its clock', (await onTable(page, g)) && (await says(page, '20+10')) && (await agrees(page, g)) && /^(20:[01]|19:5)/.test(await digits(page, 'mine')), await digits(page, 'mine').catch(() => ''));
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  await page.getByRole('button', { name: 'Un’altra 20+10' }).click();
+  check('another 20+10: the same clock is asked again', await settles(() => fake.seeks.size === 1 && fake.lastSeek.time === 20 && fake.lastSeek.increment === 10, 6000));
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  await settles(() => seekButton(page).isVisible(), 6000);
+  check('back at the choice: my clock is the chosen one, on the row of «Scegli tu»', (await flat('.clocks .more')).includes('20+10 Classical') && (await chosenClock(page)) === '20+10', await flat('.clocks .more'));
+
+  // The same clock to a friend, and the rematch.
+  await friend.click();
+  await page.getByLabel('Nome utente del tuo amico su Lichess').fill('amica');
+  await mainButton(page).click();
+  check('20+10 to a friend: asked in seconds', await settles(() => fake.open('challenge').length === 1 && fake.lastChallenge.limit === 1200 && fake.lastChallenge.increment === 10, 5000));
+  fake.answerChallenge(fake.lastChallenge.id, true);
+  await onTable(page);
+  g = game();
+  fake.finish(g.id, 'resign', (await page.locator('.stage .cb').getAttribute('data-side')) ?? 'white');
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  await page.getByRole('button', { name: 'Rivincita' }).click();
+  check('rematch: the same 20+10, to the same person', await settles(() => fake.open('challenge').length === 1 && fake.lastChallenge.dest.id === 'amica' && fake.lastChallenge.limit === 1200 && fake.lastChallenge.increment === 10 && fake.lastChallenge.id !== g.id, 5000));
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  await back();
+
+  // Bullet: never. Reached through «Scegli tu», the action is off and says why.
+  const before = asked();
+  await pickClock(page, '2+1');
+  check('a Bullet: named as I write it', await settles(async () => (await flat('.says')) === '2+1 è Bullet.'), await flat('.says').catch(() => ''));
+  check('a Bullet: the action is off and says why', (await mainButton(page).isDisabled()) && (await says(page, 'Lichess non permette il Bullet dalle altre app: scegli un tempo da 3+0 in su.')));
+  await computer.click();
+  check('a Bullet: off against the computer too', await mainButton(page).isDisabled());
+  check('Bullet is not among the categories', !(await flat('.clocks .seg')).includes('Bullet'));
+  await pickClock(page, '0+0');
+  check('0+0 is not a clock, and it is said', await settles(async () => (await flat('.says')) === 'Serve almeno un minuto, o qualche secondo per mossa.'));
+  await pickClock(page, '10+90');
+  check('more than 60 seconds a move against the computer: off, with the reason', await settles(async () => (await mainButton(page).isDisabled()) && (await says(page, 'Lichess accetta al massimo 60 secondi per mossa'))));
+  await random.click();
+  check('the same clock with a stranger is allowed', await settles(() => seekButton(page).isEnabled()));
+  check('nothing of all this was asked of Lichess', asked() === before, `${asked()} ${before}`);
+
+  // Favourites: a star adds and takes away, four at most, kept for each account.
+  await pickClock(page, '20+10');
+  await page.locator('.fields .star').click();
+  check('my own clock becomes a favourite', await settles(async () => (await favs()) === '10+0,20+10'), await favs());
+  for (const id of ['15+10', '3+2']) {
+    await pickClock(page, id);
+    await star(id).click();
+  }
+  check('four favourites, in the order I added them', await settles(async () => (await favs()) === '10+0,20+10,15+10,3+2'), await favs());
+  await pickClock(page, '30+0');
+  await star('30+0').click();
+  check('a fifth does not fit, and it is said', (await says(page, 'Al massimo 4 preferiti')) && (await favs()) === '10+0,20+10,15+10,3+2');
+  check('the star of the fifth says why', (await star('30+0').getAttribute('aria-label')) === 'Aggiungi 30+0 ai preferiti: ne hai già 4, togline uno prima');
+  await star('15+10').waitFor({ state: 'detached' }).catch(() => {});
+  await pickClock(page, '15+10');
+  await star('15+10').click();
+  check('the star takes a favourite away', await settles(async () => (await favs()) === '10+0,20+10,3+2'), await favs());
+  await page.locator('.favourites').getByRole('radio', { name: /^20\+10/ }).click();
+  await page.reload();
+  await back();
+  check('favourites and the last clock chosen survive a reload', (await favs()) === '10+0,20+10,3+2' && (await chosenClock(page)) === '20+10', `${await favs()} ${await chosenClock(page)}`);
+
+  // They travel in the file of «I miei dati».
+  await page.locator('nav a', { hasText: 'Aspetto' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.row.data').getByRole('button', { name: 'Esporta' }).click()]);
+  const file = join(tmpdir(), `preferiti-${Date.now()}.json`);
+  await download.saveAs(file);
+  const backup = JSON.parse(readFileSync(file, 'utf8'));
+  check('«I miei dati»: the favourites are in the file', JSON.stringify(backup.favourites) === JSON.stringify(['10+0', '20+10', '3+2']), JSON.stringify(backup.favourites));
+  await page.locator('nav a', { hasText: 'Gioca' }).click();
+  await back();
+
+  // Another account in the same browser has its own.
+  try {
+    await page.locator('nav .account').click();
+    await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?');
+    await page.locator('nav .account').click();
+    await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess', 6000);
+    fake.account.id = 'altra';
+    fake.account.username = 'Altra';
+    await mainButton(page).click();
+    await settles(async () => (await page.locator('nav .account').innerText()).includes('Altra'), 8000);
+    check('another account: its own favourites, 10+0 at the first visit', await settles(async () => (await favs()) === '10+0'), await favs());
+    await pickClock(page, '10+5');
+    await star('10+5').click();
+    await settles(async () => (await favs()) === '10+0,10+5');
+    await page.locator('nav .account').click();
+    await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?');
+    await page.locator('nav .account').click();
+    await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess', 6000);
+    Object.assign(fake.account, me);
+    await mainButton(page).click();
+    await settles(async () => (await page.locator('nav .account').innerText()).includes(me.username), 8000);
+    check('the first account finds its own again', await settles(async () => (await favs()) === '10+0,20+10,3+2'), await favs());
+  } finally {
+    Object.assign(fake.account, me);
+  }
+  check('one request at a time', fake.overlaps === 0);
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
+await group('Material: who is ahead, counted on the pieces that stand on the board', async () => {
+  const { context, page, seen } = await start();
+  const g = await paired(page, { color: 'white' });
+  const from = fake.log.length;
+  const hitsFrom = app.hits.length;
+  const helpers = () => fake.log.slice(from).filter((e) => !/^\/api\/(board\/game\/|stream\/event)/.test(e.path)).map((e) => `${e.method} ${e.path}`);
+  const engines = () => page.workers().filter((w) => /stockfish/.test(w.url())).length;
+  /** What each side of the screen shows: the pieces taken, the lead and what a screen reader hears. */
+  const shown = () =>
+    page.evaluate(() => {
+      const of = (zone) => {
+        const row = document.querySelector(`.zone.${zone} .taken`);
+        return { pieces: row.querySelectorAll('i').length, lead: row.querySelector('.lead')?.textContent ?? '', said: row.getAttribute('aria-label') };
+      };
+      return { mine: of('mine'), them: of('them') };
+    });
+  const leads = async (mine, them) => settles(async () => {
+    const now = await shown();
+    return now.mine.lead === mine && now.them.lead === them;
+  }, 4000);
+  const viewing = () => page.locator('.past').getAttribute('data-viewing');
+
+  check('level material: no number on either side', await leads('', ''), JSON.stringify(await shown()));
+  // 1. e4 d5 2. e5 f5 3. exf6 (en passant): a pawn up.
+  await playLine(page, GAME_WHITE.slice(0, 5), 'white', g);
+  check('a pawn up: +1 beside the pieces I took, nothing on the other side', await leads('+1', ''), JSON.stringify(await shown()));
+  check('who does not see it hears it, once', (await shown()).mine.said === 'Pezzi presi: pedone. Sei avanti di 1 punto di materiale' && (await shown()).them.said === 'Nessun pezzo preso', JSON.stringify(await shown()));
+  // 3… Nc6 4. fxg7 Bf5 5. gxh8=Q: two pawns and a rook taken, and a pawn that is a queen now.
+  await playLine(page, GAME_WHITE.slice(0, 7), 'white', g);
+  check('two pawns up: +2', await leads('+2', ''));
+  await playLine(page, GAME_WHITE.slice(0, 9), 'white', g);
+  check('a promotion comes back into the count: +15, not the +7 of the pieces taken', await leads('+15', ''), JSON.stringify(await shown()));
+  check('said in points', (await shown()).mine.said.endsWith('Sei avanti di 15 punti di materiale'), (await shown()).mine.said);
+
+  // Looking back: pieces taken and number are those of the position I look at.
+  await page.keyboard.press('ArrowLeft');
+  await settles(async () => (await viewing()) === '8');
+  check('one move back: +2 again, with the two pawns taken then', (await leads('+2', '')) && (await shown()).mine.pieces === 2, JSON.stringify(await shown()));
+  await page.keyboard.press('ArrowUp');
+  await settles(async () => (await viewing()) === '0');
+  check('the first position: nothing taken, no number', (await leads('', '')) && (await shown()).mine.pieces === 0 && (await shown()).them.pieces === 0, JSON.stringify(await shown()));
+  await page.keyboard.press('ArrowDown');
+  await settles(async () => (await viewing()) === '');
+  check('back to the game: +15', await leads('+15', ''));
+
+  // 5… Qd7 6. Qxg8 O-O-O 7. Qxf8 Rxf8: the queen that was a pawn is given back.
+  await theirs(page, 'd8d7', g);
+  await mine(page, 'h8g8', { g });
+  check('a knight more: +18', await leads('+18', ''));
+  await theirs(page, 'e8c8', g);
+  await mine(page, 'g8f8', { g });
+  await theirs(page, 'd8f8', g);
+  check('the queen given back: +12, by what stands on the board', await leads('+12', ''), JSON.stringify(await shown()));
+
+  // Fair play: it is counting pieces. Nothing was asked of anybody, and no engine exists.
+  check('nothing asked of Lichess but the game itself', helpers().length === 0, helpers().join(', '));
+  check('no engine: no worker, none of its files', engines() === 0 && !app.hits.slice(hitsFrom).some((hit) => /engine\/|stockfish/.test(hit)), app.hits.slice(hitsFrom).join(' '));
+  check('no explorer, no tablebase', !seen.requests.some((u) => /explorer\.lichess|tablebase\.lichess/.test(u)));
+
+  // After the game the number is still there.
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  check('after the game: the number stays', await leads('+12', ''));
+  check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
 });
 
 await group('Every new screen at every size', async () => {
