@@ -13,6 +13,9 @@ export const PUZZLES = recorded as unknown as RawPuzzle[];
  * What the sample player did in the last month, before using the sample:
  * `[theme key, name as Lichess writes it, puzzles, solved at the first try, average rating]`.
  * Pins and deflections go badly, forks well: the sample has something to work on.
+ * The three weakest (deflection, pin, endgame) are themes the recorded puzzles
+ * have plenty of: the real Lichess never runs out of puzzles on a theme, and a
+ * session of the sample must not come out shorter on one day in three.
  */
 const HISTORY: readonly (readonly [string, string, number, number, number])[] = [
   ['middlegame', 'Middlegame', 96, 55, 1590],
@@ -21,10 +24,10 @@ const HISTORY: readonly (readonly [string, string, number, number, number])[] = 
   ['fork', 'Fork', 41, 31, 1498],
   ['pin', 'Pin', 34, 13, 1561],
   ['deflection', 'Deflection', 19, 7, 1602],
-  ['discoveredAttack', 'Discovered attack', 16, 8, 1633],
+  ['discoveredAttack', 'Discovered attack', 16, 9, 1633],
   ['mateIn2', 'Mate in 2', 27, 19, 1470],
   ['hangingPiece', 'Hanging piece', 22, 17, 1422],
-  ['skewer', 'Skewer', 12, 6, 1588],
+  ['skewer', 'Skewer', 12, 7, 1588],
   ['sacrifice', 'Sacrifice', 14, 8, 1671],
   ['promotion', 'Promotion', 6, 4, 1530],
 ];

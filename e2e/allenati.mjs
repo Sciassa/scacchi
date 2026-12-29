@@ -197,7 +197,7 @@ await group('Today', async () => {
   check('the dashboard of the last 30 days is asked once', fake.calls(/GET \/api\/puzzle\/dashboard\/30$/).length === 1);
   const batch = fake.calls(/GET \/api\/puzzle\/batch\//);
   check('puzzles come in one batch of 15', batch.length === 1 && /nb=15/.test(batch[0].query), batch.map((b) => b.path + b.query).join(' '));
-  check('on a theme where I do worse, and it says so', ['deflection', 'pin', 'discoveredAttack', 'skewer'].includes(batch[0].path.split('/').pop()) && (await way(page, 'Puzzle di Lichess')).includes('sui temi dove rendi meno'), batch[0].path);
+  check('on a theme where I do worse, and it says so', ['deflection', 'pin', 'endgame'].includes(batch[0].path.split('/').pop()) && (await way(page, 'Puzzle di Lichess')).includes('sui temi dove rendi meno'), batch[0].path);
   check('the rated switch is off at the beginning', (await page.getByRole('switch', { name: 'I puzzle contano sul mio punteggio' }).getAttribute('aria-checked')) === 'false');
   check('my puzzle rating comes from Lichess', (await page.locator('.today .rated').innerText()).includes(String(fake.sample.state.puzzleRating)));
   check('the weakest themes, with the counts of Lichess', /Deviazione\s+7 su 19 al primo colpo/.test((await page.locator('.today .themes').innerText()).replace(/\n/g, ' ')), await page.locator('.today .themes').innerText());
