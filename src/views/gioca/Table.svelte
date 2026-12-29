@@ -409,6 +409,8 @@
   {:else}
     <ClockFace ms={left(me)} label="Il tuo tempo" active={toMove === me} low={low(me)} />
 
+    <!-- What is asked of me and what I can ask: with two requests at once in a low window it scrolls, the requests first. -->
+    <div class="asks" {@attach more}>
     <div class="status">
       {#if game.offline}
         <p class="line" role="status"><Icon name="wifi-slash" />Connessione persa, sto riprovando</p>
@@ -493,6 +495,7 @@
         {/each}
       </ul>
     {/if}
+    </div>
   {/if}
 </section>
 
@@ -545,6 +548,20 @@
   }
   .mine > :global(.clock) {
     margin: 1.3rem 0 1.2rem;
+  }
+  /*
+   * Under the clock: what is going on, and the buttons of the game. It gives way before anything
+   * leaves the window: an opponent who has left and a request to take a move back, together, in
+   * a laptop window, do not push «Abbandona» and the chat out. It scrolls, and its edge says so.
+   * The room around it keeps the focus rings from being clipped.
+   */
+  .asks {
+    flex: 0 1 auto;
+    min-height: 3.4rem;
+    margin: -0.3rem;
+    padding: 0.3rem;
+    overflow-y: auto;
+    scrollbar-width: none;
   }
   /* What is going on besides the moves: one calm line each, under the clock. */
   .status {
@@ -717,5 +734,9 @@
   }
   :global(.narrow-layout) .result {
     margin-bottom: 0;
+  }
+  /* In one column the page itself scrolls: the box steps aside and its contents take their places in the grid. */
+  :global(.narrow-layout) .asks {
+    display: contents;
   }
 </style>

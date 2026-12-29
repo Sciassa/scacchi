@@ -145,7 +145,8 @@ const then = (before: Standing | null, after: Standing | null): string => {
   if (!after) return '';
   switch (after.kind) {
     case 'level':
-      return 'dopo era pari';
+      // Level before and level after: said once, with what the move did cost.
+      return before?.kind === 'level' ? 'dopo ancora, ma con meno margine' : 'dopo era pari';
     case 'ahead':
       return before?.kind === 'ahead' && before.band === after.band ? 'dopo un po’ meno' : `dopo solo in ${inWords(after)}`;
     case 'behind':

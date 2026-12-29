@@ -38,6 +38,11 @@
   const noStranger = $derived(refusal(control, 'random'));
   /** Why the main action is off, when it is. */
   const cannot = $derived(refusal(control, opponent.id));
+  /**
+   * How wide a clock is in the wide face, in ems: a 1 is narrow, the other digits are not
+   * («30+20» is a fifth wider than «15+10»). The favourites size themselves on this.
+   */
+  const widthOf = (label: string): number => [...label].reduce((sum, c) => sum + (c === '1' ? 0.47 : c === '+' ? 0.62 : 0.74), 0) * 1.04;
   const waiting = $derived(lobby.phase !== 'idle');
   const kind = $derived(play.rated ? 'classificata' : 'amichevole');
 
@@ -159,7 +164,7 @@
       <p class="soft over" id="favourites">I tuoi preferiti</p>
       <div class={['favourites', { many: favourites.length > 2 }]} role="radiogroup" aria-labelledby="favourites">
         {#each favourites as option, i (option.id)}
-          <div class={['fav', { long: option.label.length > 5 }]}>
+          <div class={['fav', { long: option.label.length > 5 }]} style:--w={widthOf(option.label)}>
             <button
               type="button"
               role="radio"
@@ -202,6 +207,7 @@
         {#if proposed.faster.length > 0}
           <div class="faster">
             <p class="soft">Più veloci</p>
+            <div class="quick">
             {#each proposed.faster as option, i (option.id)}
               <div class="row small">
                 <button
@@ -218,6 +224,7 @@
                 {@render starOf(option)}
               </div>
             {/each}
+            </div>
           </div>
         {/if}
       </div>
@@ -289,7 +296,7 @@
         {#if offOf(option)}
           <!-- Off, and said why, with the nearest clock that would do one press away. -->
           <p class="why" id="no-stranger">
-            {noStranger}
+            {control.speed === 'Bullet' ? 'Non con questo tempo.' : noStranger}
             {#if control.speed !== 'Bullet'}
               Il più vicino è <button type="button" class="near wide" disabled={waiting} onclick={() => choose(NEAREST_RAPID)}>{NEAREST_RAPID}</button>
             {/if}
@@ -475,7 +482,7 @@
     white-space: nowrap;
   }
   .many .fav strong {
-    font-size: min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1);
+    font-size: min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / max(3.1, var(--w, 3.1)));
   }
   /* A clock of my own can be long ("120+30"): it gives up some size, not its place. */
   .fav.long strong {
@@ -532,29 +539,39 @@
     font-weight: 760;
     line-height: 1.1;
   }
+  /*
+   * The quicker clocks, smaller: each with its star right beside it, in columns that end where
+   * the stars above end. In a narrow zone a clock that does not fit goes below, in its column.
+   */
   .faster {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: start;
     gap: 0 var(--s4);
     border-top: 1px solid var(--line);
   }
   .faster p {
+    display: flex;
     flex: none;
+    align-items: center;
+    min-height: var(--hit);
     font-size: 1rem;
   }
+  .quick {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr));
+    min-width: 0;
+  }
   .row.small {
-    flex: 1 1 5.5rem;
+    justify-content: flex-end;
     border-top: 0;
   }
   .row.small [role='radio'] {
+    flex: none;
     min-height: var(--hit);
   }
   .row.small strong {
     font-size: 1.25rem;
-  }
-  .row.small .star {
-    margin-right: 0;
   }
   .own {
     border-block: 1px solid var(--line);
@@ -812,15 +829,16 @@
       margin-top: -0.15rem;
       font-size: 1rem;
     }
+    /* The label on a line of its own, the clocks under it in as many columns as fit. */
     .faster {
-      gap: 0;
+      display: block;
     }
     .faster p {
-      flex-basis: 100%;
-      margin-top: var(--s1);
+      min-height: 0;
+      margin-top: var(--s2);
     }
-    .row.small {
-      flex-basis: 5.2rem;
+    .quick {
+      grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr));
     }
   }
 

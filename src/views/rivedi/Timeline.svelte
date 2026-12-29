@@ -306,6 +306,11 @@
   .cursor.ghost b {
     font-weight: 540;
   }
+  /* With the advantage hidden the cursor marks only the times: a line over an empty band reads as a leftover. */
+  .veiled .cursor i {
+    top: auto;
+    height: max(1.6rem, 22% - 0.33rem);
+  }
   .veiled .chart {
     visibility: hidden;
   }

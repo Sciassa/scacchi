@@ -30,6 +30,13 @@ h2,
 h3 {
   font: inherit;
 }
+/* A sentence does not end with one short word alone on its last line. */
+p,
+li,
+dd,
+figcaption {
+  text-wrap: pretty;
+}
 ul,
 ol {
   padding: 0;

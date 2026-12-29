@@ -375,7 +375,8 @@
       {:else}
         <p>{position !== null ? 'Nessuna apertura con un nome passa da questa posizione.' : typed ? `Nessuna apertura per «${browsing.query.trim()}».` : 'Nessuna apertura con questi filtri.'}</p>
       {/if}
-      <button type="button" class="b" onclick={reset}>Azzera</button>
+      <!-- Said by what it does: beside the field there is already an «Azzera». -->
+      <button type="button" class="b" onclick={reset}>{browsing.mine && !typed && position === null ? 'Vedi tutte le aperture' : 'Togli i filtri'}</button>
     </div>
   {:else if book}
     <nav class="grid" aria-label="Aperture" bind:this={grid} {@attach more}>

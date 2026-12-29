@@ -22,7 +22,7 @@ describe('toItalian', () => {
 describe('moveNumber', () => {
   it('numbers White and Black moves', () => {
     expect(moveNumber(1)).toBe('1. ');
-    expect(moveNumber(2)).toBe('1… ');
+    expect(moveNumber(2)).toBe('1…');
     expect(moveNumber(19)).toBe('10. ');
   });
 });

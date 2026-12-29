@@ -1307,7 +1307,8 @@
     top: var(--strip-top);
     right: 1.6rem;
     bottom: 1.2vh;
-    left: calc(var(--rail) + 1.2rem);
+    /* Its words begin where the words of the zone above begin (the same side padding as `.zone.left`). */
+    left: calc(var(--rail) + clamp(0.7rem, (var(--bx) - var(--rail)) * 0.07, 2rem));
   }
 
   /*
@@ -1382,9 +1383,9 @@
     .opening {
       display: block;
     }
+    /* Only the space between the words parts it from the name: a margin would become an indent when it begins a line. */
     .opening .quiet {
       display: inline;
-      margin-left: var(--s2);
       white-space: nowrap;
     }
     .opening .quiet :global(.icon) {

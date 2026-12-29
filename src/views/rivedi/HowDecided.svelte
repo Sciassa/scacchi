@@ -85,9 +85,6 @@
   dt {
     font-weight: 640;
   }
-  dd {
-    font-variant-numeric: tabular-nums;
-  }
   .b {
     justify-self: end;
     min-width: 8rem;

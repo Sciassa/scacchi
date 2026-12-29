@@ -313,7 +313,7 @@
       <h2>Pezzi</h2>
       <p class="aside soft">
         <span class="credit">{PIECE_SETS[prefs.pieces].credit}</span>
-        <a href={hrefFor('crediti')}>Tutti i crediti</a>
+        <a class="whole" href={hrefFor('crediti')}>Tutti i crediti</a>
       </p>
     </header>
     <Strip label="Pezzi" items={sets} value={prefs.pieces} onpick={(id) => (prefs.pieces = id)} />
@@ -486,6 +486,10 @@
   }
   p.aside {
     display: block;
+  }
+  /* A link is not broken in two. */
+  .aside .whole {
+    white-space: nowrap;
   }
 
   /* Colours of one's own: two small wells beside the heading. */

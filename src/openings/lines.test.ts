@@ -13,7 +13,7 @@ describe('a line of moves', () => {
 
   it('is read in Italian, with the number where a reader needs it', () => {
     expect(movesText(['e4', 'e5', 'Nf3', 'Nc6'])).toBe('1. e4 e5 2. Cf3 Cc6');
-    expect(movesText(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 3)).toBe('2… Cc6 3. Ab5');
+    expect(movesText(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 3)).toBe('2…Cc6 3. Ab5');
     expect(movesText([])).toBe('');
   });
 

@@ -98,7 +98,6 @@
 
 <style>
   .tile {
-    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
@@ -153,12 +152,6 @@
   }
   .rating {
     flex: none;
-  }
-  /* A small board: the name comes before the rating, which the large board shows anyway. */
-  @container (max-width: 10.5rem) {
-    .rating {
-      display: none;
-    }
   }
   .time {
     flex: none;

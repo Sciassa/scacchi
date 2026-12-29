@@ -16,6 +16,7 @@
   import { inDemo } from '../../lichess/who.svelte';
   import { allowed } from '../../play/assistance.svelte';
   import { aheadBy, leadInWords, LEVEL, materialAt } from '../../play/material';
+  import { follow } from '../../ui/follow';
   import { more } from '../../ui/more';
   import { navKey, stepTo } from '../../ui/keys';
   import { fly } from '../../ui/fly';
@@ -256,7 +257,7 @@
         <p class="tour soft" title="{wall.info?.roundName ?? ''} · {wall.info?.tourName ?? ''}">{wall.info ? `${wall.info.roundName} · ${wall.info.tourName}` : ' '}</p>
         {#if big}
           {@render player(big.black, 'black')}
-          <ol class="moves narrow" aria-label="Mosse" bind:this={list} {@attach more}>
+          <ol class="moves narrow" aria-label="Mosse" bind:this={list} {@attach more} {@attach follow}>
             {#each rows as row (row.number)}
               <li>
                 <span class="n">{row.number}</span>

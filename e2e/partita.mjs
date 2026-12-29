@@ -1701,8 +1701,12 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
   await settles(async () => (await page.locator('.result').count()) === 1, 6000);
   await page.getByRole('button', { name: 'Rivincita' }).click();
   check('rematch: the same 20+10, to the same person', await settles(() => fake.open('challenge').length === 1 && fake.lastChallenge.dest.id === 'amica' && fake.lastChallenge.limit === 1200 && fake.lastChallenge.increment === 10 && fake.lastChallenge.id !== g.id, 5000));
+  const cancelled = () => fake.calls(/POST \/api\/challenge\/[^/]+\/cancel/).length;
+  const cancels = cancelled();
   await page.getByRole('button', { name: 'Annulla', exact: true }).click();
   await back();
+  // Cancelling is a request too, sent after the screen has changed: it is counted before what follows, not during.
+  await settles(() => cancelled() > cancels, 5000);
 
   // Bullet: never. Reached through «Scegli tu», the action is off and says why.
   const before = asked();

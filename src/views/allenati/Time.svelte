@@ -200,12 +200,15 @@
     min-width: 0;
     min-height: 0;
   }
-  /* In the middle when it fits; in a low window from the top, and it scrolls (`safe`: never centred and cut). */
+  /*
+   * The way back stays at the top, where the other screens of Allenati have it; the rest sits in
+   * the middle of what is left when it fits, and in a low window starts from the top and scrolls
+   * (auto margins give way to the content: never centred and cut).
+   */
   .questions {
     display: flex;
     flex: 0 1 31rem;
     flex-direction: column;
-    justify-content: safe center;
     gap: clamp(0.9rem, 2.6vh, 2rem);
     min-width: min(100%, 19rem);
     min-height: 0;
@@ -217,6 +220,16 @@
     flex: none;
   }
   .back {
+    align-self: flex-start;
+  }
+  .questions > :global(.back + *) {
+    margin-top: auto;
+  }
+  .questions > :global(:last-child) {
+    margin-bottom: auto;
+  }
+  /* An action is as wide as its words, not as the column. */
+  .questions > a.b {
     align-self: flex-start;
   }
   .over {

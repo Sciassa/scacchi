@@ -14,6 +14,14 @@
     trap?: boolean;
   }
   let { idea, gist = false, trap = true }: Props = $props();
+  /**
+   * Whose idea it is, in bold: most sentences begin with the colour («Il Bianco vuole…»), and
+   * then those words are the label; the others get it in front («Il Bianco. Con 2. Cf3…»).
+   */
+  const led = (who: string, text: string): { head: string; rest: string } =>
+    text.startsWith(`${who} `) || text.startsWith(`${who},`) ? { head: who, rest: text.slice(who.length) } : { head: `${who}.`, rest: ` ${text}` };
+  const white = $derived(led('Il Bianco', idea.white));
+  const black = $derived(led('Il Nero', idea.black));
   /** Two pages of the same site are told apart by a number. */
   const names = $derived(
     idea.sources.map((source) => {
@@ -25,8 +33,8 @@
 
 <section class="ideas" aria-label="Le idee">
   {#if gist}<p class="gist">{idea.gist}</p>{/if}
-  <p><b>Il Bianco.</b> {idea.white}</p>
-  <p><b>Il Nero.</b> {idea.black}</p>
+  <p><b>{white.head}</b>{white.rest}</p>
+  <p><b>{black.head}</b>{black.rest}</p>
   {#if trap && idea.trap}<p><b>L’errore tipico.</b> {idea.trap.say}</p>{/if}
   <p class="soft small">
     Così la descrivono

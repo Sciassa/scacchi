@@ -54,14 +54,18 @@
     showLight({ type: 'ambient' });
   });
 
-  const where = (round: Listed): string => [round.roundName, round.place, round.time].filter(Boolean).join(' · ');
+  /**
+   * Round, place, clock and when. The dot between two of them holds on to the one before:
+   * a line may end with it, as with a comma, and never begins with it.
+   */
+  const where = (round: Listed, when: string): string => [round.roundName, round.place, round.time, when].filter(Boolean).join('\u00a0· ');
 </script>
 
 {#snippet entry(round: Listed, when: string)}
   <li>
     <a href={hrefFor('osserva', round.roundId)}>
       <b>{round.tourName}</b>
-      <span class="soft">{where(round)}{when ? ` · ${when}` : ''}</span>
+      <span class="soft">{where(round, when)}</span>
     </a>
   </li>
 {/snippet}

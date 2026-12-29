@@ -232,10 +232,12 @@
     scrollbar-width: thin;
     scrollbar-color: var(--fill-2) transparent;
   }
+  /* A place measures itself: in a narrow one the small board gives way to the words beside it. */
   .slot {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    container-type: inline-size;
   }
   h3 {
     font-size: 1.45rem;
@@ -321,8 +323,8 @@
   }
   .starters a {
     display: grid;
-    grid-template-columns: clamp(4.2rem, 24cqw, 6.8rem) minmax(0, 1fr);
-    gap: var(--s4);
+    grid-template-columns: clamp(3.6rem, 30cqw, 6.8rem) minmax(0, 1fr);
+    gap: clamp(var(--s2), 5cqw, var(--s4));
     align-items: center;
     padding: var(--s3) 0;
     border-bottom: 1px solid var(--line);

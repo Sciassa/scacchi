@@ -75,6 +75,9 @@ const look = (page) =>
     const items = [];
     // Una finestra aperta sopra tutto: si guarda solo lei, ciò che le sta sotto non si legge e non si tocca.
     const modal = document.querySelector('dialog:modal');
+    // La scacchiera grande, se non c'è una finestra aperta sopra; sul telefono le zone stanno una sotto l'altra.
+    const board = modal ? null : document.querySelector('.stage .cb')?.getBoundingClientRect();
+    const stacked = document.documentElement.classList.contains('narrow-layout');
     const walker = document.createTreeWalker(modal ?? document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
@@ -93,6 +96,7 @@ const look = (page) =>
         Object.assign(seen, { l: Math.max(seen.l, q.left), t: Math.max(seen.t, q.top), r: Math.min(seen.r, q.right), b: Math.min(seen.b, q.bottom) });
         if (/auto|scroll/.test(overflowY)) scroller ??= p;
       }
+      const zone = el.closest('.zone')?.getBoundingClientRect();
       for (const r of range.getClientRects()) {
         if (r.width < 2) continue;
         // Una riga è più alta delle sue lettere: si guarda solo la parte con le lettere.
@@ -108,6 +112,9 @@ const look = (page) =>
         const theirs = el.closest('[data-name]')?.title;
         if (getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !theirs) say('accorciato con i puntini');
         if (r.right <= W && W - r.right < 10) say('attaccato al bordo destro');
+        // Fuori dalla sua zona senza che niente lo tagli: finisce sotto la scacchiera, o sopra la zona accanto.
+        if (zone && !stacked && (box.r > zone.right + 1 || box.l < zone.left - 1)) say('fuori dalla sua zona');
+        if (board && !stacked && Math.min(box.r, seen.r, board.right) - Math.max(box.l, seen.l, board.left) > 1 && Math.min(box.b, seen.b, board.bottom) - Math.max(box.t, seen.t, board.top) > 1) say('sotto la scacchiera');
         const v = { l: Math.max(box.l, seen.l), r: Math.min(box.r, seen.r), t: Math.max(box.t, seen.t), b: Math.min(box.b, seen.b) };
         if (v.r - v.l > 2 && v.b - v.t > 2) items.push({ el, text, ...v });
       }
@@ -294,6 +301,27 @@ scene('partita', async () => {
   await page.getByRole('button', { name: /Chat/ }).click();
   await sweep(page, 'partita-chat');
   await page.getByRole('button', { name: 'Rifiuta' }).click();
+  // Tutto insieme: l'avversario se n'è andato e chiede anche di riprendere la mossa, con la chat aperta.
+  fake.opponent(game.id).proposeTakeback();
+  fake.opponent(game.id).gone(1);
+  await settles(async () => (await page.getByRole('button', { name: 'Reclama la vittoria' }).count()) === 1, 6000);
+  await sweep(page, 'partita-piena');
+  // Ogni pulsante della partita si raggiunge, a ogni misura: in una finestra bassa quel blocco scorre.
+  for (const [w, h] of [[1280, 585], [1366, 650], [1280, 720]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await calm(page, 2500);
+    for (const name of [/Abbandona/, /Chat/, /Patta/]) {
+      const button = page.getByRole('button', { name }).last();
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      if (!box || box.y < 0 || box.y + box.height > h + 0.5) {
+        count++;
+        console.log(`${w}x${h}  partita-piena\n   non si raggiunge: ${name}`);
+      }
+    }
+  }
+  await page.setViewportSize(FIRST);
+  await page.getByRole('group', { name: 'Richiesta di riprendere la mossa' }).getByRole('button', { name: 'Rifiuta' }).click();
   await clickMove(page, 'h5', 'f7');
   await settles(() => fake.games.get(game.id)?.status !== 'started', 5000);
   await sleep(6000);

@@ -6,6 +6,7 @@
    * real game starts the section is closed and the engine with it, and
    * afterwards the game to try is found where it was.
    */
+  import { follow } from '../../ui/follow';
   import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { tick, untrack } from 'svelte';
@@ -155,7 +156,7 @@
   </div>
 
   {#if sans.length > 0}
-    <ol class="moves narrow" bind:this={list} aria-label="Le mosse fin qui" {@attach more}>
+    <ol class="moves narrow" bind:this={list} aria-label="Le mosse fin qui" data-end {@attach more} {@attach follow}>
       {#each sans as san, i (i)}
         <li class={{ old: i < startSans.length }}>{#if i % 2 === 0}<span class="n">{moveNumber(i + 1)}</span>{/if}{toItalian(san)}</li>
       {/each}

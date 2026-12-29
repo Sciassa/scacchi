@@ -73,6 +73,9 @@ function move() {
   return Object.keys(after).find((id) => after[id] !== before[id]) ?? null;
 }
 
+/** The text of a line with ordinary spaces: around the dots of the list they are the kind that does not break. */
+const spaced = (text) => text.replace(/\u00a0/g, ' ');
+
 await group('What is being broadcast', async () => {
   const { page, seen } = await start();
   check('key 5 opens Osserva, on the list', (await hash(page)) === '#/osserva' && (await list(page).count()) === 1);
@@ -82,7 +85,7 @@ await group('What is being broadcast', async () => {
   check('live rounds first, in large type', (await says(page, 'In diretta adesso')) && (await list(page).getAttribute('data-live')) !== '0');
   const first = list(page).locator('.list.big a').first();
   check('the first one is the tournament of the recorded round', (await first.getAttribute('href')) === `#/osserva/${round()}` && (await first.innerText()).includes('FIDE World Rapid'), await first.innerText());
-  check('each round says its name, the place and the time control', (await first.innerText()).includes('Round 5 · Istanbul, Türkiye · 15 min + 10 sec / move'), await first.innerText());
+  check('each round says its name, the place and the time control', spaced(await first.innerText()).includes('Round 5 · Istanbul, Türkiye · 15 min + 10 sec / move'), await first.innerText());
   check('rounds to come and rounds just over are listed too', (await says(page, 'Prossimi turni')) && (await says(page, 'Finiti da poco')) && Number(await list(page).getAttribute('data-upcoming')) > 0 && Number(await list(page).getAttribute('data-recent')) > 0);
   await page.screenshot({ path: `${SHOTS}/osserva-elenco.png` });
 
@@ -111,7 +114,7 @@ await group('Nothing live: the next rounds, in my own time', async () => {
   fake.keepAlive = 100;
   const { page, seen } = await start({ timezoneId: 'Europe/Rome', locale: 'it-IT', clock: { time: now } });
   check('nothing live: it says so, in large type', await says(page, 'Adesso non c’è niente in diretta.'));
-  const text = await list(page).innerText();
+  const text = spaced(await list(page).innerText());
   check('a round later today: "Oggi alle 22:15"', text.includes('Round 1 · Oggi alle 22:15'), text);
   check('a round tomorrow, across the change of the clocks: "Domani alle 09:00"', text.includes('Round 2 · Domani alle 09:00'), text);
   check('a round next week: the day and the hour', text.includes('Round 3 · Sab 3 apr alle 15:00'), text);
