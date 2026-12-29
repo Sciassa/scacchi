@@ -290,7 +290,17 @@ export function gradeAt(analysis, ply) {
   return lost === null || lost < 5 ? null : lost < 10 ? 'Imprecisione' : lost < 20 ? 'Errore' : 'Errore grave';
 }
 
-export const SIZES = [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]];
+/**
+ * The windows every screen is measured at. The first are the monitor the app is made for (21:9,
+ * whole and docked); then a 16:9 screen whole; then **the window a laptop really has**, which is
+ * lower than its screen because the browser keeps its bars (1920×945, 1366×650…): a screen measured
+ * only at 1920×1080 and 1366×768 hides what is cut there. Then a tall window and a phone.
+ */
+export const SIZES = [
+  [2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440],
+  [1920, 1080], [1920, 945], [1680, 915], [1536, 864], [1536, 730], [1440, 780], [1366, 768], [1366, 650], [1280, 720], [1280, 585],
+  [1280, 1080], [800, 900], [390, 844],
+];
 
 /**
  * Does a piece cover a letter or a number of the board? Every piece of the set

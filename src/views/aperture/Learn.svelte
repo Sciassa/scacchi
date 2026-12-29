@@ -9,6 +9,7 @@
    * One level below, where they were: all its variations, my games with it,
    * and the same position three ways.
    */
+  import { more } from '../../ui/more';
   import { untrack } from 'svelte';
 
   import { inDemo } from '../../lichess/who.svelte';
@@ -238,7 +239,7 @@
         {#if course.idea}<p class="gist">{course.idea.gist}</p>{:else}<p class="gist soft">Giochi col {COLOR_NAME[course.color]}.</p>{/if}
       </header>
 
-      <div class="cols">
+      <div class="cols" {@attach more}>
         <aside class="now" aria-label={next ? 'Il prossimo passo' : 'A che punto sei'}>
           {#if next}
             <p class="soft">{numbered(next)}, circa {STEP_MINUTES[next]} minuti</p>
@@ -299,9 +300,10 @@
   .learn {
     gap: var(--s4);
   }
+  /* As tall as the row the same link stands in in Esplora: going from one screen to the next it does not move. */
   .back {
     align-self: flex-start;
-    min-height: 2rem;
+    min-height: var(--hit);
   }
   .big {
     font-size: clamp(2rem, 2.1vw, 3.2rem);

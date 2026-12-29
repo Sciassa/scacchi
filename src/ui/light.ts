@@ -35,14 +35,23 @@ export function allowedScene(wanted: Scene, liveGame: boolean): Scene {
 }
 
 /**
+ * The strongest dot of the grain laid over all the light (`grain.png`, written by
+ * `tools/grain.mjs`): white, at 2 parts in 255. A test reads the image and holds it to this.
+ */
+export const GRAIN = 2 / 255;
+
+/** A colour of the light with the strongest dot of the grain on it: the brightest thing a text can stand on. */
+export const grained = (colour: string): string => blend(colour, '#ffffff', GRAIN);
+
+/**
  * The highest opacity, up to `cap`, at which a light of this colour on the
- * floor still leaves `text` readable at the contrast `ratio`.
+ * floor still leaves `text` readable at the contrast `ratio`, grain included.
  */
 export function maxGlow(light: string, text: string, cap = 1, ratio = 4.5): number {
   let best = 0;
   for (let step = 1; step <= 100; step++) {
     const alpha = step / 100;
-    if (alpha > cap + 1e-9 || contrast(blend(FLOOR, light, alpha), text) < ratio) break;
+    if (alpha > cap + 1e-9 || contrast(grained(blend(FLOOR, light, alpha)), text) < ratio) break;
     best = alpha;
   }
   return best;

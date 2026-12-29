@@ -6,8 +6,9 @@
    * questa linea" is the one large action; the three ways through the
    * position are one step away.
    */
+  import { more } from '../../ui/more';
   import { moveNumber, toItalian } from '../../board/notation';
-  import { variationName, type Family, type Opening } from '../../openings/catalogue';
+  import { lineName, variationName, type Family, type Opening } from '../../openings/catalogue';
   import { mineSentence } from '../../openings/foryou';
   import { sideOf } from '../../openings/course';
   import { courses } from '../../openings/courses.svelte';
@@ -148,7 +149,7 @@
   </div>
   </div>
 
-  <div class="more">
+  <div class="more" {@attach more}>
     {#if idea}
       <IdeaText {idea} />
     {/if}
@@ -173,11 +174,11 @@
     <section class="lines" aria-label="Le linee con un nome">
       <h3>Varianti <small class="wide soft">{family.lines.length}</small></h3>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <nav class="vars" aria-label="Varianti" bind:this={vars} onscroll={() => (scrolled = vars?.scrollTop ?? 0)} onkeydown={onVarsKey}>
+      <nav class="vars" aria-label="Varianti" bind:this={vars} onscroll={() => (scrolled = vars?.scrollTop ?? 0)} onkeydown={onVarsKey} {@attach more}>
         <div class="window" style:height="{family.lines.length * rowHeight}px">
           {#each visible as line, i (line.id)}
             <a href={hrefFor('aperture', ...cardRest(line.ucis))} aria-current={line.id === opening.id ? 'true' : undefined} style:transform="translateY({(first + i) * rowHeight}px)" onclick={onpick}>
-              <b title={variationName(line)}>{variationName(line)}</b>
+              <b title={lineName(line, family.root)}>{lineName(line, family.root)}</b>
               <span class="soft narrow" title={movesText(line.sans)}>{movesText(line.sans)}</span>
             </a>
           {/each}

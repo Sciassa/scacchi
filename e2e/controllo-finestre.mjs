@@ -1,45 +1,71 @@
 /**
- * Fotografa ogni schermata alle misure vere di una finestra 16:9 e segnala i
- * testi coperti, tagliati o attaccati al bordo. Da adattare e mettere in e2e/.
+ * Le finestre vere: ogni schermata e ogni stato, alle misure che una finestra ha davvero
+ * (schermo intero, e la stessa misura con le barre del browser), fotografati e misurati.
+ * Segnala i testi coperti, tagliati, accorciati con i puntini o attaccati al bordo.
+ * **Fallisce se c'è anche una sola segnalazione.**
  *
- *   npm run build && node e2e/controllo-finestre.mjs [larghezza x altezza]
+ *   npm run build && node e2e/controllo-finestre.mjs [larghezza x altezza …] [parte del nome di una schermata]
  *
  * Non sostituisce l'occhio: le fotografie in e2e/shots/finestre vanno guardate.
+ *
+ * Due giri. Nel primo ogni schermata della demo si apre da capo a ogni misura. Nel secondo uno
+ * stato che costa prepararlo (una ricerca, una proposta di patta, una promozione, una pausa dopo
+ * un 429…) si prepara una volta e la finestra cambia misura sotto di lui: è anche la prova che
+ * ridimensionare una finestra non rompe niente.
  */
 import { mkdirSync } from 'node:fs';
-import { clickMove, launch, login, openPage, pickClock, sleep, startApp } from './harness.mjs';
+import { clickMove, launch, login, openPage, pickClock, settles, sleep, startApp } from './harness.mjs';
 import { startFakeLichess } from './fake-lichess.mjs';
 
 const OUT = 'e2e/shots/finestre';
 mkdirSync(OUT, { recursive: true });
-/** Schermo intero, e la stessa misura con le barre del browser. */
-const SIZES = process.argv[2]
-  ? [process.argv[2].split('x').map(Number)]
-  : [[1920, 1080], [1920, 945], [1680, 915], [1536, 864], [1536, 730], [1440, 780], [1366, 768], [1366, 650], [1280, 720], [1280, 585]];
+const ARGS = process.argv.slice(2);
+const ASKED = ARGS.filter((arg) => /^\d+x\d+$/.test(arg));
+/** Solo le schermate il cui nome contiene questo testo. */
+const ONLY = ARGS.find((arg) => !/^\d+x\d+$/.test(arg)) ?? '';
+/**
+ * Il monitor per cui l'app è fatta; poi ogni portatile 16:9, intero e con le barre del browser;
+ * poi lo zoom del browser, che per una pagina è una finestra più piccola o più grande:
+ * 1920×945 al 125% (1536×756), al 110% (1745×859) e al 90% (2133×1050), 1366×650 al 110% (1242×591).
+ */
+const SIZES = ASKED.length
+  ? ASKED.map((arg) => arg.split('x').map(Number))
+  : [
+      [2560, 1080], [3440, 1440],
+      [1920, 1080], [1920, 945], [1680, 915], [1536, 864], [1536, 730], [1440, 780], [1366, 768], [1366, 650], [1280, 720], [1280, 585],
+      [2133, 1050], [1745, 859], [1536, 756], [1242, 591],
+    ];
 
+const ITALIAN = '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4';
 const DEMO = [
   ['gioca', '#/gioca'],
   ['rivedi', '#/rivedi'],
   ['riepilogo', '#/rivedi/demo0002'],
   ['mossa', '#/rivedi/demo0002/53'],
   ['allenati', '#/allenati'],
+  ['sessione', '#/allenati/sessione'],
+  ['errori', '#/allenati/errori'],
+  ['puzzle', '#/allenati/puzzle'],
+  ['finale', '#/allenati/finali/lucena'],
   ['tempo', '#/allenati/tempo'],
   ['aperture', '#/aperture'],
   ['esplora', '#/aperture/esplora'],
   ['esplora-mie', '#/aperture/esplora/mie'],
-  ['impara', '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4'],
-  ['impara-idea', '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4/idea'],
-  ['impara-mosse', '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4/mosse'],
-  ['impara-risposte', '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4/risposte'],
-  ['impara-errore', '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4/errore'],
-  ['impara-prova', '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4/prova'],
+  ['impara', ITALIAN],
+  ['impara-idea', `${ITALIAN}/idea`],
+  ['impara-mosse', `${ITALIAN}/mosse`],
+  ['impara-risposte', `${ITALIAN}/risposte`],
+  ['impara-errore', `${ITALIAN}/errore`],
+  ['impara-prova', `${ITALIAN}/prova`],
   ['scheda', '#/aperture/scheda/e2e4-c7c5'],
   ['posizione', '#/aperture/bianco/e2e4-e7e5-g1f3'],
   ['studia', '#/aperture/studia/bianco/e2e4-e7e5-g1f3-b8c6-f1c4'],
+  ['ripasso', '#/aperture/ripasso'],
   ['osserva', '#/osserva'],
   ['aspetto', '#/aspetto'],
   ['crediti', '#/crediti'],
 ];
+const wanted = (name) => name.includes(ONLY);
 
 const look = (page) =>
   page.evaluate(() => {
@@ -47,7 +73,12 @@ const look = (page) =>
     const H = innerHeight;
     const found = new Set();
     const items = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    // Una finestra aperta sopra tutto: si guarda solo lei, ciò che le sta sotto non si legge e non si tocca.
+    const modal = document.querySelector('dialog:modal');
+    // La scacchiera grande, se non c'è una finestra aperta sopra; sul telefono le zone stanno una sotto l'altra.
+    const board = modal ? null : document.querySelector('.stage .cb')?.getBoundingClientRect();
+    const stacked = document.documentElement.classList.contains('narrow-layout');
+    const walker = document.createTreeWalker(modal ?? document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
       const text = node.textContent.trim().replace(/\s+/g, ' ');
@@ -65,6 +96,7 @@ const look = (page) =>
         Object.assign(seen, { l: Math.max(seen.l, q.left), t: Math.max(seen.t, q.top), r: Math.min(seen.r, q.right), b: Math.min(seen.b, q.bottom) });
         if (/auto|scroll/.test(overflowY)) scroller ??= p;
       }
+      const zone = el.closest('.zone')?.getBoundingClientRect();
       for (const r of range.getClientRects()) {
         if (r.width < 2) continue;
         // Una riga è più alta delle sue lettere: si guarda solo la parte con le lettere.
@@ -75,8 +107,14 @@ const look = (page) =>
         if (box.t < seen.t - 1 && !(reachable && scroller.scrollTop > 0)) say('tagliato sopra');
         if (box.b > seen.b + 1 && !scroller) say('tagliato sotto');
         if (box.r > seen.r + 1 && getComputedStyle(el).textOverflow !== 'ellipsis') say('tagliato a destra');
-        if (getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) say('accorciato con i puntini');
+        // Un nome scelto da un altro (un giocatore, chi ha fatto l'accesso) può essere più lungo di ogni posto:
+        // quello, e solo quello, si accorcia, e si legge intero nel suo `title` (`data-name`).
+        const theirs = el.closest('[data-name]')?.title;
+        if (getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !theirs) say('accorciato con i puntini');
         if (r.right <= W && W - r.right < 10) say('attaccato al bordo destro');
+        // Fuori dalla sua zona senza che niente lo tagli: finisce sotto la scacchiera, o sopra la zona accanto.
+        if (zone && !stacked && (box.r > zone.right + 1 || box.l < zone.left - 1)) say('fuori dalla sua zona');
+        if (board && !stacked && Math.min(box.r, seen.r, board.right) - Math.max(box.l, seen.l, board.left) > 1 && Math.min(box.b, seen.b, board.bottom) - Math.max(box.t, seen.t, board.top) > 1) say('sotto la scacchiera');
         const v = { l: Math.max(box.l, seen.l), r: Math.min(box.r, seen.r), t: Math.max(box.t, seen.t), b: Math.min(box.b, seen.b) };
         if (v.r - v.l > 2 && v.b - v.t > 2) items.push({ el, text, ...v });
       }
@@ -90,61 +128,344 @@ const look = (page) =>
     return [...found];
   });
 
+
+/**
+ * La schermata è ferma: nessuna animazione che finisce e lo stesso testo per due sguardi di fila.
+ * Un'attesa fissa sarebbe o troppo breve su una macchina occupata o troppo lunga per centinaia di schermate.
+ */
+async function calm(page, most = 4000) {
+  const state = () =>
+    page.evaluate(() => {
+      const moving = document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).length;
+      // Una zona che esce resta nel documento finché quella che entra non l'ha sostituita: due insieme non è una schermata ferma.
+      const leaving = ['left', 'right'].filter((side) => document.querySelectorAll(`.zone.${side}`).length > 1).length;
+      return `${moving + leaving}:${document.body.innerText.length}:${document.querySelectorAll('*').length}`;
+    });
+  const until = Date.now() + most;
+  let last = '';
+  await sleep(350);
+  while (Date.now() < until) {
+    const now = await state();
+    if (now === last && now.startsWith('0:')) return;
+    last = now;
+    await sleep(220);
+  }
+}
+
 const fake = await startFakeLichess();
 const app = await startApp(4990);
 const browser = await launch(fake);
 let count = 0;
+let shots = 0;
+/** Due schermate insieme: quella che esce c'è ancora mentre quella che entra compare. */
+const between = (page) => page.evaluate(() => ['left', 'right'].some((side) => document.querySelectorAll(`.zone.${side}`).length > 1));
+const shoot = async (page, name) => {
+  const size = `${page.viewportSize().width}x${page.viewportSize().height}`;
+  /*
+   * Una schermata può cambiare sotto la fotografia: il catalogo arriva, e la zona che c'era lascia
+   * il posto alla successiva proprio tra l'ultima occhiata di `calm` e lo scatto. La fotografia e lo
+   * sguardo valgono solo se in quel momento non c'erano due schermate insieme; altrimenti si rifanno.
+   */
+  let seen = [];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.screenshot({ path: `${OUT}/${name}-${size}.png` });
+    seen = await look(page);
+    if (!(await between(page))) break;
+    await calm(page, 3000);
+  }
+  shots++;
+  count += seen.length;
+  if (seen.length) console.log(`${size}  ${name}\n   ${seen.slice(0, 12).join('\n   ')}`);
+};
+
+/* ---------- Primo giro: la demo, da capo a ogni misura ---------- */
+
 for (const [width, height] of SIZES) {
   const size = `${width}x${height}`;
-  const shoot = async (page, name) => {
-    await page.screenshot({ path: `${OUT}/${name}-${size}.png` });
-    const seen = await look(page);
-    count += seen.length;
-    if (seen.length) console.log(`${size}  ${name}\n   ${seen.slice(0, 12).join('\n   ')}`);
-  };
   const { page } = await openPage(browser, { viewport: { width, height } });
   for (const [name, hash] of DEMO) {
+    if (!wanted(name)) continue;
     await page.goto(`${app.base}?demo&f=${size}${name}${hash}`);
-    await sleep(name === 'studia' ? 5000 : 2500);
+    await calm(page, name === 'studia' || name === 'mossa' || name === 'riepilogo' ? 6000 : 4000);
     await shoot(page, name);
   }
   // Gioca in ogni stato della scelta dei tempi: un Blitz (l'avversario casuale è spento e dice perché),
   // un tempo mio con i campi aperti, un Bullet (l'azione è spenta) e quattro preferiti.
-  await page.goto(`${app.base}?demo&f=${size}tempi#/gioca`);
-  await sleep(1500);
-  await pickClock(page, '3+2');
-  await sleep(400);
-  await shoot(page, 'gioca-blitz');
-  await pickClock(page, '20+10');
-  await sleep(400);
-  await shoot(page, 'gioca-mio');
-  await pickClock(page, '1+0');
-  await sleep(400);
-  await shoot(page, 'gioca-bullet');
-  await page.evaluate(() => localStorage.setItem('scacchi:preferiti', JSON.stringify({ '(demo)': ['10+0', '15+10', '3+2', '30+20'] })));
-  await page.goto(`${app.base}?demo&f=${size}preferiti#/gioca`);
-  await sleep(1500);
-  await shoot(page, 'gioca-preferiti');
+  if (wanted('gioca-')) {
+    await page.goto(`${app.base}?demo&f=${size}tempi#/gioca`);
+    await calm(page);
+    for (const [name, clock] of [['gioca-blitz', '3+2'], ['gioca-mio', '20+10'], ['gioca-bullet', '1+0']]) {
+      await pickClock(page, clock);
+      await calm(page, 1500);
+      await shoot(page, name);
+    }
+    await page.evaluate(() => localStorage.setItem('scacchi:preferiti', JSON.stringify({ '(demo)': ['10+0', '15+10', '3+2', '30+20'] })));
+    await page.goto(`${app.base}?demo&f=${size}preferiti#/gioca`);
+    await calm(page);
+    await shoot(page, 'gioca-preferiti');
+  }
   await page.context().close();
-  // Una partita vera con un pedone di vantaggio, poi un'altra e la sua fine con il matto.
+}
+
+/* ---------- Secondo giro: uno stato preparato una volta, a ogni misura ---------- */
+
+const FIRST = { width: 1920, height: 1080 };
+/** Ogni misura sotto la stessa schermata. `again` rimette lo stato, se cambiare misura lo toglie. */
+async function sweep(page, name, again) {
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await again?.();
+    await calm(page, 2500);
+    await shoot(page, name);
+  }
+}
+/** Un nome lungo quanto Lichess permette, e largo. */
+const LONG = 'MWMWMWMWMWMWMWMWMWMW';
+const scenes = [];
+const scene = (name, run) => wanted(name) && scenes.push([name, run]);
+
+/** Chi apre il sito per la prima volta: nessun accesso, nessun `?demo`. */
+scene('prima-visita', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}#/gioca`);
+  await sweep(page, 'prima-visita');
+  await context.close();
+});
+
+/** Le finestre sopra tutto: Cerca con qualcosa di scritto, Scorciatoie, «Come si decide?». */
+scene('finestre', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}?demo#/gioca`);
+  await calm(page);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('sic');
+  await sweep(page, 'finestre-cerca');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('?');
+  await sweep(page, 'finestre-scorciatoie');
+  await page.keyboard.press('Escape');
+  await page.goto(`${app.base}?demo#/rivedi/demo0002/53`);
+  await calm(page, 6000);
+  await page.getByRole('button', { name: 'Come si decide?' }).first().click();
+  await sweep(page, 'finestre-come-si-decide');
+  await context.close();
+});
+
+/** Rivedi oltre la mossa: «Trova la mossa», «Mostrami perché» e «Prova qui». */
+scene('rivedi-', async () => {
+  for (const [name, button] of [['rivedi-trova', 'Trova la mossa'], ['rivedi-perche', 'Mostrami perché'], ['rivedi-prova', 'Prova qui']]) {
+    const { page, context } = await openPage(browser, { viewport: FIRST });
+    await page.goto(`${app.base}?demo#/rivedi/demo0002/53`);
+    await calm(page, 6000);
+    await page.getByRole('button', { name: button }).first().click();
+    await sweep(page, name);
+    await context.close();
+  }
+});
+
+/** Un esercizio a cui ho risposto con la mossa della partita, e un puzzle mostrato. */
+scene('allenati-', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}?demo#/allenati/errori`);
+  await calm(page);
+  const show = page.getByRole('button', { name: 'Mostrami la mossa' });
+  if (await show.count()) await show.first().click();
+  await sweep(page, 'allenati-mostrata');
+  await context.close();
+});
+
+/** Il turno di una trasmissione, con la parete delle partite. */
+scene('osserva-turno', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}?demo#/osserva`);
+  await calm(page);
+  await page.locator('.zone a[href*="#/osserva/"]').first().click();
+  await sweep(page, 'osserva-turno');
+  await context.close();
+});
+
+/** Un account vero che cerca un avversario. */
+scene('ricerca', async () => {
   fake.reset();
-  const ahead = await openPage(browser, { viewport: { width, height } });
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  await page.locator('.go .b.main').click();
+  await settles(() => fake.seeks.size === 1, 5000);
+  await sweep(page, 'ricerca');
+  await context.close();
+});
+
+/** Una partita vera: com'è, con un pedone di vantaggio, con la proposta di patta, con la chat aperta, e la sua fine. */
+scene('partita', async () => {
+  fake.reset();
+  const ahead = await openPage(browser, { viewport: FIRST });
   await login(ahead.page, fake, app.base);
   fake.startGame({ color: 'white', source: 'lobby', moves: ['e2e4', 'd7d5', 'e4d5', 'g8f6', 'd2d4', 'f6d5', 'c2c4', 'd5b6', 'c4c5', 'b6d5', 'f1c4', 'e7e6', 'c4d5', 'e6d5', 'd1e2', 'd8e7', 'e2e7', 'f8e7', 'c1g5', 'e7g5'] });
-  await sleep(2500);
-  await shoot(ahead.page, 'partita-materiale');
-  await ahead.page.context().close();
+  await calm(ahead.page);
+  await sweep(ahead.page, 'partita-materiale');
+  await ahead.context.close();
   fake.reset();
-  const live = await openPage(browser, { viewport: { width, height } });
-  await login(live.page, fake, app.base);
-  fake.startGame({ color: 'white', source: 'lobby', moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6'] });
-  await sleep(2500);
-  await shoot(live.page, 'partita');
-  await clickMove(live.page, 'h5', 'f7');
-  await sleep(8000);
-  await shoot(live.page, 'fine');
-  await live.page.context().close();
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  const game = fake.startGame({ color: 'white', source: 'lobby', moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6'] });
+  await calm(page);
+  await sweep(page, 'partita');
+  fake.opponent(game.id).offerDraw();
+  await sweep(page, 'partita-patta');
+  await page.getByRole('button', { name: /Chat/ }).click();
+  await sweep(page, 'partita-chat');
+  await page.getByRole('button', { name: 'Rifiuta' }).click();
+  // Tutto insieme: l'avversario se n'è andato e chiede anche di riprendere la mossa, con la chat aperta.
+  fake.opponent(game.id).proposeTakeback();
+  fake.opponent(game.id).gone(1);
+  await settles(async () => (await page.getByRole('button', { name: 'Reclama la vittoria' }).count()) === 1, 6000);
+  await sweep(page, 'partita-piena');
+  // Ogni pulsante della partita si raggiunge, a ogni misura: in una finestra bassa quel blocco scorre.
+  for (const [w, h] of [[1280, 585], [1366, 650], [1280, 720]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await calm(page, 2500);
+    for (const name of [/Abbandona/, /Chat/, /Patta/]) {
+      const button = page.getByRole('button', { name }).last();
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      if (!box || box.y < 0 || box.y + box.height > h + 0.5) {
+        count++;
+        console.log(`${w}x${h}  partita-piena\n   non si raggiunge: ${name}`);
+      }
+    }
+  }
+  await page.setViewportSize(FIRST);
+  await page.getByRole('group', { name: 'Richiesta di riprendere la mossa' }).getByRole('button', { name: 'Rifiuta' }).click();
+  await clickMove(page, 'h5', 'f7');
+  await settles(() => fake.games.get(game.id)?.status !== 'started', 5000);
+  await sleep(6000);
+  await sweep(page, 'partita-fine');
+  await context.close();
+});
+
+/** Una promozione da scegliere e una mossa prenotata: stanno sulla scacchiera, si guardano nelle fotografie. */
+scene('scacchiera-', async () => {
+  fake.reset();
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  fake.startGame({ color: 'white', source: 'lobby', moves: ['e2e4', 'd7d5', 'e4d5', 'c7c6', 'd5c6', 'g8f6', 'c6b7', 'b8d7'] });
+  await calm(page);
+  await sweep(page, 'scacchiera-promozione', async () => {
+    if (await page.locator('.cb-promo').count()) return;
+    await clickMove(page, 'b7', 'a8');
+    await settles(async () => (await page.locator('.cb-promo').count()) > 0, 3000);
+  });
+  await context.close();
+  fake.reset();
+  const next = await openPage(browser, { viewport: FIRST });
+  await login(next.page, fake, app.base);
+  fake.startGame({ color: 'white', source: 'lobby', moves: ['e2e4'] });
+  await calm(next.page);
+  await clickMove(next.page, 'g1', 'f3');
+  await sweep(next.page, 'scacchiera-prenotata');
+  await next.context.close();
+});
+
+/** Due nomi di venti caratteri larghi, in partita e alla fine. */
+scene('nomi', async () => {
+  fake.reset();
+  const before = fake.account.username;
+  fake.account.username = LONG;
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  const game = fake.startGame({ color: 'white', source: 'lobby', opponent: { id: 'lungo', name: LONG.split('').reverse().join(''), rating: 2540 }, moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6'] });
+  await sweep(page, 'nomi-partita');
+  await clickMove(page, 'h5', 'f7');
+  await settles(() => fake.games.get(game.id)?.status !== 'started', 5000);
+  await sleep(6000);
+  await sweep(page, 'nomi-fine');
+  await page.goto(`${app.base}#/rivedi`);
+  await sweep(page, 'nomi-rivedi');
+  await page.goto(`${app.base}#/rivedi/${game.id}`);
+  await calm(page, 6000);
+  await sweep(page, 'nomi-riepilogo');
+  await context.close();
+  fake.account.username = before;
+});
+
+/** Un account appena creato: nessuna partita, nessun esercizio, nessuna apertura. */
+scene('vuoto', async () => {
+  fake.reset();
+  fake.useSample({ games: 0 });
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  for (const [name, hash] of [['vuoto-gioca', '#/gioca'], ['vuoto-rivedi', '#/rivedi'], ['vuoto-allenati', '#/allenati'], ['vuoto-errori', '#/allenati/errori'], ['vuoto-tempo', '#/allenati/tempo'], ['vuoto-aperture', '#/aperture'], ['vuoto-esplora-mie', '#/aperture/esplora/mie'], ['vuoto-ripasso', '#/aperture/ripasso']]) {
+    await page.goto(`${app.base}${hash}`);
+    await calm(page, 5000);
+    await sweep(page, name);
+  }
+  await context.close();
+});
+
+/** Un accesso di prima, che vale solo per giocare: le altre sezioni chiedono il permesso. */
+scene('permesso', async () => {
+  fake.reset();
+  const token = fake.issueToken();
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await context.addInitScript(
+    ([key, value]) => localStorage.setItem(key, value),
+    ['scacchi:lichess', JSON.stringify({ token, me: { id: 'tester', username: 'Tester', ratings: { rapid: { rating: 1512, provisional: false } } } })],
+  );
+  for (const [name, hash] of [['permesso-rivedi', '#/rivedi'], ['permesso-allenati', '#/allenati'], ['permesso-aperture', '#/aperture']]) {
+    await page.goto(`${app.base}${hash}`);
+    await calm(page, 5000);
+    await sweep(page, name);
+  }
+  await context.close();
+});
+
+/** Lichess dice 429: per un minuto ogni sezione dice che aspetta, e quanto. */
+scene('pausa', async () => {
+  fake.reset();
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  await calm(page, 6000);
+  fake.once(/GET \/api\/broadcast/, { status: 429, body: '{"error":"Too many requests"}' });
+  await page.goto(`${app.base}#/osserva`);
+  await calm(page, 5000);
+  await sweep(page, 'pausa-osserva');
+  for (const [name, hash] of [['pausa-posizione', '#/aperture/bianco/e2e4-e7e5-g1f3'], ['pausa-puzzle', '#/allenati/puzzle'], ['pausa-finale', '#/allenati/finali/lucena']]) {
+    await page.goto(`${app.base}${hash}`);
+    await calm(page, 4000);
+    await sweep(page, name);
+  }
+  await context.close();
+});
+
+/** La rete cade: con un account lo stato della partita è sconosciuto e le sezioni lo dicono. */
+scene('senza-rete', async () => {
+  fake.reset();
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  await calm(page, 6000);
+  await context.setOffline(true);
+  for (const s of fake.open('event')) s.end();
+  await sleep(1500);
+  for (const [name, hash] of [['senza-rete-gioca', '#/gioca'], ['senza-rete-rivedi', '#/rivedi'], ['senza-rete-osserva', '#/osserva']]) {
+    await page.evaluate((to) => (location.hash = to), hash);
+    await calm(page, 4000);
+    await sweep(page, name);
+  }
+  await context.close();
+});
+
+for (const [name, run] of scenes) {
+  try {
+    await run();
+  } catch (error) {
+    // Una schermata che non si è potuta aprire è una segnalazione: non la si salta in silenzio.
+    count++;
+    console.log(`${name}\n   non si è aperta: ${String(error).split('\n')[0]}`);
+  }
 }
-console.log(`\n${count} segnalazioni in ${SIZES.length} misure.`);
+
+console.log(`\n${count} segnalazioni in ${shots} fotografie, ${SIZES.length} misure.`);
 await browser.close();
-process.exit(0);
+await app.close?.();
+await fake.close();
+process.exit(count === 0 ? 0 : 1);

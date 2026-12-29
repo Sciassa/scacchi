@@ -510,6 +510,68 @@ await group('Learning an opening, one step at a time', async () => {
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
+await group('From three empty places to the first review, the day after', async () => {
+  // The whole way in one browser, in the demo, with the days passing: nothing is put in the archive by hand.
+  const context = await browser.newContext({ viewport: { width: 2560, height: 1080 }, ignoreHTTPSErrors: true, timezoneId: 'Europe/Rome' });
+  const seenAll = [];
+  const visit = async (time, where) => {
+    for (const old of context.pages()) await old.close();
+    const { page, seen } = await openPage(browser, { context });
+    seenAll.push(seen);
+    await page.clock.install({ time: new Date(time) });
+    await page.goto(`${BASE}?demo${where}`);
+    return page;
+  };
+  const ITALIAN = 'e2e4-e7e5-g1f3-b8c6-f1c4';
+  const ready = (page) => settles(async () => (await entry(page).getAttribute('data-ready').catch(() => '')) === 'true', 15000);
+  const lineOf = async (page) => (await shelfOf(page, 'demo'))?.progress.white[ITALIAN.replaceAll('-', ' ')];
+  const dayOf = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000;
+
+  // The first evening: nothing is mine yet.
+  let page = await visit('2027-05-10T21:30:00+02:00', '#/aperture');
+  await ready(page);
+  const free = async () => (await Promise.all(['white', 'e4', 'd4'].map((id) => entry(page).locator(`[data-slot="${id}"]`).getAttribute('data-course')))).join('|');
+  check('three places, all free, and nothing to review', (await free()) === '||' && (await entry(page).locator('[data-due]').count()) === 0, await free());
+  await entry(page).locator('[data-starter="Italian Game"]').click();
+  await settles(async () => (await hash(page)) === `#/aperture/impara/bianco/${ITALIAN}`, 9000);
+  await settles(async () => (await course(page).getAttribute('data-steps').catch(() => '')) !== null && (await course(page).locator('[data-start]').count()) === 1, 12000);
+  await course(page).locator('[data-start]').click();
+  await settles(async () => (await studyIs(page, 'phase').catch(() => '')) === 'watch', 12000);
+  await studying(page).getByRole('button', { name: 'Tocca a me' }).click();
+  await settles(async () => (await hash(page)) === `#/aperture/impara/bianco/${ITALIAN}/mosse` && (await studyIs(page, 'phase')) === 'play', 9000);
+  await playLine(page);
+  check('the first evening: the line is played to the end', await settles(async () => (await studyIs(page, 'phase')) === 'done', 9000), await studyIs(page, 'phase'));
+  await settles(async () => (await lineOf(page))?.tries === 1, 6000);
+  const born = await lineOf(page);
+  check('…and it comes back tomorrow: one try, the day after in the calendar', born?.tries === 1 && born.due === dayOf('2027-05-10') + 1, JSON.stringify(born && { ...born, due: born.due - dayOf('2027-05-10') }));
+  await to(page, '#/aperture');
+  await ready(page);
+  check('the same evening nothing is to review yet', (await entry(page).locator('[data-due]').count()) === 0);
+
+  // The morning after: the line is back, in Aperture and in Allenati.
+  page = await visit('2027-05-11T08:10:00+02:00', '#/aperture');
+  await ready(page);
+  check('the day after: the place is still taken', (await entry(page).locator('[data-slot="white"]').getAttribute('data-course')) === 'Italian Game');
+  check('…and one line comes back today', (await entry(page).locator('[data-due]').getAttribute('data-due').catch(() => '')) === '1');
+  await to(page, '#/allenati');
+  check('Allenati proposes it with the errors', await settles(async () => (await page.locator('.ways a[data-lines]').getAttribute('data-lines').catch(() => '')) === '1', 12000), await page.locator('.ways').innerText().catch(() => ''));
+  await page.locator('.ways a[data-lines]').click();
+  check('…and leads to the review of that line', await settles(async () => (await hash(page)) === '#/aperture/ripasso' && (await studyIs(page, 'line').catch(() => '')) === ITALIAN, 12000), `${await hash(page)} ${await studyIs(page, 'line').catch(() => '')}`);
+  await playLine(page);
+  await settles(async () => (await studyIs(page, 'phase')) === 'done', 9000);
+  await studying(page).getByRole('button', { name: 'Fine' }).click();
+  check('the first review ends, and says so', await says(page, 'Una linea ripassata.'));
+  const after = await lineOf(page);
+  check('the line moved on: two tries, and it comes back later than tomorrow', after?.tries === 2 && after.level === born.level + 1 && after.due > dayOf('2027-05-11') + 1, JSON.stringify(after && { ...after, due: after.due - dayOf('2027-05-11') }));
+  await to(page, '#/aperture');
+  await ready(page);
+  check('…and today nothing is left to review', (await entry(page).locator('[data-due]').count()) === 0);
+  const requests = seenAll.flatMap((seen) => seen.requests);
+  check('nothing left the browser', requests.every((url) => url.startsWith(BASE) || url.startsWith('data:') || url.startsWith('blob:')), requests.filter((url) => !url.startsWith(BASE) && !/^(data|blob):/.test(url)).slice(0, 3).join(' '));
+  check('no errors in the console', seenAll.every((seen) => problems(seen).length === 0), seenAll.flatMap((seen) => problems(seen)).join(' | '));
+  await context.close();
+});
+
 await group('A step without content is not there, and the count follows', async () => {
   const { page, seen } = await browse();
   const stepsAt = async (where) => {
@@ -596,8 +658,8 @@ await group('Esplora: boards to look at', async () => {
   await type(page, '1. e4 c5');
   check('the moves, in Italian notation too', (await families(page)).includes('Sicilian Defense') && ((await type(page, '1. d4 Cf6 2. c4 g6')), (await families(page)).includes("King's Indian Defense")), (await families(page)).join(' | '));
   await type(page, 'zzzz');
-  check('nothing found: it says so, with a way back', (await families(page)).length === 0 && (await exploring(page).getByRole('button', { name: 'Azzera' }).count()) >= 1);
-  await exploring(page).getByRole('button', { name: 'Azzera' }).last().click();
+  check('nothing found: it says so, with a way back', (await families(page)).length === 0 && (await exploring(page).getByRole('button', { name: 'Togli i filtri' }).count()) === 1);
+  await exploring(page).getByRole('button', { name: 'Togli i filtri' }).click();
   await exploring(page).getByRole('button', { name: '1. e4', exact: true }).click();
   await settles(async () => (await families(page)).includes('Sicilian Defense'));
 
@@ -909,7 +971,8 @@ await group('429 and no network in Aperture', async () => {
   fake.once(/GET \/lichess/, { status: 429 });
   await to(page, '#/aperture/bianco');
   await settles(async () => (await hash(page)) === '#/aperture/bianco');
-  check('429: the columns say Lichess asks for a minute', await settles(async () => (await state(page, 'level')) === 'rate' && (await head(page, 'level')).includes('Troppe richieste: riprovo tra un minuto'), 8000), await head(page, 'level'));
+  check('429: the columns say Lichess asks for a minute', await settles(async () => (await state(page, 'level')) === 'rate' && (await head(page, 'level')).includes('In pausa'), 8000), await head(page, 'level'));
+  check('429: and why is said once, where the moves would be', await says(page, 'Troppe richieste: Lichess chiede una pausa di un minuto. Poi i conti arrivano da soli.'));
   check('429: every column waits, none is asked meanwhile', await settles(async () => (await state(page, 'masters')) === 'rate' && (await state(page, 'mine')) === 'rate'), `${await state(page, 'masters')} ${await state(page, 'mine')}`);
   await page.screenshot({ path: `${SHOTS}/aperture-429.png` });
   const during = () => fake.log.filter((entry) => !/stream/.test(entry.path)).length;

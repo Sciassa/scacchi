@@ -70,7 +70,7 @@
 
 {#snippet side(player: Player, color: 'white' | 'black')}
   <span class={['side', { turn: !over && toMove === color }]}>
-    <span class="name" title={fullName(player.name)}>{familyName(player.name)}</span>
+    <span class="name" data-name title={fullName(player.name)}>{familyName(player.name)}</span>
     {#if player.rating}<span class="rating soft narrow">{player.rating}</span>{/if}
     {#if game && over}
       <b class="time wide">{scoreOf(game.result, color)}</b>
@@ -153,9 +153,11 @@
   .rating {
     flex: none;
   }
+  /* Pushed to the far side; beside a name cut short it still keeps its distance from the rating. */
   .time {
     flex: none;
     margin-left: auto;
+    padding-left: 0.45rem;
     font-size: max(13px, 0.74rem);
     font-variant-numeric: tabular-nums;
     font-weight: 620;

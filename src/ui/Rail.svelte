@@ -115,7 +115,7 @@
       Schermo intero
     </button>
     {#if auth.me}
-      <button type="button" class="account" disabled={auth.leaving} onclick={askLogout} aria-live="polite" title="Esci da Lichess">
+      <button type="button" class="account" data-name disabled={auth.leaving} onclick={askLogout} aria-live="polite" title="{auth.me.username}: esci da Lichess">
         <Icon name="user-circle" active={leaving || auth.leaving} />
         <span>{auth.leaving ? 'Esco…' : leaving ? 'Esci?' : auth.me.username}</span>
       </button>
@@ -185,6 +185,12 @@
   .live.turn {
     font-weight: 700;
   }
+  /* On a laptop the bar is narrower and its words are already at their smallest: «Tocca a te» keeps air at its sides. */
+  @media (max-width: 1700px) {
+    .live {
+      font-stretch: 88%;
+    }
+  }
   /* The dot sits on the corner of the icon, where a glance finds it. */
   .playing::after,
   .due::after {
@@ -211,6 +217,34 @@
     max-width: 100%;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /*
+   * A low window (a laptop with the bars of the browser): the bar keeps every entry and its
+   * label, and the air between them gives way. Lower still, it scrolls rather than cut the last one.
+   */
+  @media (max-height: 640px) {
+    nav {
+      padding-block: 0.6rem;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    a,
+    .off,
+    button {
+      padding: 0.48rem 0 0.4rem;
+    }
+  }
+  @media (max-height: 540px) {
+    nav {
+      padding-block: 0.3rem;
+    }
+    a,
+    .off,
+    button {
+      gap: 0.1rem;
+      padding: 0.3rem 0 0.26rem;
+    }
   }
 
   /* Narrow windows: the bar lies at the bottom and keeps only the sections. */

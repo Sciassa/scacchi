@@ -63,13 +63,18 @@
 </script>
 
 <button type="button" class={[quiet || inline ? 'quiet again' : main ? 'b primary main' : 'b', 'retry', { inline }]} disabled={busy || trying || left > 0} onclick={press}>
-  <Icon name="arrow-clockwise" />{busy || trying ? 'Riprovo…' : left > 0 ? `Riprova tra ${clock(left)}` : label}
+  <Icon name="arrow-clockwise" />{#if busy || trying}Riprovo…{:else if left > 0}<span>Riprova tra {#each clock(left) as c, i (i)}<span class={{ d: c !== ':' }}>{c}</span>{/each}</span>{:else}{label}{/if}
 </button>
 
 <style>
-  /* The time left changes every second: digits of one width, so that nothing beside it moves. */
-  .retry {
-    font-variant-numeric: tabular-nums;
+  /*
+   * The time left changes every second. The digits stay the plain ones of the rest of the app
+   * (the tabular zero of this face is slashed), each in a place of one width, so that nothing beside it moves.
+   */
+  .d {
+    display: inline-block;
+    width: 0.64em;
+    text-align: center;
   }
   .again {
     color: var(--ink);

@@ -194,6 +194,13 @@ export const fold = (text: string): string =>
 /** The name of a line as it is shown: the Italian one where there is one. */
 export const variationName = (opening: Opening): string => (opening.variation === '' ? 'Linea principale' : italianVariation(opening.variation));
 
+/**
+ * The name of a line in the list of its family. Lichess gives the family's own name to more than
+ * one line (1. e4 c5, then 1. e4 c5 2. Nf3…): past the root, each says how far it goes.
+ */
+export const lineName = (opening: Opening, root: Opening): string =>
+  opening.variation === '' && opening !== root && opening.sans.length > 0 ? `Linea principale, fino a ${movesText(opening.sans, opening.sans.length - 1)}` : variationName(opening);
+
 /* ---------- finding ---------- */
 
 export type Side = 'both' | Color;

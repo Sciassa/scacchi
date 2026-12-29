@@ -6,6 +6,7 @@
    * Lichess; "Ti stacchi qui" compares two of those counts and says no more.
    * Reached from the card of an opening in the catalogue, and it leads back there.
    */
+  import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { untrack } from 'svelte';
 
@@ -106,7 +107,8 @@
       case 'empty':
         return 'Nessuna partita qui';
       case 'rate':
-        return 'Troppe richieste: riprovo tra un minuto';
+        // All three wait for the same minute: it is said once, where the moves would be.
+        return paused ? 'In pausa' : 'Troppe richieste: riprovo tra un minuto';
       case 'offline':
         return 'Senza rete: riprovo da solo';
       case 'closed':
@@ -116,6 +118,7 @@
     }
   }
   const failed = $derived(SOURCES.some((source) => ways[source].state === 'failed'));
+  const paused = $derived(SOURCES.every((source) => ways[source].state === 'rate'));
   const asking = $derived(SOURCES.some((source) => ways[source].state === 'loading'));
 
   interface Cell {
@@ -175,13 +178,18 @@
     void openCatalogue().catch(() => {});
     void openShelf();
   });
-  const english = $derived(ways.opening?.name ?? '');
-  const openingName = $derived(english ? italianOf(english) : '');
   /** The named opening these moves have reached, as the catalogue knows it: its card is where the way back leads. */
   const named = $derived.by(() => {
     const book = library.catalogue;
     return book && path.length > 0 ? deepest(book, keysOfLine(path)) : null;
   });
+  /*
+   * The name is the one Lichess answers with; until it answers (a pause, no network) it is the
+   * one of the catalogue, which is the same list of names: an opening that has a name is never
+   * called nameless because nobody could be asked.
+   */
+  const english = $derived(ways.opening?.name ?? named?.name ?? '');
+  const openingName = $derived(english ? italianOf(english) : '');
   /** The lines I study with this colour, as their moves. */
   const myLines = $derived.by(() => {
     const now = shelves.now;
@@ -237,7 +245,7 @@
   in:zoneIn
   out:zoneOut
 >
-  <div class="cols">
+  <div class="cols" {@attach more}>
     <div class="near">
       <Segmented
         label="Con quale colore giochi"
@@ -337,7 +345,7 @@
           </div>
         {/each}
       </div>
-      <div class="rows" role="rowgroup">
+      <div class="rows" role="rowgroup" {@attach more}>
         {#each table as { row, cells } (row.uci)}
           <div class={['row', { off: here?.uci === row.uci }]} role="row" data-uci={row.uci}>
             <a class="move narrow" role="rowheader" href={hrefOf([...path, row.uci])}>
@@ -371,6 +379,8 @@
         {/each}
         {#if rows.length === 0 && SOURCES.every((source) => ways[source].state === 'empty')}
           <p class="soft nothing">Da qui Lichess non ha partite: né tue, né del tuo livello, né dei maestri.</p>
+        {:else if rows.length === 0 && paused}
+          <p class="soft nothing" role="status">Troppe richieste: Lichess chiede una pausa di un minuto. Poi i conti arrivano da soli.</p>
         {/if}
       </div>
       <p class="soft legend">
@@ -525,7 +535,10 @@
     grid-template-columns: var(--move) repeat(3, minmax(0, 1fr));
     gap: 0 clamp(0.8rem, 2.4cqw, 2.4rem);
   }
+  /* Two rows shared by the three columns: a name on two lines does not push its own count lower than the others. */
   .head {
+    grid-template-rows: auto auto;
+    align-content: start;
     align-items: start;
     min-height: 4.4rem;
     padding: var(--s2) 0 var(--s3);
@@ -534,16 +547,25 @@
     grid-column: 2;
   }
   .col {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
     gap: 0.1rem;
     min-width: 0;
   }
   .col b {
-    font-size: clamp(1.2rem, 2.6cqw, 1.75rem);
+    /* «I maestri» stays on one line in the narrowest column; «Il mio livello» breaks after «mio». */
+    font-size: clamp(1.05rem, 2.6cqw, 1.75rem);
+    text-wrap: balance;
     font-weight: 700;
     font-stretch: 108%;
     line-height: 1.1;
+  }
+  /* A laptop: three narrow columns, and «I maestri» stays on one line. */
+  @container (max-width: 62rem) {
+    .col b {
+      font-size: 1rem;
+    }
   }
   .col span {
     font-size: max(13px, 0.9rem);
@@ -650,13 +672,16 @@
   .ends .l {
     background: #1c1d1b;
   }
+  /* As tall in every column: mine is a button, and a taller cell would lift its number above the others'. */
   .count {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.6rem;
     font-size: max(13px, 0.86rem);
     line-height: 1.2;
     white-space: nowrap;
   }
   button.count {
-    min-height: 1.6rem;
     color: var(--ink);
     text-decoration: underline;
     text-decoration-color: var(--soft);

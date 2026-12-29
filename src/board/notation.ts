@@ -37,9 +37,9 @@ export function toItalian(san: string): string {
   return san.replace(/[NBRQK]/g, (c) => LETTERS[c] ?? c);
 }
 
-/** "10. " for White's tenth move, "10… " for Black's. Ply counts from 1. */
+/** "10. " for White's tenth move, "10…" for Black's, as the texts of the openings write it ("3…Cf6"). Ply counts from 1. */
 export function moveNumber(ply: number): string {
-  return `${Math.ceil(ply / 2)}${ply % 2 === 1 ? '.' : '…'} `;
+  return `${Math.ceil(ply / 2)}${ply % 2 === 1 ? '. ' : '…'}`;
 }
 
 /** A sentence a screen reader can say: "cavallo prende b5, scacco". */

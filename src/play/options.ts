@@ -167,6 +167,8 @@ export interface Choices {
   level: number;
   /** Username of the friend challenged last. */
   friend: string;
+  /** The account that named that friend ('' before anyone logged in): another account in this browser does not see it. */
+  owner: string;
   /** The friend or the computer, whichever was chosen last: who is played when a stranger cannot be. */
   other: Exclude<Opponent['id'], 'random'>;
 }
@@ -177,8 +179,18 @@ export const DEFAULT_CHOICES: Readonly<Choices> = {
   rated: true,
   level: 1,
   friend: '',
+  owner: '',
   other: 'computer',
 };
+
+/**
+ * The choices as this account may see them: the friend named by another account of this browser
+ * is forgotten, everything else (the clock, the level) is of the browser and stays.
+ */
+export function choicesFor(choices: Choices, account: string): Choices {
+  const others = choices.owner !== '' && choices.owner !== account;
+  return { ...choices, friend: others ? '' : choices.friend, opponent: others && choices.opponent === 'friend' ? DEFAULT_CHOICES.opponent : choices.opponent, owner: account };
+}
 
 /** A Lichess username: letters, digits, dash and underscore. */
 export const isUsername = (name: string): boolean => /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,29}$/.test(name);
@@ -193,6 +205,7 @@ export function sanitizeChoices(value: unknown): Choices {
     rated: typeof raw.rated === 'boolean' ? raw.rated : DEFAULT_CHOICES.rated,
     level: Number.isInteger(level) && level >= 1 && level <= 8 ? level : DEFAULT_CHOICES.level,
     friend: typeof raw.friend === 'string' && isUsername(raw.friend) ? raw.friend : '',
+    owner: typeof raw.owner === 'string' && raw.owner.length <= 40 ? raw.owner : '',
     other: raw.other === 'friend' || raw.other === 'computer' ? raw.other : raw.opponent === 'friend' ? 'friend' : DEFAULT_CHOICES.other,
   };
 }

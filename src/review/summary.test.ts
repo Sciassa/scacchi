@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import recorded from '../demo/sample/games.json';
 import { readGame, type Entry, type StoredGame } from './game';
 import { judgmentAt, moments } from './reading';
-import { converted, decisive, exerciseOf, headlineOf, MAX_BAD, MAX_GOOD, missedChance, phasesOf, summaryOf } from './summary';
+import { converted, decisive, errorLine, exerciseOf, headlineOf, MAX_BAD, MAX_GOOD, missedChance, phasesOf, summaryOf } from './summary';
 
 interface RawEntry { eval?: number; mate?: number; best?: string }
 const RAW = (recorded as unknown as Record<string, unknown>[]).map((game) => JSON.parse(JSON.stringify(game).replaceAll('@me', 'tu')) as { id: string; analysis: RawEntry[]; moves: string; division: { middle?: number; end?: number }; opening?: { ply: number } });
@@ -80,6 +80,9 @@ describe('the summary of a game', () => {
         expect(phase.errors).toEqual(slips.filter((ply) => lostIn(raw, ply)! >= 10));
         for (const point of phase.bad) {
           expect(slips).toContain(point.ply);
+          // Never the same thing before and after the comma: a line that says nothing.
+          const [, was, then] = /: (.+), dopo (.+)\.$/.exec(point.text) ?? [];
+          if (was && then) expect(was.replace(/^(la partita )?er[ai] /, '')).not.toBe(then.replace(/^er[ai] /, ''));
           shown.add(point.ply!);
           lines++;
         }
@@ -106,6 +109,15 @@ describe('the summary of a game', () => {
       expect(summary.headline).not.toMatch(/undefined|null|NaN/);
     }
     expect(lines).toBeGreaterThan(200);
+  });
+
+  it('a move that leaves a level game level says what it cost, not «pari» twice', () => {
+    // White gives up 80 centipawns inside the band that reads as level.
+    const level = valued(game('demo0002'), [40, 40, -40, -40], { me: 'white' });
+    const played = { ...level, analysis: level.analysis!.map((entry, i) => (i === 2 ? { cp: -40, best: 'g1f3', line: ['Cf3'] } : entry)) };
+    const judgment = judgmentAt(played, 2);
+    expect(judgment).not.toBeNull();
+    expect(errorLine(played, judgment!)).toMatch(/: la partita era pari, dopo lo era ancora, ma hai ceduto un po’ di terreno\.$/);
   });
 
   it('counts the same thing the review walks through: «Primo momento» goes to errors the columns list', () => {

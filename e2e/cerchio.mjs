@@ -597,6 +597,67 @@ await group('My data in the demo', async () => {
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
+await group('Two accounts in one browser do not mix', async () => {
+  const ITALIAN = '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4';
+  const leave = async (page) => {
+    await page.locator('nav .account').click();
+    await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?');
+    await page.locator('nav .account').click();
+    await settles(async () => (await page.locator('.go .b.main').innerText()) === 'Accedi con Lichess', 8000);
+  };
+  const enter = async (page, name) => {
+    await page.locator('.go .b.main').click();
+    await settles(async () => (await page.locator('nav .account').innerText().catch(() => '')).includes(name), 8000);
+    await settles(() => fake.open('event').length === 1, 5000);
+  };
+  const place = (page) => page.locator('.zone.right.yours .slot[data-slot="white"]').getAttribute('data-course');
+  const first = { ...fake.account };
+  const { page, seen } = await openPage(browser);
+  try {
+    // The first: games in the archive, an opening in its place, a friend named in Gioca.
+    await login(page, fake, BASE);
+    await page.getByRole('radio', { name: /Un amico/ }).click();
+    await page.locator('input.friend').fill('amica');
+    await to(page, '#/rivedi');
+    check('the first account: its games are in its archive', await settles(async () => (await stored(page, 'tester', 'games')).length >= 30, 30_000), String((await stored(page, 'tester', 'games')).length));
+    await to(page, ITALIAN);
+    await page.getByRole('button', { name: 'Mettila tra le tue aperture' }).click();
+    await to(page, '#/aperture');
+    check('the first account: the opening is in its place', await settles(async () => (await place(page)) === 'Italian Game', 8000), String(await place(page)));
+    const held = (await stored(page, 'tester', 'games')).length;
+
+    // The second, new on Lichess: nothing of the first is shown, anywhere.
+    await to(page, '#/gioca');
+    await leave(page);
+    fake.account.id = 'altra';
+    fake.account.username = 'Altra';
+    fake.useSample({ games: 0 });
+    await enter(page, 'Altra');
+    await page.getByRole('radio', { name: /Un amico/ }).click();
+    check('the second account: the friend of the first is not suggested', (await page.locator('input.friend').inputValue()) === '', await page.locator('input.friend').inputValue());
+    await to(page, '#/rivedi');
+    check('the second account: no games, and the screen says what to do', await settles(() => says(page, 'Ancora nessuna partita'), 12_000));
+    check('the second account: an archive of its own, empty', (await stored(page, 'altra', 'games')).length === 0);
+    await to(page, '#/aperture');
+    check('the second account: its three places are empty', await settles(async () => (await place(page)) === '', 8000), String(await place(page)));
+    await to(page, '#/allenati/errori');
+    check('the second account: no exercises of the first', (await settles(() => says(page, 'Niente da fare, per ora'), 8000)) && (await stored(page, 'altra', 'exercises')).length === 0);
+
+    // Back to the first: everything is where it was.
+    await to(page, '#/gioca');
+    await leave(page);
+    Object.assign(fake.account, first);
+    fake.useSample();
+    await enter(page, first.username);
+    await to(page, '#/aperture');
+    check('the first account again: its opening is still in its place', await settles(async () => (await place(page)) === 'Italian Game', 8000), String(await place(page)));
+    check('the first account again: its archive is whole', (await stored(page, 'tester', 'games')).length >= held, `${(await stored(page, 'tester', 'games')).length} ${held}`);
+    check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  } finally {
+    Object.assign(fake.account, first);
+  }
+});
+
 await browser.close();
 await app.close();
 await fake.close();

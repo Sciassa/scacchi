@@ -6,6 +6,8 @@
    * real game starts the section is closed and the engine with it, and
    * afterwards the game to try is found where it was.
    */
+  import { follow } from '../../ui/follow';
+  import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { tick, untrack } from 'svelte';
 
@@ -154,7 +156,7 @@
   </div>
 
   {#if sans.length > 0}
-    <ol class="moves narrow" bind:this={list} aria-label="Le mosse fin qui">
+    <ol class="moves narrow" bind:this={list} aria-label="Le mosse fin qui" data-end {@attach more} {@attach follow}>
       {#each sans as san, i (i)}
         <li class={{ old: i < startSans.length }}>{#if i % 2 === 0}<span class="n">{moveNumber(i + 1)}</span>{/if}{toItalian(san)}</li>
       {/each}
@@ -168,13 +170,13 @@
     align-items: flex-start;
     gap: var(--s4);
   }
+  /* The fifth step of a course: its heading stands where the headings of the other four stand (`Study.svelte`). */
   header {
-    margin-top: var(--s4);
+    margin-top: var(--s5);
   }
   header p {
     max-width: 46ch;
-    font-size: 1.08rem;
-    line-height: 1.4;
+    font-size: 1.1rem;
     text-wrap: pretty;
   }
   .big {
@@ -184,6 +186,12 @@
     font-stretch: 118%;
     line-height: 1.04;
     letter-spacing: -0.03em;
+  }
+  /* A zone as narrow as the one where the other steps close up. */
+  @container (max-width: 52rem) {
+    header {
+      margin-top: var(--s2);
+    }
   }
   .say {
     min-height: 1.4em;
@@ -214,6 +222,10 @@
     flex-direction: column;
     gap: var(--s2);
     max-width: 100%;
+  }
+  /* «Principiante» is a long word for a third of the usual width. */
+  .level :global(.seg) {
+    width: 25rem;
   }
   .moves {
     display: flex;

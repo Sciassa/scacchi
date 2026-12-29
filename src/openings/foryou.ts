@@ -90,12 +90,12 @@ const gamesWord = (n: number): string => (n === 1 ? '1 partita' : `${n} partite`
 /** My games with an opening, in words. Under three: the count, and nothing more. */
 export function mineSentence(record: Record3 | undefined): string {
   if (!record || record.games === 0) return 'Nelle tue partite non c’è ancora.';
-  if (record.games < FEW) return `Nelle tue partite: ${record.games}. Troppo poche per dire come ti va.`;
-  return `Nelle tue partite: ${record.games}. ${capital(wld(record))}.`;
+  // Never «…: 2. Troppo poche»: under a line of moves a count followed by a full stop reads as a move number.
+  if (record.games < FEW) return record.games === 1 ? 'Nelle tue partite c’è 1 volta: troppo poco per dire come ti va.' : `Nelle tue partite c’è ${record.games} volte: troppo poche per dire come ti va.`;
+  return `Nelle tue partite c’è ${record.games} volte: ${wld(record)}.`;
 }
 
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export type Why = 'weak' | 'against' | 'near';
 

@@ -452,7 +452,7 @@ await group('Without the network', async () => {
   const id = longest();
   await mine.context.setOffline(true);
   fake.cut('event');
-  await settles(() => mine.page.getByText('Torna disponibile').first().isVisible(), 20_000).catch(() => false);
+  await settles(() => mine.page.locator('.zone.closed[data-closed="unknown"]').first().isVisible(), 20_000).catch(() => false);
   await to(mine.page, `#/rivedi/${id}`);
   await sleep(2500);
   check('with an account and no network: no engine, because a game might be going on', engines(mine.page) === 0 && (await order(mine.page)).length === 0, `${engines(mine.page)} ${(await order(mine.page)).join(' ')}`);
@@ -559,7 +559,7 @@ await group('After an error: what to play, how it is punished, another move, try
   check('the second board offers both: what to play, and how it is punished', await settles(async () => /Cosa giocare/.test(await right(page)) && /Come ti punisce/.test(await right(page)), 120_000), await right(page));
   check('whose the second line is: said in words', (await words(page)).includes('«Come ti punisce» è di Stockfish.'), await words(page));
   await page.locator('.zone.right.review [role=radio]', { hasText: 'Come ti punisce' }).click();
-  check('the punishment begins with the move of the other side', await settles(async () => /27… \S+/.test((await page.locator('.zone.right.review .moves').innerText()).replace(/\s+/g, ' ')), 4000), await right(page));
+  check('the punishment begins with the move of the other side', await settles(async () => /27…\S+/.test((await page.locator('.zone.right.review .moves').innerText()).replace(/\s+/g, ' ')), 4000), await right(page));
   await page.screenshot({ path: `${SHOTS}/motore-punisce.png` });
   // The labels are still on their way, or done: either way wait, so that the counts below are of what is asked by hand.
   await finished(page, LABELS, 180_000);
@@ -572,7 +572,7 @@ await group('After an error: what to play, how it is punished, another move, try
   check('another move: Stockfish looks at it, with one engine', await settles(async () => /Stockfish guarda la tua mossa\./.test(await words(page)) || /C’è di meglio/.test(await words(page))), await words(page));
   check('it has better, and says by how much', await settles(async () => /C’è di meglio/.test(await words(page)), 40_000) && /perde più di 2 punti di probabilità di vittoria/.test(await words(page)), await words(page));
   check('one engine at most answered', engines(page) <= 1, String(engines(page)));
-  check('the second board shows how Stockfish answers', /Come risponde Stockfish/.test(await right(page)) && /27… hxg6/.test((await right(page)).replace(/\s+/g, ' ')), await right(page));
+  check('the second board shows how Stockfish answers', /Come risponde Stockfish/.test(await right(page)) && /27…hxg6/.test((await right(page)).replace(/\s+/g, ' ')), await right(page));
   check('never "wrong"', !/sbagliat/i.test(await words(page)));
   await clickMove(page, 'g6', 'f5');
   check('the move of Lichess is La migliore', await settles(async () => (await page.locator('.judged h2').innerText().catch(() => '')) === 'La migliore'), await words(page));
@@ -587,7 +587,7 @@ await group('After an error: what to play, how it is punished, another move, try
   await clickMove(page, 'g8', 'h8');
   check('a move of the other side is played', await settles(async () => (await value.getAttribute('data-trial')) === '1'));
   check('the evaluation follows it', await settles(async () => !(await value.evaluate((el) => el.classList.contains('dim'))) && (await value.innerText()).trim() !== first && (await value.innerText()).trim() !== '…', 30_000), `${first} -> ${await value.innerText()}`);
-  check('the moves tried are written, and the line of Stockfish is beside', /27… Rh8/.test(await words(page)) && /Stockfish giocherebbe/.test(await right(page)), `${await words(page)} | ${await right(page)}`);
+  check('the moves tried are written, and the line of Stockfish is beside', /27…Rh8/.test(await words(page)) && /Stockfish giocherebbe/.test(await right(page)), `${await words(page)} | ${await right(page)}`);
   await page.screenshot({ path: `${SHOTS}/motore-prova-qui.png` });
   await page.keyboard.press('Escape');
   check('one gesture goes back to the game, on the same move', (await settles(async () => /Errore grave/.test(await words(page)))) && (await hash(page)) === `#/rivedi/${LABELS}/53`, await hash(page));

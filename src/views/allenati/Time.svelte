@@ -16,6 +16,7 @@
   import { ENOUGH_GAMES, PHASE_NAME, timeSentences, type Ref, type TimeReport } from '../../train/time';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
+  import { more } from '../../ui/more';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
@@ -101,14 +102,14 @@
 
 <section class="zone right time" aria-label="Dove perdo tempo" data-time={report ? (report.missing > 0 ? 'few' : 'ready') : 'loading'} in:zoneIn out:zoneOut>
   <div class={['cols', { picked: chosen !== null }]}>
-  <div class="questions">
+  <div class="questions" {@attach more}>
     <a class="quiet back" href={hrefFor('allenati')}><Icon name="arrow-left" />Allenati</a>
     {#if !report}
       <p class="soft">Conto i tempi delle tue partite…</p>
     {:else if report.missing > 0}
       <h2 class="big">Servono {ENOUGH_GAMES} partite analizzate.</h2>
       <p class="then">
-        {report.games === 0 ? 'Per ora non ce n’è nessuna' : report.games === 1 ? 'Per ora ce n’è una' : `Per ora ce ne sono ${report.games}`}: ne {report.missing === 1 ? 'manca 1' : `mancano ${report.missing}`}. Con meno partite i conti direbbero poco.
+        {#if report.games === 0}Per ora non ce n’è nessuna.{:else}{report.games === 1 ? 'Per ora ce n’è una' : `Per ora ce ne sono ${report.games}`}: ne {report.missing === 1 ? 'manca 1' : `mancano ${report.missing}`}.{/if} Con meno partite i conti direbbero poco.
       </p>
       <a class="b primary" href={hrefFor('rivedi')}><Icon name="binoculars" />Apri le partite in Rivedi</a>
     {:else if said}
@@ -174,10 +175,10 @@
         <button type="button" class="quiet back three" onclick={() => (chosen = null)}><Icon name="arrow-left" />Le tre domande</button>
         <h3 class="ask">{chosen.title}</h3>
         <p class="soft">{rows.length === 1 ? 'Una voce' : `${rows.length} voci`}: aprine una per rivederla.</p>
-        <nav aria-label={chosen.title}>
+        <nav aria-label={chosen.title} {@attach more}>
           {#each rows as row (row.ref.gameId + ':' + (row.ref.ply ?? ''))}
             <a href={row.href} class={{ on: row.ref === pointed }} onpointerenter={() => (pointed = row.ref)} onfocus={() => (pointed = row.ref)}>
-              <span class="who" title={row.opponent}>{row.opponent}</span>
+              <span class="who" data-name title={row.opponent}>{row.opponent}</span>
               {#if row.move}<span class="narrow">{row.move}</span>{/if}
               <span class="soft">{when(row.game.at)}</span>
             </a>
@@ -199,15 +200,36 @@
     min-width: 0;
     min-height: 0;
   }
+  /*
+   * The way back stays at the top, where the other screens of Allenati have it; the rest sits in
+   * the middle of what is left when it fits, and in a low window starts from the top and scrolls
+   * (auto margins give way to the content: never centred and cut).
+   */
   .questions {
     display: flex;
     flex: 0 1 31rem;
     flex-direction: column;
-    justify-content: center;
     gap: clamp(0.9rem, 2.6vh, 2rem);
     min-width: min(100%, 19rem);
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
+  }
+  .questions > :global(*) {
+    flex: none;
   }
   .back {
+    align-self: flex-start;
+  }
+  .questions > :global(.back + *) {
+    margin-top: auto;
+  }
+  .questions > :global(:last-child) {
+    margin-bottom: auto;
+  }
+  /* An action is as wide as its words, not as the column. */
+  .questions > a.b {
     align-self: flex-start;
   }
   .over {

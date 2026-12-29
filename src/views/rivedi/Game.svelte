@@ -13,6 +13,7 @@
    * phase by phase (`review/summary.ts`). Everything is told from my side.
    * Who judged is said once, small. See the skill `analisi`.
    */
+  import { more } from '../../ui/more';
   import { Chess } from 'chessops/chess';
   import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
   import { makeSan, parseSan } from 'chessops/san';
@@ -665,7 +666,7 @@
     <p class={['say soft asking', { now: attempts > 0 }]} role="status">Chiedo la partita a Lichess…</p>
     <Waiting purpose="review" what="la partita" onretry={() => attempts++} name="game" />
   {:else if game && said && mine && theirs}
-    <div class="words" aria-live="polite">
+    <div class="words" aria-live="polite" {@attach more}>
       {#if trial}
         <h2 class={['wide value', { dim: trial.thinking }]} data-trial={trial.sans.length}>{trial.over ? (trial.over.startsWith('Scacco') ? '#' : '0,0') : trialValue ? signedEval(seenBy(trialValue, game.me)) : '…'}</h2>
         <p class="say" role="status">
@@ -712,7 +713,7 @@
       {:else if ply < 0}
         <h2 class="headline wide">{said.headline}</h2>
         <p class="say">
-          {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}&nbsp;<span class="soft">({theirs.rating})</span>{/if}, <span class="wide">{timeLabel(game.clock)}</span>, con il {game.me === 'white' ? 'Bianco' : 'Nero'}.
+          {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}<span class="soft">{` (${theirs.rating})`}</span>{/if}, <span class="wide">{timeLabel(game.clock)}</span>, con il {game.me === 'white' ? 'Bianco' : 'Nero'}.
         </p>
         {#if game.opening}
           <p class="soft opening">
@@ -844,15 +845,13 @@
         «Primo momento» walks through.
       -->
       <h3>Com’è andata, fase per fase</h3>
-      <div class={['phases', { one: recap.phases.length === 1 }]} data-whole={whole} data-settled={settled}>
+      <div class={['phases', { one: recap.phases.length === 1 }]} data-whole={whole} data-settled={settled} {@attach more}>
         {#each recap.phases as phase, i (phase.id)}
           <section class={['phase', { off: !phase.reached }]} aria-label={phase.name} data-phase={phase.id}>
             <h4>{phase.name}</h4>
             <p class="soft span">{phase.reached ? phase.moves : 'non ci siete arrivati'}</p>
             <p class={['wide pct', { dim: !whole || phase.accuracy === null }]}>{whole && phase.accuracy !== null ? percent(phase.accuracy) : '—'}</p>
-            {#if !phase.reached}
-              <p class="soft note">La partita è finita prima.</p>
-            {:else if settled}
+            {#if phase.reached && settled}
               {#if phase.good.length > 0}
                 <ul class="points good">
                   {#each phase.good as point (point.text)}
@@ -985,6 +984,7 @@
   }
   .say b {
     font-weight: 640;
+    overflow-wrap: anywhere;
   }
   .say.after {
     margin-top: var(--s3);
@@ -1305,7 +1305,8 @@
     top: var(--strip-top);
     right: 1.6rem;
     bottom: 1.2vh;
-    left: calc(var(--rail) + 1.2rem);
+    /* Its words begin where the words of the zone above begin (the same side padding as `.zone.left`). */
+    left: calc(var(--rail) + clamp(0.7rem, (var(--bx) - var(--rail)) * 0.07, 2rem));
   }
 
   /*
@@ -1380,9 +1381,9 @@
     .opening {
       display: block;
     }
+    /* Only the space between the words parts it from the name: a margin would become an indent when it begins a line. */
     .opening .quiet {
       display: inline;
-      margin-left: var(--s2);
       white-space: nowrap;
     }
     .opening .quiet :global(.icon) {

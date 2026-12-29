@@ -2,7 +2,7 @@ import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { describe, expect, it } from 'vitest';
 
-import { buildCatalogue, deepest, find, fold, movesOf, movesText, namedAt, positionKey, repliesFrom, rowText, START_KEY, variationName, type RawCatalogue } from './catalogue';
+import { buildCatalogue, deepest, find, fold, movesOf, movesText, namedAt, positionKey, repliesFrom, rowText, START_KEY, lineName, variationName, type RawCatalogue } from './catalogue';
 import raw from './data/catalogue.json';
 import { FAMILIES } from './italian';
 
@@ -126,5 +126,14 @@ describe('the catalogue', () => {
     const najdorf = catalogue.openings.find((opening) => opening.name === 'Sicilian Defense: Najdorf Variation')!;
     expect(variationName(najdorf)).toBe('Variante Najdorf');
     expect(variationName(family('Sicilian Defense').root)).toBe('Linea principale');
+    // Lichess calls more than one line «Sicilian Defense»: in the list each says how far it goes.
+    const sicilian = family('Sicilian Defense');
+    const plain = sicilian.lines.filter((line) => line.variation === '');
+    expect(plain.length).toBeGreaterThan(1);
+    const names = plain.map((line) => lineName(line, sicilian.root));
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toContain('Linea principale');
+    expect(names).toContain('Linea principale, fino a 2. Cf3');
+    expect(lineName(najdorf, sicilian.root)).toBe('Variante Najdorf');
   });
 });

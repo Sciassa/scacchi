@@ -36,7 +36,7 @@ export function lineOf(ucis: readonly string[]): Line | null {
 /** Does `line` begin with `start`? */
 export const startsWith = (line: readonly string[], start: readonly string[]): boolean => start.length <= line.length && start.every((uci, i) => line[i] === uci);
 
-/** The moves of a line as they are read here: "1. e4 e5 2. Cf3". From `from` on: "2… Cc6 3. Ab5". */
+/** The moves of a line as they are read here: "1. e4 e5 2. Cf3". From `from` on: "2…Cc6 3. Ab5". */
 export function movesText(sans: readonly string[], from = 0): string {
   return sans
     .map((san, i) => (i % 2 === 0 || i === from ? `${moveNumber(i + 1)}${toItalian(san)}` : toItalian(san)))

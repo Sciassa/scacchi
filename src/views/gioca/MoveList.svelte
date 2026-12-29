@@ -4,6 +4,8 @@
    * the board stands out: the last one, or the one being looked at again.
    * Each move is a button that shows the position after it.
    */
+  import { follow } from '../../ui/follow';
+  import { more } from '../../ui/more';
   import { tick } from 'svelte';
 
   import { toItalian } from '../../board/notation';
@@ -49,7 +51,7 @@
   {/if}
 {/snippet}
 
-<ol class="moves narrow" aria-label="Mosse" bind:this={list}>
+<ol class="moves narrow" aria-label="Mosse" bind:this={list} {@attach more} {@attach follow}>
   {#each rows as row (row.number)}
     <li>
       <span class="n">{row.number}</span>

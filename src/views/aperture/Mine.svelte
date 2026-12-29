@@ -6,6 +6,7 @@
    * the whole screen: the next step to do. Passing over an opening the large
    * board shows it, and leaving it the board goes back to how it was.
    */
+  import { more } from '../../ui/more';
   import { untrack } from 'svelte';
 
   import { italianFamily } from '../../openings/italian';
@@ -121,7 +122,7 @@
       <div class="places">
         <Segmented label="Quale delle tue tre aperture" options={PLACES} value={shown} onchange={(id) => (chosen = id)} />
       </div>
-      <div class="slots">
+      <div class="slots" {@attach more}>
         {#each places as { slot, mine } (slot)}
           <section class={['slot', { away: slot !== shown }]} aria-label={SLOT_SAID[slot]} data-slot={slot} data-course={mine?.course.name ?? ''}>
             <h3>{SLOT_TITLE[slot]}</h3>
@@ -192,7 +193,8 @@
     gap: var(--s5);
     min-width: 0;
     min-height: 0;
-    container-type: size;
+    /* Named: a place is a container too, and the rules for a narrow or low zone ask this one. */
+    container: mine / size;
   }
   header {
     display: flex;
@@ -231,10 +233,12 @@
     scrollbar-width: thin;
     scrollbar-color: var(--fill-2) transparent;
   }
+  /* A place measures itself: in a narrow one the small board gives way to the words beside it. */
   .slot {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    container-type: inline-size;
   }
   h3 {
     font-size: 1.45rem;
@@ -320,9 +324,10 @@
   }
   .starters a {
     display: grid;
-    grid-template-columns: clamp(4.2rem, 24cqw, 6.8rem) minmax(0, 1fr);
-    gap: var(--s4);
-    align-items: center;
+    grid-template-columns: clamp(3.6rem, 30cqw, 6.8rem) minmax(0, 1fr);
+    gap: clamp(var(--s2), 5cqw, var(--s4));
+    /* The small boards of three columns start on one line, also beside a name of two lines. */
+    align-items: start;
     padding: var(--s3) 0;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
@@ -332,11 +337,20 @@
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
+  /* Fewer words than the board is tall: centred on it. More: both from the top. */
   .words {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 0.2rem;
     min-width: 0;
+    min-height: clamp(3.6rem, 30cqw, 6.8rem);
+  }
+  /* A narrow place: the words are the taller of the two almost everywhere, so all of them start from the top. */
+  @container (max-width: 21rem) {
+    .words {
+      justify-content: flex-start;
+    }
   }
   .words b {
     font-size: 1.15rem;
@@ -390,7 +404,7 @@
   }
 
   /* A narrow zone: one place under the other, the board beside the words. */
-  @container (max-width: 44rem) {
+  @container mine (max-width: 44rem) {
     .places {
       display: block;
     }
@@ -421,7 +435,7 @@
     }
   }
   /* A low zone: less air, a smaller title. */
-  @container (max-height: 40rem) {
+  @container mine (max-height: 40rem) {
     .in {
       gap: var(--s3);
     }

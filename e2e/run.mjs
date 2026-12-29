@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
 
-import { animatedProps, chosenClock, CLOCKS, measureCoords, measureLayout, pickClock, quietly } from './harness.mjs';
+import { animatedProps, chosenClock, CLOCKS, measureCoords, measureLayout, pickClock, quietly, SIZES } from './harness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = join(ROOT, 'e2e', 'shots');
@@ -1070,7 +1070,7 @@ try {
     if (w / h > 1.5) check(`${name} ${w}×${h}: the board takes at least 90% of the height`, seen.board >= h * 0.9, `${Math.round(seen.board)}px`);
   };
   const boards = {};
-  for (const [w, h] of [[2560, 1080], [3440, 1440], [2560, 960], [3440, 1320], [2140, 1080], [1720, 1080], [2290, 1440], [1920, 1080], [1366, 768], [1280, 1080], [800, 900], [390, 844]]) {
+  for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto(`${HOME}#/gioca`);
     await page.reload();

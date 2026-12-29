@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { LABELLED_KINDS } from '../board/kinds';
 import { BOARD_THEMES } from '../store/prefs';
 import { blend, contrast } from './color';
-import { allowedScene, AMBER, AMBER_TEXT, FLOOR, glowFor, INK, isLow, KIND_LIGHT, lampFor, lowGlow, maxGlow, SOFT } from './light';
+import { allowedScene, AMBER, AMBER_TEXT, FLOOR, glowFor, GRAIN, grained, INK, isLow, KIND_LIGHT, lampFor, lowGlow, maxGlow, SOFT } from './light';
+import grain from './grain.png?inline';
 import tokens from './tokens.css?raw';
 
 const token = (name: string): string => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(tokens)![1]!;
@@ -117,5 +118,57 @@ describe('short of time', () => {
   it('still lights the column clearly', () => {
     expect(low.active).toBeGreaterThanOrEqual(0.4);
     expect(low.active).toBeGreaterThan(low.idle);
+  });
+});
+
+describe('the grain over the light', () => {
+  /** The alpha of every dot of `grain.png`: grey with alpha, eight bits, no filter on any row. */
+  const dots = async (): Promise<number[]> => {
+    const png = Uint8Array.from(atob(grain.slice(grain.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+    const word = (at: number): number => new DataView(png.buffer).getUint32(at);
+    const width = word(16);
+    const height = word(20);
+    expect([png[24], png[25]]).toEqual([8, 4]);
+    const data: Uint8Array[] = [];
+    for (let at = 8; at < png.length; at += 12 + word(at)) {
+      if (String.fromCharCode(...png.subarray(at + 4, at + 8)) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + word(at)));
+    }
+    const raw = new Uint8Array(await new Response(new Blob(data as BlobPart[]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+    const out: number[] = [];
+    for (let y = 0; y < height; y++) {
+      expect(raw[y * (1 + width * 2)]).toBe(0);
+      for (let x = 0; x < width; x++) {
+        expect(raw[y * (1 + width * 2) + 1 + x * 2]).toBe(255);
+        out.push(raw[y * (1 + width * 2) + 2 + x * 2]!);
+      }
+    }
+    return out;
+  };
+
+  it('is white, and no dot is stronger than the one the contrast counts', async () => {
+    const all = await dots();
+    expect(all.length).toBe(128 * 128);
+    expect(Math.max(...all) / 255).toBeLessThanOrEqual(GRAIN);
+    // Not a flat veil: every strength is there, in about equal parts.
+    for (const level of [0, 1, 2]) expect(all.filter((a) => a === level).length).toBeGreaterThan(all.length / 4);
+  });
+
+  it('leaves the text at AA on its brightest dot, on the light of every board', () => {
+    const colours = [...BOARD_THEMES.map((t) => t.dark), AMBER, '#ffffff', '#00ff66', '#ff00ff', '#f0e04a'];
+    for (const colour of colours) {
+      const glow = glowFor(colour);
+      expect(contrast(grained(blend(FLOOR, colour, glow.rest)), SOFT), `rest ${colour}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(grained(blend(FLOOR, colour, glow.idle)), SOFT), `idle ${colour}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(grained(blend(FLOOR, colour, glow.active)), INK), `active ${colour}`).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const kind of LABELLED_KINDS) {
+      const rest = lampFor({ type: 'judgement', kind, level: 'rest' }, 0.3);
+      const flash = lampFor({ type: 'judgement', kind, level: 'flash' }, 0.3);
+      expect(contrast(grained(blend(FLOOR, rest.color, rest.opacity)), SOFT), kind).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(grained(blend(FLOOR, flash.color, flash.opacity)), INK), kind).toBeGreaterThanOrEqual(4.5);
+    }
+    const low = lowGlow();
+    expect(contrast(grained(blend(FLOOR, AMBER, low.active)), INK)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(grained(FLOOR), SOFT)).toBeGreaterThanOrEqual(4.5);
   });
 });

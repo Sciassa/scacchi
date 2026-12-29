@@ -5,6 +5,7 @@
    * light as tall as the time left. During a live game nothing here judges a
    * move: the light shows time, and only time (see the fair-play skill).
    */
+  import { more } from '../../ui/more';
   import type { Color } from 'chessops/types';
   import { opposite } from 'chessops/util';
   import { untrack } from 'svelte';
@@ -408,6 +409,8 @@
   {:else}
     <ClockFace ms={left(me)} label="Il tuo tempo" active={toMove === me} low={low(me)} />
 
+    <!-- What is asked of me and what I can ask: with two requests at once in a low window it scrolls, the requests first. -->
+    <div class="asks" {@attach more}>
     <div class="status">
       {#if game.offline}
         <p class="line" role="status"><Icon name="wifi-slash" />Connessione persa, sto riprovando</p>
@@ -484,7 +487,7 @@
       {/if}
     </div>
     {#if chatOpen}
-      <ul class="chat" aria-label="Messaggi dell’avversario">
+      <ul class="chat" aria-label="Messaggi dell’avversario" {@attach more}>
         {#each game.chat as message, i (i)}
           <li><b>{message.from}</b> {message.text}</li>
         {:else}
@@ -492,6 +495,7 @@
         {/each}
       </ul>
     {/if}
+    </div>
   {/if}
 </section>
 
@@ -544,6 +548,20 @@
   }
   .mine > :global(.clock) {
     margin: 1.3rem 0 1.2rem;
+  }
+  /*
+   * Under the clock: what is going on, and the buttons of the game. It gives way before anything
+   * leaves the window: an opponent who has left and a request to take a move back, together, in
+   * a laptop window, do not push «Abbandona» and the chat out. It scrolls, and its edge says so.
+   * The room around it keeps the focus rings from being clipped.
+   */
+  .asks {
+    flex: 0 1 auto;
+    min-height: 3.4rem;
+    margin: -0.3rem;
+    padding: 0.3rem;
+    overflow-y: auto;
+    scrollbar-width: none;
   }
   /* What is going on besides the moves: one calm line each, under the clock. */
   .status {
@@ -642,6 +660,35 @@
   }
 
   /*
+   * A low window (a laptop with the bars of the browser): the result and the actions after it
+   * give way, so that the last of them, «Apri su Lichess», is still on the screen.
+   */
+  @media (max-height: 680px) {
+    .mine > :global(.clock) {
+      margin: 0.8rem 0 0.8rem;
+    }
+    .self {
+      margin-top: var(--s3);
+    }
+    .result {
+      margin: 0.7rem 0 0.9rem;
+    }
+    .headline {
+      font-size: min(3.6rem, 100cqw / 5.2);
+    }
+    .result p + p {
+      margin-top: var(--s2);
+      font-size: 1.1rem;
+    }
+    .next > :global(.b) {
+      min-height: 3.2rem;
+    }
+    .after {
+      margin-top: var(--s3);
+    }
+  }
+
+  /*
    * One column: the opponent above the board, the player right below it,
    * each as a line with the name on one side and the clock on the other.
    * Moves and actions follow.
@@ -687,5 +734,9 @@
   }
   :global(.narrow-layout) .result {
     margin-bottom: 0;
+  }
+  /* In one column the page itself scrolls: the box steps aside and its contents take their places in the grid. */
+  :global(.narrow-layout) .asks {
+    display: contents;
   }
 </style>

@@ -30,6 +30,13 @@ h2,
 h3 {
   font: inherit;
 }
+/* A sentence does not end with one short word alone on its last line. */
+p,
+li,
+dd,
+figcaption {
+  text-wrap: pretty;
+}
 ul,
 ol {
   padding: 0;
@@ -317,4 +324,21 @@ dialog.sheet[open] {
 .calm *::before,
 .calm *::after {
   transition-duration: 0.01ms !important;
+}
+
+/*
+ * A box that scrolls says so (`ui/more.ts`): the edge beyond which there is
+ * more fades out. A mask, set or not set: nothing is animated.
+ */
+[data-more] {
+  --fade: 2.6rem;
+}
+[data-more='down'] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
+}
+[data-more='up'] {
+  mask-image: linear-gradient(to top, #000 calc(100% - var(--fade)), transparent);
+}
+[data-more='up down'] {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
 }

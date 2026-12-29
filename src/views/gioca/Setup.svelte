@@ -5,6 +5,8 @@
    * stand on the other side of the board. While an opponent is being looked
    * for the screen stays the same: only the action changes into the wait.
    */
+  import { untrack } from 'svelte';
+
   import { auth, login, type RatedSpeed } from '../../lichess/auth.svelte';
   import { hub, playHere } from '../../lichess/events.svelte';
   import { traffic } from '../../lichess/http.svelte';
@@ -12,7 +14,7 @@
   import { acceptChallenge, cancelWait, challengeFriend, declineChallenge, lobby, playComputer, seek } from '../../play/lobby.svelte';
   import { favouritesNow, starClock } from '../../play/favourites.svelte';
   import { AI_LEVELS, controlById, inQuickPool, MAX_FAVOURITES, MAX_INCREMENT, MAX_MINUTES, NEAREST_RAPID, opponentFor, OPPONENTS, parseControl, PROPOSED, refusal, speedOf, SPEEDS, type Opponent, type TimeControl } from '../../play/options';
-  import { play, rememberChoices, startDemoGame } from '../../play/session.svelte';
+  import { ownChoices, play, rememberChoices, startDemoGame } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
   import { light, showLight } from '../../ui/light.svelte';
   import { roveRadio } from '../../ui/radio';
@@ -23,6 +25,8 @@
   const demo = demoRequested(location.search);
   /** Logged in, and not asked for the demo: the buttons talk to Lichess. */
   const real = $derived(!demo && auth.me !== null);
+  /** Nobody has logged in, and the demo was not asked for: the first thing a new person sees. */
+  const guest = $derived(!demo && auth.me === null);
   const control = $derived(controlById(play.control));
   /**
    * Who is played. With a Blitz a stranger cannot be met from an app like
@@ -34,6 +38,11 @@
   const noStranger = $derived(refusal(control, 'random'));
   /** Why the main action is off, when it is. */
   const cannot = $derived(refusal(control, opponent.id));
+  /**
+   * How wide a clock is in the wide face, in ems: a 1 is narrow, the other digits are not
+   * («30+20» is a fifth wider than «15+10»). The favourites size themselves on this.
+   */
+  const widthOf = (label: string): number => [...label].reduce((sum, c) => sum + (c === '1' ? 0.47 : c === '+' ? 0.62 : 0.74), 0) * 1.04;
   const waiting = $derived(lobby.phase !== 'idle');
   const kind = $derived(play.rated ? 'classificata' : 'amichevole');
 
@@ -109,6 +118,11 @@
     void [play.control, play.opponent, play.rated, play.level, play.friend, play.other];
     rememberChoices();
   });
+  // Two accounts in one browser: the friend one of them challenged is not suggested to the other.
+  $effect(() => {
+    const id = auth.me?.id;
+    if (id && !demo) untrack(() => ownChoices(id));
+  });
 
   // The time that passes: for the wait, and for the pause Lichess asks after too many requests.
   let now = $state(Date.now());
@@ -150,7 +164,7 @@
       <p class="soft over" id="favourites">I tuoi preferiti</p>
       <div class={['favourites', { many: favourites.length > 2 }]} role="radiogroup" aria-labelledby="favourites">
         {#each favourites as option, i (option.id)}
-          <div class={['fav', { long: option.label.length > 5 }]}>
+          <div class={['fav', { long: option.label.length > 5 }]} style:--w={widthOf(option.label)}>
             <button
               type="button"
               role="radio"
@@ -193,6 +207,7 @@
         {#if proposed.faster.length > 0}
           <div class="faster">
             <p class="soft">Più veloci</p>
+            <div class="quick">
             {#each proposed.faster as option, i (option.id)}
               <div class="row small">
                 <button
@@ -209,6 +224,7 @@
                 {@render starOf(option)}
               </div>
             {/each}
+            </div>
           </div>
         {/if}
       </div>
@@ -247,7 +263,19 @@
   </div>
 </section>
 
-<section class={['zone right', { waiting }]} aria-labelledby="ask-who" in:zoneIn out:zoneOut>
+<section class={['zone right', { waiting, guest }]} aria-labelledby="ask-who" in:zoneIn out:zoneOut>
+  {#if guest}
+    <!--
+      A new person: what this is and the two things to press, before any choice.
+      The opponents would be choices that lead nowhere until the access is made.
+    -->
+    <div class="hello">
+      <h2 class="welcome" id="ask-who">Gioca su Lichess, da qui.</h2>
+      <p class="what">
+        Scacchi è un altro modo di usare Lichess: giochi le tue partite, le rivedi con l’analisi e ti alleni sui tuoi errori, senza cambiare pagina.
+      </p>
+    </div>
+  {:else}
   <h2 class="ask" id="ask-who">Contro chi?</h2>
   <div class="who" role="radiogroup" aria-labelledby="ask-who">
     {#each OPPONENTS as option (option.id)}
@@ -268,7 +296,7 @@
         {#if offOf(option)}
           <!-- Off, and said why, with the nearest clock that would do one press away. -->
           <p class="why" id="no-stranger">
-            {noStranger}
+            {control.speed === 'Bullet' ? 'Non con questo tempo.' : noStranger}
             {#if control.speed !== 'Bullet'}
               Il più vicino è <button type="button" class="near wide" disabled={waiting} onclick={() => choose(NEAREST_RAPID)}>{NEAREST_RAPID}</button>
             {/if}
@@ -277,6 +305,7 @@
       </div>
     {/each}
   </div>
+  {/if}
 
   {#if real && !waiting && !hub.elsewhere}
     <div class="fine">
@@ -342,10 +371,12 @@
       {#if auth.problem}
         <p class="problem" role="alert">{auth.problem}</p>
       {/if}
-      <button type="button" class="b primary main" disabled={auth.busy || auth.going} onclick={login}>
+      <button type="button" class="b primary main" disabled={auth.busy || auth.going} aria-describedby="why-login" onclick={login}>
         {auth.busy ? 'Accesso in corso…' : auth.going ? 'Vado su Lichess…' : 'Accedi con Lichess'}
       </button>
-      <button type="button" class="quiet demo" onclick={startDemoGame}>Prova la demo</button>
+      <p class="soft" id="why-login">Serve per giocare e per leggere le tue partite. La password la scrivi solo su lichess.org: qui non arriva mai.</p>
+      <button type="button" class="b try" disabled={auth.busy || auth.going} aria-describedby="why-try" onclick={startDemoGame}>Prova subito, senza account</button>
+      <p class="soft" id="why-try">Una partita contro un avversario d’esempio; anche le altre sezioni si aprono, con partite d’esempio.</p>
     {:else if hub.elsewhere}
       <p class="problem">La partita è nell’altra scheda: Lichess ne segue una sola alla volta.</p>
       <button type="button" class="b primary main" onclick={playHere}>Gioca qui</button>
@@ -450,8 +481,10 @@
     line-height: 1.08;
     white-space: nowrap;
   }
+  /* A wider clock is written smaller, in a line as tall as the others': what is under them stays on one line. */
   .many .fav strong {
-    font-size: min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1);
+    font-size: min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / max(3.1, var(--w, 3.1)));
+    line-height: calc(min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1) * 1.08);
   }
   /* A clock of my own can be long ("120+30"): it gives up some size, not its place. */
   .fav.long strong {
@@ -459,6 +492,7 @@
   }
   .many .fav.long strong {
     font-size: min(2.3rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 4.2);
+    line-height: calc(min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1) * 1.08);
   }
   .fav span {
     font-size: 1.1rem;
@@ -508,29 +542,39 @@
     font-weight: 760;
     line-height: 1.1;
   }
+  /*
+   * The quicker clocks, smaller: each with its star right beside it, in columns that end where
+   * the stars above end. In a narrow zone a clock that does not fit goes below, in its column.
+   */
   .faster {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: start;
     gap: 0 var(--s4);
     border-top: 1px solid var(--line);
   }
   .faster p {
+    display: flex;
     flex: none;
+    align-items: center;
+    min-height: var(--hit);
     font-size: 1rem;
   }
+  .quick {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr));
+    min-width: 0;
+  }
   .row.small {
-    flex: 1 1 5.5rem;
+    justify-content: flex-end;
     border-top: 0;
   }
   .row.small [role='radio'] {
+    flex: none;
     min-height: var(--hit);
   }
   .row.small strong {
     font-size: 1.25rem;
-  }
-  .row.small .star {
-    margin-right: 0;
   }
   .own {
     border-block: 1px solid var(--line);
@@ -585,8 +629,13 @@
     appearance: none;
     margin: 0;
   }
+  /* In the column of the stars above it. */
   .fields .star {
-    margin: 0 -0.4rem 0 0;
+    margin: 0 -0.6rem 0 0;
+  }
+  /* A label is one line: on two, «Minuti» and the field beside it would no longer start together. */
+  .fields label span {
+    white-space: nowrap;
   }
   .says {
     grid-column: 1 / -1;
@@ -707,8 +756,38 @@
     line-height: 1;
     margin-bottom: var(--s3);
   }
-  .demo {
-    justify-self: start;
+  /* A new person: the words large and few, in the middle of the zone; the two actions stay at the bottom, where they always are. */
+  .hello {
+    display: grid;
+    gap: var(--s3);
+    margin: auto 0;
+  }
+  .welcome {
+    max-width: 12ch;
+    font-size: clamp(2rem, 100cqw / 9, 3.4rem);
+    font-weight: 720;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+  .what {
+    max-width: 36ch;
+    font-size: 1.15rem;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  .try {
+    min-height: 3.2rem;
+    margin-top: var(--s2);
+    border-radius: var(--r-main);
+    font-size: 1.08rem;
+  }
+  @media (max-height: 700px) {
+    .welcome {
+      font-size: clamp(1.8rem, 100cqw / 11, 2.5rem);
+    }
+    .what {
+      font-size: 1.05rem;
+    }
   }
   .who span {
     text-wrap: balance;
@@ -758,15 +837,16 @@
       margin-top: -0.15rem;
       font-size: 1rem;
     }
+    /* The label on a line of its own, the clocks under it in as many columns as fit. */
     .faster {
-      gap: 0;
+      display: block;
     }
     .faster p {
-      flex-basis: 100%;
-      margin-top: var(--s1);
+      min-height: 0;
+      margin-top: var(--s2);
     }
-    .row.small {
-      flex-basis: 5.2rem;
+    .quick {
+      grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr));
     }
   }
 

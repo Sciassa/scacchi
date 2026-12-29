@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { more } from '../../ui/more';
   import { PIECE_SET_IDS, PIECE_SETS } from '../../board/pieces';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
@@ -62,7 +63,7 @@
   $effect(() => stage.board?.host.setAttribute('aria-label', 'Scacchiera'));
 </script>
 
-<section class="zone right credits" aria-labelledby="credits-title" in:zoneIn out:zoneOut>
+<section class="zone right credits" aria-labelledby="credits-title" in:zoneIn out:zoneOut {@attach more}>
   <header>
     <h2 id="credits-title">Software libero.</h2>
     <p class="lead">

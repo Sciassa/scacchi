@@ -4,6 +4,7 @@
    * ones to come with their hour in my own time, then the ones just over.
    * A round is chosen by its name; nothing else competes with it.
    */
+  import { more } from '../../ui/more';
   import { INITIAL_FEN } from 'chessops/fen';
 
   import { showLight } from '../../ui/light.svelte';
@@ -53,20 +54,27 @@
     showLight({ type: 'ambient' });
   });
 
-  const where = (round: Listed): string => [round.roundName, round.place, round.time].filter(Boolean).join(' · ');
+  /**
+   * Round, place, clock and when. The dot between two of them holds on to the one before:
+   * a line may end with it, as with a comma, and never begins with it.
+   */
+  const where = (round: Listed, when: string): string => [round.roundName, round.place, whole(round.time ?? ''), whole(when)].filter(Boolean).join('\u00a0· ');
+  /** A clock or a day short enough stays on one line («90 min + 30 sec/move», «Finito dom 27 dic»). */
+  const whole = (piece: string): string => (piece.length <= 24 ? piece.replaceAll(' ', '\u00a0') : piece);
 </script>
 
 {#snippet entry(round: Listed, when: string)}
   <li>
     <a href={hrefFor('osserva', round.roundId)}>
       <b>{round.tourName}</b>
-      <span class="soft">{where(round)}{when ? ` · ${when}` : ''}</span>
+      <span class="soft">{where(round, when)}</span>
     </a>
   </li>
 {/snippet}
 
 <section
   class="zone right rounds"
+  {@attach more}
   aria-labelledby="rounds-title"
   data-status={lobby.status}
   data-trouble={lobby.trouble}
@@ -100,7 +108,7 @@
         <h2 id="rounds-title" class="huge">In diretta adesso</h2>
       {:else if empty}
         <h2 id="rounds-title" class="huge">Nessuna trasmissione.</h2>
-        <p class="how">Lichess adesso non ne elenca nessuna, né in corso né in arrivo.</p>
+        <p class="how">Lichess adesso non ne elenca nessuna, né in corso né in arrivo. Riapri Osserva più tardi: l’elenco si chiede di nuovo ogni volta.</p>
       {:else}
         <h2 id="rounds-title" class="huge">Adesso non c’è niente in diretta.</h2>
         <p class="how">{upcoming.length > 0 ? 'Qui sotto i prossimi turni, con il tuo orario.' : 'Qui accanto i turni finiti da poco.'}</p>

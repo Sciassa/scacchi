@@ -4,6 +4,7 @@
    * board shows how the game under the pointer ended; further away, in
    * large shapes, how it went. One click on a row opens the game.
    */
+  import { more } from '../../ui/more';
   import { INITIAL_FEN } from 'chessops/fen';
   import { tick } from 'svelte';
 
@@ -96,7 +97,8 @@
   /** Width of the list: when it is narrow each row takes three lines instead of two. */
   let wide = $state(600);
   const rem = $derived(stage.frame?.rem ?? 16);
-  const tight = $derived(wide < rem * 27);
+  // Under this width an opening with a long name would not fit beside the time and the day: each gets its own line.
+  const tight = $derived(wide < rem * 30.5);
   const rowHeight = $derived(rem * (tight ? 5.9 : 4.4));
   const first = $derived(Math.max(0, Math.floor(scrolled / rowHeight) - 4));
   const count = $derived(Math.ceil((tall || 900) / rowHeight) + 8);
@@ -179,7 +181,7 @@
 
     {#if games.length > 0}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <nav class="rows" aria-label="Partite" bind:this={rows} onscroll={() => (scrolled = rows?.scrollTop ?? 0)} {onkeydown}>
+      <nav class="rows" aria-label="Partite" bind:this={rows} onscroll={() => (scrolled = rows?.scrollTop ?? 0)} {onkeydown} {@attach more}>
         <div class="window" style:height="{games.length * rowHeight}px">
           {#each visible as game, i (game.id)}
             <a
@@ -191,7 +193,7 @@
               onpointerenter={() => (chosen = game.id)}
               onfocus={() => (chosen = game.id)}
             >
-              <span class="who"><b title={game.opponent}>{game.opponent}</b>{#if game.opponentRating}<span class="soft">{game.opponentRating}</span>{/if}</span>
+              <span class="who"><b data-name title={game.opponent}>{game.opponent}</b>{#if game.opponentRating}<span class="soft">{game.opponentRating}</span>{/if}</span>
               <span class="res">{RESULT[game.result]}</span>
               <span class="open soft" title={game.opening ? italianOf(game.opening) : undefined}>{game.opening ? italianOf(game.opening) : 'Apertura non indicata'}</span>
               <span class="meta soft">
@@ -205,7 +207,7 @@
     {:else if archive.ready && !archive.importing && archive.problem === ''}
       <div class="empty">
         <p class="big">Ancora nessuna partita {archive.fast ? '' : 'Rapid o Classical'}.</p>
-        <p class="soft">Quelle che giochi compaiono qui da sole, appena finite.{#if !archive.fast} Se giochi solo partite più veloci, accendi l’interruttore qui sopra.{/if}</p>
+        <p class="soft">Quelle che giochi compaiono qui da sole, appena finite.{archive.fast ? '' : ' Se giochi solo partite più veloci, accendi l’interruttore qui sopra.'}</p>
         <a class="b primary" href={hrefFor('gioca')}><Icon name="sword" />Gioca</a>
       </div>
     {:else}
@@ -217,7 +219,7 @@
     {#if detail && said && mine && theirs}
       <p class="result wide">{said.headline}</p>
       <p class="how">
-        {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}&nbsp;<span class="soft">({theirs.rating})</span>{/if}, con il {detail.me === 'white' ? 'Bianco' : 'Nero'}.
+        {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}<span class="soft">{` (${theirs.rating})`}</span>{/if}, con il {detail.me === 'white' ? 'Bianco' : 'Nero'}.
       </p>
       {#if detail.analysis && mine.accuracy !== undefined}
         <dl class="numbers">
@@ -371,14 +373,16 @@
   }
 
   /* Further from the board only large shapes: the result, two numbers, the line of the game. */
+  /* It keeps a width in which its words can be read: where the two do not fit, the list gives way first. */
   .detail {
     display: flex;
-    flex: 1 1 0;
+    flex: 1 1 14rem;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     gap: var(--s4);
     max-width: 44rem;
-    min-width: 0;
+    min-width: 14rem;
+    min-height: 0;
     container-type: inline-size;
   }
   .result {
@@ -391,8 +395,10 @@
     font-size: 1.3rem;
     text-wrap: pretty;
   }
+  /* A name is someone else's and can be twenty wide letters: it breaks, it never leaves the zone. */
   .how b {
     font-weight: 640;
+    overflow-wrap: anywhere;
   }
   .numbers {
     display: flex;
@@ -447,7 +453,7 @@
     margin-top: var(--s4);
   }
   /* A docked window: the list keeps its place, the large shapes give way. */
-  @container (max-width: 44rem) {
+  @container (max-width: 48rem) {
     .detail {
       display: none;
     }

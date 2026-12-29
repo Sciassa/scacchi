@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { more as fading } from './more';
   import { search, type Command, type Shelf } from './commands';
   import Icon from './Icon.svelte';
 
@@ -96,7 +97,7 @@
       />
     </label>
     {#if found.length}
-      <ul id="palette-list" role="listbox" aria-label="Comandi" bind:this={listbox}>
+      <ul id="palette-list" role="listbox" aria-label="Comandi" bind:this={listbox} {@attach fading}>
         {#each found as command, i (command.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li

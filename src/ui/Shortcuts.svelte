@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { more } from './more';
+
   let { open = $bindable(false) }: { open: boolean } = $props();
   let dialog: HTMLDialogElement;
 
@@ -40,7 +42,7 @@
 >
   <div class="box">
     <h2 id="shortcuts-title">Scorciatoie</h2>
-    <dl>
+    <dl {@attach more}>
       {#each SHORTCUTS as s (s.does)}
         <div>
           <dt>
@@ -55,12 +57,23 @@
 </dialog>
 
 <style>
+  /* Ten rows: a little taller than the other sheets, so that at 21:9 the whole list is in view. */
   dialog {
     width: min(36rem, 92vw);
+    max-height: 92vh;
   }
+  /* In a low window the list scrolls between the title and «Chiudi», which stay; its edge says so. */
   .box {
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: 92vh;
     padding: 2rem 2.2rem 1.8rem;
+  }
+  dl {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
   }
   h2 {
     margin-bottom: 1.1rem;
@@ -76,6 +89,8 @@
     align-items: center;
     gap: var(--s3);
     min-height: 3rem;
+    /* A description on two lines keeps the same air as one on a single line. */
+    padding: 0.4rem 0;
     border-top: 1px solid var(--line);
   }
   dl div:last-child {

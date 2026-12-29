@@ -13,6 +13,8 @@
    * already made, never at the ones still to come. When it is over the line
    * takes its place in the calendar of Allenati.
    */
+  import { follow } from '../../ui/follow';
+  import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { parseUci } from 'chessops/util';
   import { tick, untrack } from 'svelte';
@@ -305,7 +307,7 @@
 
   /* ---------- what is said ---------- */
   const sans = $derived(run?.line.sans ?? []);
-  const said = (ply: number): string => `${ply % 2 === 0 ? moveNumber(ply + 1) : `${Math.floor(ply / 2) + 1}… `}${toItalian(sans[ply] ?? '')}`;
+  const said = (ply: number): string => `${moveNumber(ply + 1)}${toItalian(sans[ply] ?? '')}`;
   const sentence = $derived.by(() => {
     if (!run) return '';
     if (run.phase === 'asking') return 'Chiedo a Lichess come prosegue la linea…';
@@ -402,7 +404,7 @@
   in:zoneIn
   out:zoneOut
 >
-  <div class="cols">
+  <div class="cols" {@attach more}>
     <div class="near">
       <a class="b back" href={back}><Icon name="arrow-left" />{course ? backLabel : 'La scheda'}</a>
 
@@ -467,7 +469,7 @@
         {/if}
 
         {#if listed.length > 0}
-          <ol class="moves narrow" bind:this={list} aria-label={free ? 'Le mosse della linea' : 'Le mosse fin qui'}>
+          <ol class="moves narrow" bind:this={list} aria-label={free ? 'Le mosse della linea' : 'Le mosse fin qui'} {@attach more} {@attach follow}>
             {#each listed as san, i (i)}
               <li>
                 <button type="button" class={{ on: i === at - 1 }} aria-current={i === at - 1 ? 'step' : undefined} disabled={run.phase === 'asking'} onclick={() => step(i + 1)}>
@@ -483,7 +485,7 @@
       {/if}
     </div>
 
-    <div class={['beside', { plain: course }]} data-told={spoken}>
+    <div class={['beside', { plain: course }]} data-told={spoken} {@attach more}>
       {#if course}
         {#if run && spoken >= 0 && !idea}
           <div class="told">
@@ -566,6 +568,15 @@
     gap: var(--s1);
     min-height: 6.4rem;
     margin-bottom: var(--s4);
+  }
+  /* What the column holds keeps its height (the column scrolls): a name squeezed between two lines was cut. */
+  .beside > :global(*) {
+    flex: none;
+  }
+  /* In a course there is no count under the name: less room is kept for it. */
+  /* In a course step the name of the position may be missing: nothing is kept empty for it. */
+  .beside.plain .told {
+    min-height: 0;
   }
   .which {
     font-size: 2.1rem;

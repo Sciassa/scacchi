@@ -9,6 +9,7 @@
    *
    * Only the boards in view are drawn (`Small.svelte`).
    */
+  import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { tick, untrack } from 'svelte';
 
@@ -299,7 +300,7 @@
       {:else if typed}
         {hits.length === 1 ? '1 apertura' : `${hits.length} aperture`}, {linesText(foundLines)}.
       {:else}
-        {hits.length === 1 ? '1 apertura' : `${hits.length} aperture`}, le più giocate dai maestri per prime. {placeHint} Muovi un pezzo sulla scacchiera per vedere solo quelle che passano di lì.
+        {hits.length === 1 ? '1 apertura' : `${hits.length} aperture`}, le più giocate dai maestri per prime. {placeHint} Muovi un pezzo sulla scacchiera per vedere solo quelle che&nbsp;passano&nbsp;di&nbsp;lì.
       {/if}
     </p>
   </div>
@@ -332,7 +333,7 @@
   {#if browsing.mine}
     <div class="tabs" role="group" aria-label="Le mie">
       {#each TABS as tab (tab.id)}
-        <button type="button" class="tab" aria-pressed={browsing.tab === tab.id} title={tab.name.length > 18 ? tab.name : undefined} onclick={() => chooseTab(tab.id)}><span class="tabname">{tab.name}</span><small class="wide">{tab.n}</small></button>
+        <button type="button" class="tab" aria-pressed={browsing.tab === tab.id} title={tab.name.length > 18 ? tab.name : undefined} onclick={() => chooseTab(tab.id)}><span class="tabname">{tab.name}</span><small>{tab.n}</small></button>
       {/each}
       {#if naming === 'new'}
         <input class="naming" bind:this={nameField} bind:value={named} maxlength={GROUP_NAME_MAX} aria-label="Nome del gruppo" placeholder="Nome, poi Invio" onkeydown={onNameKey} onblur={() => (named.trim() === '' ? (naming = null) : undefined)} />
@@ -374,10 +375,11 @@
       {:else}
         <p>{position !== null ? 'Nessuna apertura con un nome passa da questa posizione.' : typed ? `Nessuna apertura per «${browsing.query.trim()}».` : 'Nessuna apertura con questi filtri.'}</p>
       {/if}
-      <button type="button" class="b" onclick={reset}>Azzera</button>
+      <!-- Said by what it does: beside the field there is already an «Azzera». -->
+      <button type="button" class="b" onclick={reset}>{browsing.mine && !typed && position === null ? 'Vedi tutte le aperture' : 'Togli i filtri'}</button>
     </div>
   {:else if book}
-    <nav class="grid" aria-label="Aperture" bind:this={grid}>
+    <nav class="grid" aria-label="Aperture" bind:this={grid} {@attach more}>
       {#each tiles as tile (tile.name)}
         <a class="tile" href={tile.href} data-family={tile.name} onpointerenter={() => (peek = tile.ucis)} onpointerleave={() => (peek = null)} onfocus={() => (peek = tile.ucis)} onblur={() => (peek = null)}>
           <Small line={tile.ucis} side="white" />
@@ -543,6 +545,7 @@
     min-width: 0;
     min-height: var(--hit);
     font-size: max(13px, 0.98rem);
+    text-wrap: balance;
     line-height: 1.35;
     text-wrap: pretty;
   }

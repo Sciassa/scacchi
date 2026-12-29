@@ -5,6 +5,7 @@
    * the move comes to, and the opponent answers with the best defence.
    * Everything said here is an answer of the tablebase, or the rules.
    */
+  import { more } from '../../ui/more';
   import { Chess } from 'chessops/chess';
   import { makeFen, parseFen } from 'chessops/fen';
   import type { NormalMove } from 'chessops/types';
@@ -195,11 +196,11 @@
     {/each}
   </nav>
   {#if mine.length > 0}
-    <nav class="games" aria-label="Dalle tue partite">
+    <nav class="games" aria-label="Dalle tue partite" {@attach more}>
       <p class="soft head">Dalle tue partite</p>
       {#each mine as entry (entry.id)}
         <a href={hrefFor('allenati', 'finali', entry.id)} class={{ on: entry.id === ending?.id }} aria-current={entry.id === ending?.id ? 'page' : undefined}>
-          <b title={entry.name}>{entry.name}</b><span class="soft">{entry.about}</span>
+          <b data-name title={entry.name}>{entry.name}</b><span class="soft">{entry.about}</span>
         </a>
       {/each}
     </nav>
