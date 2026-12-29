@@ -1342,6 +1342,15 @@
     .by .how {
       font-size: 0.875rem;
     }
+    /* The mark no taller than its line, or it would open every line it stands on. */
+    .by .how :global(.icon) {
+      width: 1.05em;
+      height: 1.05em;
+      vertical-align: -0.18em;
+    }
+    .facts {
+      margin-top: 0;
+    }
     .headline {
       font-size: clamp(1.8rem, 100cqw / 10, 2.6rem);
     }
