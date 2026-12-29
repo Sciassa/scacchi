@@ -20,6 +20,7 @@
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
+  import Segmented from '../../ui/Segmented.svelte';
   import Small from './Small.svelte';
 
   $effect(() => {
@@ -65,6 +66,19 @@
   /** The one main action: the first opening with a step still to do; with none, the lines of today. */
   const main = $derived(SLOTS.find((slot) => held[slot] && !held[slot]!.over) ?? (due > 0 ? 'due' : null));
 
+  /*
+   * In a narrow zone the three places do not fit side by side, and one below the other the
+   * second and the third would be out of sight: there they are a choice, one place at a time.
+   * It opens on the place of the main action.
+   */
+  const PLACES: readonly { id: Slot; name: string }[] = [
+    { id: 'white', name: 'Col Bianco' },
+    { id: 'e4', name: 'Contro 1. e4' },
+    { id: 'd4', name: 'Contro 1. d4' },
+  ];
+  let chosen = $state<Slot | null>(null);
+  const shown = $derived(chosen ?? (main !== null && main !== 'due' ? main : 'white'));
+
   /* ---------- what my games say, in one line ---------- */
   const hint = $derived.by(() => {
     if (!book || !library.counted) return null;
@@ -104,9 +118,12 @@
     {#if !ready && library.failed}
       <p class="soft" role="status">Il catalogo delle aperture non è arrivato. Ricarica la pagina per riprovare.</p>
     {:else}
+      <div class="places">
+        <Segmented label="Quale delle tue tre aperture" options={PLACES} value={shown} onchange={(id) => (chosen = id)} />
+      </div>
       <div class="slots">
         {#each places as { slot, mine } (slot)}
-          <section class="slot" aria-label={SLOT_SAID[slot]} data-slot={slot} data-course={mine?.course.name ?? ''}>
+          <section class={['slot', { away: slot !== shown }]} aria-label={SLOT_SAID[slot]} data-slot={slot} data-course={mine?.course.name ?? ''}>
             <h3>{SLOT_TITLE[slot]}</h3>
             <p class="soft note">{SLOT_NOTE[slot]}</p>
             {#if mine}
@@ -197,6 +214,11 @@
     text-wrap: pretty;
   }
   .all {
+    flex: none;
+  }
+  /* The choice of the place: only where the three do not fit side by side. */
+  .places {
+    display: none;
     flex: none;
   }
   .slots {
@@ -369,9 +391,15 @@
 
   /* A narrow zone: one place under the other, the board beside the words. */
   @container (max-width: 44rem) {
+    .places {
+      display: block;
+    }
     .slots {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--s5);
+    }
+    .slot.away {
+      display: none;
     }
     .note {
       min-height: 0;
