@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addGroup, comingLines, dueLines, emptyShelf, mergeShelf, nameProblem, readShelf, removeGroup, renameGroup, setProgress, setStatus, shelfSize, takeRepertoire, toggleMember, toggleStar, withStatus, GROUPS_MAX } from './shelf';
+import { addGroup, comingLines, dueLines, emptyShelf, markStep, mergeShelf, nameProblem, place, readShelf, removeGroup, renameGroup, setProgress, setStatus, settle, shelfSize, takeRepertoire, toggleMember, toggleStar, vacate, withStatus, GROUPS_MAX, type Shelf } from './shelf';
 
 const at = (due: number, tries = 1, learned = false) => ({ level: 1, due, learned, tries });
 
@@ -82,6 +82,9 @@ describe('the shelf of the openings', () => {
       groups: [{ id: 'a', name: 'Uno', members: ['Ruy Lopez'] }],
       lines: [{ color: 'white', ucis: ['e2e4'] }],
       progress: { white: { 'e2e4 e7e5': at(3) }, black: {} },
+      slots: {},
+      paths: {},
+      settled: false,
     });
     expect(readShelf(JSON.parse(JSON.stringify(read)))).toEqual(read);
   });
@@ -104,5 +107,107 @@ describe('the shelf of the openings', () => {
     expect(mergeShelf(merged, theirs).taken).toBe(0);
     expect(shelfSize(emptyShelf())).toBe(0);
     expect(shelfSize(merged)).toBeGreaterThan(0);
+  });
+});
+
+describe('the places and the steps', () => {
+  it('a course takes a place, another takes it over, and the steps done stay with the course', () => {
+    let shelf = place(emptyShelf(), 'white', 'Italian Game');
+    shelf = markStep(markStep(shelf, 'Italian Game', 'moves'), 'Italian Game', 'idea');
+    // In the order of the steps, whichever was done first; and done twice changes nothing.
+    expect(shelf.paths['Italian Game']).toEqual({ done: ['idea', 'moves'] });
+    expect(markStep(shelf, 'Italian Game', 'idea')).toBe(shelf);
+    expect(place(shelf, 'white', 'Italian Game')).toBe(shelf);
+    shelf = place(shelf, 'white', 'London System');
+    expect(shelf.slots).toEqual({ white: 'London System' });
+    expect(shelf.paths['Italian Game']).toEqual({ done: ['idea', 'moves'] });
+    shelf = vacate(shelf, 'white');
+    expect(shelf.slots).toEqual({});
+    expect(vacate(shelf, 'white')).toBe(shelf);
+    expect(shelfSize(shelf)).toBe(1);
+  });
+
+  it('they are read back as written, and what is not a place or a step is left out', () => {
+    const shelf = markStep(place(place(emptyShelf(), 'e4', 'Caro-Kann Defense'), 'd4', 'Slav Defense'), 'Slav Defense', 'try');
+    expect(readShelf(JSON.parse(JSON.stringify(shelf)))).toEqual(shelf);
+    const read = readShelf({ slots: { white: 7, e4: 'Open Game', c4: 'English Opening' }, paths: { A: { done: ['try', 'nothing', 'idea'] }, B: { done: [] }, C: 'x' }, settled: 'yes' });
+    expect(read.slots).toEqual({ e4: 'Open Game' });
+    expect(read.paths).toEqual({ A: { done: ['idea', 'try'] } });
+    expect(read.settled).toBe(false);
+  });
+
+  it('a file adds places and steps and never takes any away', () => {
+    const mine = markStep(place(emptyShelf(), 'white', 'Italian Game'), 'Italian Game', 'idea');
+    let theirs = place(place(emptyShelf(), 'white', 'London System'), 'd4', 'Slav Defense');
+    theirs = markStep(markStep(theirs, 'Italian Game', 'moves'), 'Slav Defense', 'idea');
+    const { merged, taken } = mergeShelf(mine, theirs);
+    expect(merged.slots).toEqual({ white: 'Italian Game', d4: 'Slav Defense' });
+    expect(merged.paths).toEqual({ 'Italian Game': { done: ['idea', 'moves'] }, 'Slav Defense': { done: ['idea'] } });
+    expect(taken).toBe(3);
+    expect(mergeShelf(merged, theirs).taken).toBe(0);
+  });
+});
+
+describe('who was already studying finds it in its place', () => {
+  /** A shelf as the app wrote it before the places existed: read from what is in a browser today. */
+  const today = (): Shelf =>
+    readShelf({
+      stars: ['Sicilian Defense'],
+      status: { 'Italian Game': 'doing', 'Ruy Lopez': 'known', 'Caro-Kann Defense': 'doing', 'Slav Defense': 'todo', 'English Opening': 'doing' },
+      groups: [{ id: 'a', name: 'Per il torneo', members: ['Italian Game'] }],
+      lines: [{ color: 'white', ucis: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'] }],
+      progress: { white: { 'e2e4 e7e5 g1f3 b8c6 f1c4': at(20_000, 4) }, black: { 'e2e4 c7c6': at(20_001, 1) } },
+    });
+  const studied = [
+    { name: 'Italian Game', slot: 'white', tries: 4 },
+    { name: 'Ruy Lopez', slot: 'white', tries: 0 },
+    { name: 'Caro-Kann Defense', slot: 'e4', tries: 1 },
+    { name: 'Sicilian Defense', slot: 'e4', tries: 0 },
+    { name: 'Slav Defense', slot: 'd4', tries: 0 },
+    { name: 'English Opening', slot: 'white', tries: 0 },
+  ] as const;
+
+  it('a shelf of today has no places, no steps, and has not been settled', () => {
+    expect(today().slots).toEqual({});
+    expect(today().paths).toEqual({});
+    expect(today().settled).toBe(false);
+  });
+
+  it('each gets the steps it deserves: all of them for «Le so», idea and moves for a line played', () => {
+    const shelf = settle(today(), studied);
+    expect(shelf.paths['Ruy Lopez']).toEqual({ done: ['idea', 'moves', 'replies', 'trap', 'try'] });
+    expect(shelf.paths['Italian Game']).toEqual({ done: ['idea', 'moves'] });
+    expect(shelf.paths['Caro-Kann Defense']).toEqual({ done: ['idea', 'moves'] });
+    // Only marked «In corso», never played: it starts from the first step. A star or «Da studiare» is not studying.
+    expect(shelf.paths['English Opening']).toBeUndefined();
+    expect(shelf.paths['Sicilian Defense']).toBeUndefined();
+    expect(shelf.paths['Slav Defense']).toBeUndefined();
+  });
+
+  it('in each place goes the one I am furthest with; a place nobody earned stays empty', () => {
+    const shelf = settle(today(), studied);
+    expect(shelf.slots).toEqual({ white: 'Ruy Lopez', e4: 'Caro-Kann Defense' });
+    // Between two equally far, the one played more.
+    const two = settle(readShelf({}), [
+      { name: 'A', slot: 'd4', tries: 2 },
+      { name: 'B', slot: 'd4', tries: 5 },
+    ]);
+    expect(two.slots).toEqual({ d4: 'B' });
+  });
+
+  it('nothing is taken away: stars, statuses, groups, lines and calendar are the ones of before', () => {
+    const before = today();
+    const shelf = settle(before, studied);
+    for (const key of ['stars', 'status', 'groups', 'lines', 'progress'] as const) expect(shelf[key]).toEqual(before[key]);
+  });
+
+  it('it happens once: a place I emptied afterwards is not filled again, and one I chose is not taken', () => {
+    const settled = settle(today(), studied);
+    expect(settled.settled).toBe(true);
+    const emptied = vacate(settled, 'white');
+    expect(settle(emptied, studied)).toBe(emptied);
+    const chosen = settle(place(today(), 'white', 'London System'), studied);
+    expect(chosen.slots.white).toBe('London System');
+    expect(readShelf(JSON.parse(JSON.stringify(settled))).settled).toBe(true);
   });
 });

@@ -16,6 +16,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
   import Retry from '../../ui/Retry.svelte';
+  import { italianOf } from '../../openings/italian';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import Switch from '../../ui/Switch.svelte';
@@ -192,7 +193,7 @@
             >
               <span class="who"><b title={game.opponent}>{game.opponent}</b>{#if game.opponentRating}<span class="soft">{game.opponentRating}</span>{/if}</span>
               <span class="res">{RESULT[game.result]}</span>
-              <span class="open soft" title={game.opening || undefined}>{game.opening || 'Apertura non indicata'}</span>
+              <span class="open soft" title={game.opening ? italianOf(game.opening) : undefined}>{game.opening ? italianOf(game.opening) : 'Apertura non indicata'}</span>
               <span class="meta soft">
                 <span class="wide">{game.time}</span> · {when(game.at)} ·
                 {#if game.accuracy !== undefined}<span title={game.by === 'stockfish' ? 'Precisione: la formula di Lichess sulle valutazioni di Stockfish' : 'Precisione secondo Lichess'}>{percent(game.accuracy)}</span>{:else if game.analysed}analizzata{:else}da analizzare{/if}

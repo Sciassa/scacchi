@@ -20,7 +20,7 @@ Leggi, in quest'ordine:
 | `animazioni` | tutto ciò che si muove |
 | `layout-21-9` | ogni schermata |
 | `analisi` | l'analisi di Lichess o di Stockfish nel browser, giudizi, frasi, Rivedi |
-| `allenatore` | esercizi dai miei errori, puzzle, finali, tempo, catalogo delle aperture, tre vie |
+| `allenatore` | esercizi dai miei errori, puzzle, finali, tempo, le tue aperture e come impararle, tre vie |
 | `controllo-qualita` | alla fine di ogni fase |
 
 Se sono installati, usa anche `frontend-design` per l'interfaccia, `chrome-devtools-mcp` per vedere l'app e misurare le prestazioni, `typescript-lsp` e `code-review`. Se mancano, dimmelo in una riga e vai avanti.
@@ -98,7 +98,8 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 
 ### Aperture
 - **Tre vie** (21:9): sulla stessa posizione, tre colonne affiancate: io, i giocatori del mio livello, i maestri. Le stesse mosse stanno sulla stessa riga. «Ti stacchi qui» salta alla prima mossa che io gioco spesso e i maestri quasi mai.
-- **Catalogo:** le 3.865 aperture con nome di Lichess in 149 famiglie, da cercare per nome, codice ECO, mosse o posizione; preferite, stato e gruppi miei nel browser; la scheda con le mie partite e le varianti; una linea si guarda, poi la gioco io con l'avversario che risponde da solo, e torna nel calendario di Allenati. Le idee delle famiglie più giocate sono testi fissi con la fonte. Gli Studi di Lichess non si usano più.
+- **Le tue aperture:** tre posti (col Bianco, col Nero contro 1. e4, col Nero contro 1. d4) e una sola azione principale, il prossimo passo. Un'apertura si impara in cinque passi brevi (l'idea, le prime mosse, se lui risponde diverso, l'errore tipico, una partita di prova contro Stockfish nel browser); un passo senza contenuto vero non c'è.
+- **Esplora:** le 3.865 aperture con nome di Lichess in 149 famiglie, una scacchiera per famiglia, da cercare per nome, codice ECO, mosse o posizione; preferite, stato e gruppi miei sotto «Le mie»; la scheda con le mie partite e le varianti. I testi sono fissi, scritti a mano con la fonte, per chi gioca da un mese. Gli Studi di Lichess non si usano più.
 
 ### Osserva
 - **Parete delle partite** (21:9): un turno di un torneo trasmesso da Lichess, una partita grande e le altre in una griglia che riempie la larghezza. Un clic le scambia, con un solo movimento.
@@ -167,7 +168,7 @@ src/
   review/     lettura dell'analisi, momenti, frasi
   engine/     Stockfish nel browser: worker, due passate, probabilità di Lichess e scala dei giudizi dell'app
   train/      esercizi, ripetizione nel tempo, puzzle, finali, statistiche
-  openings/   catalogo, scaffale, studio di una linea, tre vie
+  openings/   catalogo, percorsi, scaffale, studio di una linea, partita di prova, tre vie
   watch/      trasmissioni
   demo/       il Lichess di esempio, con dati registrati dal vero
   store/      IndexedDB, preferenze
@@ -208,7 +209,7 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 | **1. Gioca** | Login, partite, sfide, computer, pareti del tempo, riconnessione | In demo gioco una partita completa, anche con la rete che cade a metà; contro il finto Lichess passano tutte le prove di `e2e/partita.mjs` |
 | **2. Rivedi** | Import partite, analisi di Lichess, percorso guidato, due scacchiere, linea del tempo, Trova la mossa | I giudizi sono identici, mossa per mossa, a quelli nei dati di Lichess, e ogni frase è dimostrabile |
 | **3. Allenati** | Sessione di oggi, errori miei, puzzle, finali perfetti, dove perdo tempo | Da una partita importata nascono esercizi, li risolvo e tornano nel giorno giusto |
-| **4. Aperture** | Catalogo, studio delle linee, tre vie | Trovo un'apertura, la studio fino in fondo e vedo a che mossa mi stacco dai maestri |
+| **4. Aperture** | Le tue aperture, percorso, Esplora, studio delle linee, tre vie | Trovo un'apertura, la studio fino in fondo e vedo a che mossa mi stacco dai maestri |
 | **5. Osserva e corrispondenza** | Parete delle partite, scrivania per corrispondenza (rimandata: dopo la prova della partita dal vivo con un account vero) | Trenta partite si muovono insieme senza scatti |
 | **6. Unione** | Il cerchio gioco, rivedo, mi alleno, rigioco; ricerca; i miei dati | Si percorre senza mai cercare un pulsante |
 | **7. Motore** | Stockfish nel browser a partita finita: giudizi dai punti di probabilità persi, etichette positive, «Va bene anche questa», «Come ti punisce», «Prova qui», partite vecchie in sottofondo | Finisco una partita, premo «Rivedi» e l'analisi è lì; durante una partita il motore non esiste |

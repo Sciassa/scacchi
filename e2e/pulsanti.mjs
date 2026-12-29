@@ -280,14 +280,16 @@ const BUTTONS = [
     },
   },
   {
-    name: 'Il mio livello, nel catalogo',
-    match: /GET \/lichess/,
-    ready: async (page) => {
-      await page.keyboard.press('4');
-      await settles(async () => (await page.locator('.zone.right.catalogue').getAttribute('data-counted')) === 'true', 9000);
-      // What my level plays near my games is asked when the catalogue opens: it must be over before the press.
-      await sleep(1500);
-      const button = await waitFor(page.getByRole('radio', { name: 'Il mio livello' }));
+    name: 'Riprova, la partita di prova',
+    again: true,
+    engine: true,
+    // Whatever the answer, the file of the engine did not come: the sentence is the same.
+    why: /Stockfish non è partito/,
+    ready: async (page, { context }) => {
+      await context.route('**/engine/**', (route) => route.abort());
+      // With White at the end of the Italian it is Black's move: the engine is asked at once, and does not come.
+      await to(page, '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4/prova');
+      const button = await waitFor(retry(page.locator('.zone.right.trial')), 30_000);
       return () => button.click();
     },
   },

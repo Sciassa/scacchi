@@ -6,7 +6,14 @@
    */
   import { sourceName, type Idea } from '../../openings/ideas';
 
-  let { idea }: { idea: Idea } = $props();
+  interface Props {
+    idea: Pick<Idea, 'gist' | 'white' | 'black' | 'trap' | 'sources'>;
+    /** Also what who plays it does, in one sentence. */
+    gist?: boolean;
+    /** Also the typical mistake: not where a step of its own is about it. */
+    trap?: boolean;
+  }
+  let { idea, gist = false, trap = true }: Props = $props();
   /** Two pages of the same site are told apart by a number. */
   const names = $derived(
     idea.sources.map((source) => {
@@ -17,9 +24,10 @@
 </script>
 
 <section class="ideas" aria-label="Le idee">
+  {#if gist}<p class="gist">{idea.gist}</p>{/if}
   <p><b>Il Bianco.</b> {idea.white}</p>
   <p><b>Il Nero.</b> {idea.black}</p>
-  {#if idea.error}<p><b>L’errore tipico.</b> {idea.error}</p>{/if}
+  {#if trap && idea.trap}<p><b>L’errore tipico.</b> {idea.trap.say}</p>{/if}
   <p class="soft small">
     Così la descrivono
     {#each names as { source, name }, i (source)}{i > 0 ? (i === names.length - 1 ? ' e ' : ', ') : ' '}<a href={source} target="_blank" rel="noopener noreferrer">{name}</a>{/each}.
@@ -35,6 +43,10 @@
     font-size: 1.02rem;
     line-height: 1.45;
     text-wrap: pretty;
+  }
+  .gist {
+    font-size: 1.12rem;
+    font-weight: 600;
   }
   .small {
     font-size: max(13px, 0.9rem);

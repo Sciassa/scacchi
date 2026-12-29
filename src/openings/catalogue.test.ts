@@ -26,9 +26,15 @@ describe('the catalogue', () => {
     expect(catalogue.counted).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it('orders by the games of the masters, and draws no number where Lichess has none', () => {
-    const counts = catalogue.families.map((entry) => entry.masters ?? -1);
+  it('orders by the games of the masters that stay in a family, and draws no number where Lichess has none', () => {
+    const counts = catalogue.families.map((entry) => entry.own ?? -1);
     expect([...counts].sort((a, b) => b - a)).toEqual(counts);
+    // By the count of the root alone the names of a whole first move would come before every opening: here they do not.
+    const order = catalogue.families.map((entry) => entry.name);
+    expect(order[0]).toBe('Sicilian Defense');
+    expect(order.indexOf("King's Pawn Game")).toBeGreaterThan(order.indexOf('Ruy Lopez'));
+    expect(order.indexOf("King's Knight Opening")).toBeGreaterThan(order.indexOf('Italian Game'));
+    for (const entry of catalogue.families) expect(entry.own ?? 0).toBeLessThanOrEqual(entry.root.masters ?? 0);
     expect(family('Sicilian Defense').masters).toBeGreaterThan(100_000);
     expect(catalogue.openings.some((opening) => opening.masters === null)).toBe(true);
     expect(catalogue.openings.every((opening) => opening.masters === null || opening.masters > 0)).toBe(true);

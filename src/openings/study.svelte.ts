@@ -34,6 +34,10 @@ interface Run {
   /** Whose side I play, and the named line: what the calendar remembers. */
   readonly color: Color;
   readonly base: readonly string[];
+  /** The line has no place in the calendar: a mistake to punish, played once to see it. */
+  readonly loose: boolean;
+  /** The opening it is studied for, when it is not the one its moves would say. */
+  readonly family: string | null;
   /** The line as it is studied: the named one, and the moves added to it. */
   line: Line;
   /** Why the line could not be made longer, in words. Empty when it was, or when it did not need to be. */
@@ -86,17 +90,32 @@ async function lengthen(color: Color, base: readonly string[], signal: AbortSign
   }
 }
 
+export interface StudyOptions {
+  /** The line is studied as it is: nobody is asked how it goes on. The lines of a course are. */
+  readonly exact?: boolean;
+  /** How many of its moves are on the board when it is first shown. */
+  readonly from?: number;
+  /** No place in the calendar. */
+  readonly loose?: boolean;
+  readonly family?: string;
+}
+
 /**
  * Starts the study of a line, or finds again the one that was going on.
  * `seen`: a line that comes back is played at once, without being shown first.
  */
-export function beginStudy(color: Color, base: readonly string[], seen = false): void {
+export function beginStudy(color: Color, base: readonly string[], seen = false, options: StudyOptions = {}): void {
   if (run && keyOf(run.color, run.base) === keyOf(color, base) && run.phase !== 'done') return;
   const line = lineOf(base);
   if (!line) return;
   cut?.abort();
   const mine = (cut = new AbortController());
-  run = { color, base: [...base], line, short: '', phase: 'asking', ply: 0, look: 0, back: null, slips: 0, helped: false, other: false, outcome: null, next: null };
+  run = { color, base: [...base], loose: options.loose === true, family: options.family ?? null, line, short: '', phase: 'asking', ply: 0, look: 0, back: null, slips: 0, helped: false, other: false, outcome: null, next: null };
+  if (options.exact) {
+    run.phase = seen ? 'play' : 'watch';
+    run.look = Math.max(0, Math.min(line.ucis.length, options.from ?? 1));
+    return;
+  }
   void lengthen(color, base, mine.signal).then(({ ucis, short }) => {
     if (mine.signal.aborted || !run) return;
     run.line = lineOf(ucis) ?? line;
@@ -140,6 +159,16 @@ export function rewatch(): void {
   run.other = false;
 }
 
+/**
+ * The step of a course says whether the line is looked at or played: coming
+ * to «Gioca le prime mosse» from «L'idea» the same line goes from one to the other.
+ */
+export function align(seen: boolean): void {
+  if (!run || run.phase === 'asking' || run.phase === 'done') return;
+  if (seen && run.phase === 'watch') fromTheStart(run);
+  else if (!seen && run.phase === 'play') rewatch();
+}
+
 /** How many moves of the line are on the board now. */
 export function onBoard(): number {
   if (!run) return 0;
@@ -171,11 +200,11 @@ export function turn(): 'mine' | 'theirs' | null {
 function finishIfOver(): void {
   if (!run || run.ply < run.line.ucis.length) return;
   run.outcome = run.slips > 0 ? 'wrong' : run.helped ? 'helped' : 'right';
-  run.next = recordLine(run.color, run.base, run.outcome);
+  run.next = run.loose ? null : recordLine(run.color, run.base, run.outcome);
   run.phase = 'done';
   // An opening I have studied a line of is one I am working on, unless I said otherwise.
   const book = library.catalogue;
-  const family = book ? familyOfLine(book, run.base) : null;
+  const family = run.family ?? (book ? familyOfLine(book, run.base) : null);
   if (family && shelves.now.status[family] === undefined) change((shelf) => setStatus(shelf, family, 'doing'));
 }
 

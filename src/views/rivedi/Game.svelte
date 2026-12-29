@@ -48,7 +48,8 @@
   import { inDays } from '../../train/schedule';
   import { training } from '../../train/store.svelte';
   import Icon from '../../ui/Icon.svelte';
-  import { pathOf, restOf } from '../../openings/route';
+  import { italianOf } from '../../openings/italian';
+  import { learnRest, pathOf, restOf } from '../../openings/route';
   import { allowed } from '../../play/assistance.svelte';
   import { navKey, stepTo } from '../../ui/keys';
   import KindGlyph from '../../ui/KindGlyph.svelte';
@@ -715,7 +716,7 @@
         </p>
         {#if game.opening}
           <p class="soft opening">
-            {game.opening.name}
+            {italianOf(game.opening.name)}
             {#if allowed('openings')}<a class="quiet" href={hrefFor('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)))}><Icon name="tree-structure" />Rivedi l’apertura</a>{/if}
           </p>
         {/if}
@@ -881,7 +882,7 @@
               {#if offers[i]?.done}
                 <p class="soft done" data-done={phase.id}><Icon name="check" />{offers[i]?.done}</p>
               {:else if offers[i]?.exercise?.kind === 'opening' && game.opening}
-                <a class="b" data-exercise="opening" href={hrefFor('aperture', ...restOf(game.me, pathOf(game.sans, game.opening.ply)))}>Ripassa l’apertura</a>
+                <a class="b" data-exercise="opening" href={hrefFor('aperture', ...learnRest(game.me, pathOf(game.sans, game.opening.ply)))}>Ripassa l’apertura</a>
               {:else if offers[i]?.exercise?.kind === 'errors'}
                 <a class={['b', { primary: phase.id === heaviest }]} data-exercise="errors" href={hrefFor('allenati', 'errori', game.id, ...(phase.id === 'game' ? [] : [wordOf(phase.id)]))}>{offers[i].exercise.count === 1 ? 'Allena questo errore' : `Allena questi ${offers[i].exercise.count} errori`}</a>
               {:else if offers[i]?.exercise?.kind === 'puzzles'}

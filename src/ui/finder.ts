@@ -3,6 +3,7 @@
  * openings I played, all from the games already in this browser. Pure:
  * it only lists and names; nothing here judges a game or an opening.
  */
+import { italianOf } from '../openings/italian';
 import type { GameSummary, Result } from '../review/game';
 
 export interface Found {
@@ -11,6 +12,8 @@ export interface Found {
   readonly ref: string;
   readonly title: string;
   readonly group: string;
+  /** Words it is found by without showing them: the name of an opening as Lichess writes it. */
+  readonly also?: string;
 }
 
 const RESULT: Readonly<Record<Result, string>> = { win: 'vinta', loss: 'persa', draw: 'patta', none: 'annullata' };
@@ -27,8 +30,9 @@ export function foundGames(list: readonly GameSummary[]): Found[] {
     .map((game) => ({
       kind: 'game' as const,
       ref: game.id,
-      title: [game.opponent, RESULT[game.result], game.opening].filter(Boolean).join(' · '),
+      title: [game.opponent, RESULT[game.result], game.opening ? italianOf(game.opening) : ''].filter(Boolean).join(' · '),
       group: `Partita · ${dayOf.format(game.at)}`,
+      ...(game.opening ? { also: game.opening } : {}),
     }));
 }
 
@@ -48,7 +52,7 @@ export function foundOpponents(list: readonly GameSummary[]): Found[] {
     .map((entry) => ({ kind: 'opponent' as const, ref: entry.name, title: `Sfida ${entry.name}`, group: `Avversario · ${games(entry.count)}` }));
 }
 
-/** The openings of my games, by the name Lichess gives them, the one I played most first. */
+/** The openings of my games, said in Italian and found by the name Lichess gives them too, the one I played most first. */
 export function foundOpenings(list: readonly GameSummary[]): Found[] {
   const played = new Map<string, { count: number; last: GameSummary }>();
   for (const game of list) {
@@ -62,5 +66,5 @@ export function foundOpenings(list: readonly GameSummary[]): Found[] {
   }
   return [...played.entries()]
     .sort(([, a], [, b]) => b.count - a.count || b.last.at - a.last.at)
-    .map(([name, entry]) => ({ kind: 'opening' as const, ref: entry.last.id, title: name, group: `Apertura · ${games(entry.count)}` }));
+    .map(([name, entry]) => ({ kind: 'opening' as const, ref: entry.last.id, title: italianOf(name), group: `Apertura · ${games(entry.count)}`, also: name }));
 }

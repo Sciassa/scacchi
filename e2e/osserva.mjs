@@ -144,7 +144,7 @@ await group('A round on the wall', async () => {
   const clocks = `${await page.locator('.wall .player[data-side=white] .clock').getAttribute('aria-label')} ${await page.locator('.wall .player[data-side=black] .clock').getAttribute('aria-label')}`;
   check('…their clocks, as Lichess wrote them', clocks === `Orologio: ${clockOf(0)} Orologio: ${clockOf(1)}`, `${clocks} // ${clockOf(0)} ${clockOf(1)}`);
   check('…the moves in Italian notation', near.includes('Cf3') && near.includes('Ab5') && !/\bNf3\b/.test(near));
-  check('…and the name of the opening, from Lichess', near.includes('Ruy Lopez'));
+  check('…and the name of the opening Lichess gives, said in Italian', near.includes('Partita Spagnola') && !near.includes('Ruy Lopez'), near.slice(0, 200));
   const tile = tiles(page).first();
   const label = await tile.getAttribute('aria-label');
   check('a small board says who plays and the last move', /^Fabiano Caruana contro .+, ultima mossa \d+(\.|…) \S+\. Portala sulla scacchiera grande\.$/.test(label), label);

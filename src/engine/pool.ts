@@ -218,6 +218,9 @@ export async function openEngine(edition: Edition = 'lite', role: Role = 'analys
     fresh() {
       if (!closed) worker.postMessage('ucinewgame');
     },
+    set(name: string, value: number) {
+      if (!closed && !search) worker.postMessage(`setoption name ${name} value ${value}`);
+    },
     close: () => self.end(),
   };
 }

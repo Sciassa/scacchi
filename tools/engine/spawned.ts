@@ -49,6 +49,7 @@ export async function spawnedEngine(edition: Edition = 'lite'): Promise<Evaluato
         for (const command of searchCommands(fen, nodes, lines)) send(command);
       }),
     fresh: () => send('ucinewgame'),
+    set: (name, value) => send(`setoption name ${name} value ${value}`),
     close: () => void child.kill(),
   };
 }

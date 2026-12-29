@@ -228,7 +228,7 @@ await group('The summary by phase: one exercise for each, and back to the summar
   const wanted = n === 1 ? 'Allena questo errore' : `Allena questi ${n} errori`;
   check(`the middlegame offers its own errors, and only those: "${wanted}"`, n > 1 && (await errors.count()) === 1 && (await errors.innerText()).trim() === wanted && (await errors.getAttribute('href')) === `#/allenati/errori/${id}/mediogioco`, `${await errors.innerText().catch(() => '')} ${await errors.getAttribute('href').catch(() => '')}`);
   const opening = column(page, 'opening').locator('[data-exercise]');
-  check('the opening offers to go over the opening, from the position where its name ends', (await opening.count()) === 1 && (await opening.innerText()).trim() === 'Ripassa l’apertura' && (await opening.getAttribute('href')).startsWith('#/aperture/bianco/e2e4-'), await opening.getAttribute('href').catch(() => ''));
+  check('the opening offers to go over the opening: the way to learn it, from the position where its name ends', (await opening.count()) === 1 && (await opening.innerText()).trim() === 'Ripassa l’apertura' && (await opening.getAttribute('href')).startsWith('#/aperture/impara/bianco/e2e4-'), await opening.getAttribute('href').catch(() => ''));
   check('a phase that was never reached says so, and offers nothing', /non ci siete arrivati/.test(await column(page, 'endgame').innerText()) && (await column(page, 'endgame').locator('[data-exercise], .points').count()) === 0, await column(page, 'endgame').innerText());
   check('one exercise for each phase at most', (await page.locator('section.phase[data-phase]').evaluateAll((list) => list.map((el) => el.querySelectorAll('[data-exercise]').length))).every((count) => count <= 1));
   // An error of a column is a way to its move.
@@ -382,7 +382,7 @@ await group('Ctrl+K finds games, opponents, openings and sections', async () => 
   await openSearch(page);
   await search(page, opened.opening.name);
   found = await optionTexts(page);
-  check('an opening, by the name Lichess gives it, with how many games', found.some((text) => text.includes(opened.opening.name) && text.includes(`Apertura · ${sameOpening.length === 1 ? '1 partita' : `${sameOpening.length} partite`}`)), found.join(' | '));
+  check('an opening, found by the name Lichess gives it, with how many games', found.some((text) => text.includes(`Apertura · ${sameOpening.length === 1 ? '1 partita' : `${sameOpening.length} partite`}`)), found.join(' | '));
   await choose(page, 'Apertura ·');
   const pos = Chess.default();
   const path = sameOpening[0].moves.split(' ').slice(0, sameOpening[0].opening.ply).map((san) => {
@@ -391,7 +391,8 @@ await group('Ctrl+K finds games, opponents, openings and sections', async () => 
     pos.play(move);
     return uci;
   });
-  check('it opens its card in the catalogue', (await settles(async () => (await hash(page)) === `#/aperture/scheda/${path.join('-')}`, 6000)) && (await settles(() => page.locator('.catalogue article.it').isVisible(), 9000)), await hash(page));
+  const side = sameOpening[0].players.white.user?.id === '@me' ? 'bianco' : 'nero';
+  check('it opens the way to learn it, from my side', (await settles(async () => (await hash(page)) === `#/aperture/impara/${side}/${path.join('-')}`, 6000)) && (await settles(() => page.locator('.zone.right.learn[data-course]').isVisible(), 9000)), await hash(page));
 
   await openSearch(page);
   await search(page, 'allen');
@@ -502,9 +503,9 @@ await group('My data: to a file, deleted, back from the file', async () => {
   // Something about the openings too: a favourite, under way.
   const shelf = async () => (await stored(page, me, 'meta')).find((row) => row.key === 'openings:shelf')?.value ?? null;
   await page.evaluate(() => (location.hash = '#/aperture/scheda/e2e4-c7c5'));
-  await settles(() => page.locator('.catalogue article.it').isVisible(), 9000);
-  await page.locator('.catalogue article.it').getByRole('button', { name: 'Preferita' }).click();
-  await page.locator('.catalogue article.it').getByRole('button', { name: 'In corso' }).click();
+  await settles(() => page.locator('.sheet article.it').isVisible(), 9000);
+  await page.locator('.sheet article.it').getByRole('button', { name: 'Preferita' }).click();
+  await page.locator('.sheet article.it').getByRole('button', { name: 'In corso' }).click();
   await settles(async () => (await shelf())?.status['Sicilian Defense'] === 'doing');
 
   await page.keyboard.press('6');

@@ -71,8 +71,9 @@ async function demo(where, options = {}) {
 const local = (seen) => seen.requests.filter((url) => !url.startsWith(BASE) && !url.startsWith('data:') && !url.startsWith('blob:'));
 
 await group('Arrows and circles: the gestures', async () => {
-  const { page, seen } = await demo('#/aperture');
-  await page.locator('.catalogue, [data-catalogue]').first().waitFor({ timeout: 15000 }).catch(() => {});
+  // Esplora: there the board takes a move of mine (at the entrance of Aperture it only shows).
+  const { page, seen } = await demo('#/aperture/esplora');
+  await page.locator('[data-catalogue="ready"]').first().waitFor({ timeout: 15000 }).catch(() => {});
   await sleep(600);
   check('nothing is drawn before I draw', (await shapes(page)) === '');
   check('what I draw lies above the pieces and never takes a click', await page.evaluate(() => {

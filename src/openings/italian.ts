@@ -259,6 +259,17 @@ export const VARIATIONS: Readonly<Record<string, string>> = {
 /** The Italian name of a family; a family this table does not know keeps the name Lichess gives it. */
 export const italianFamily = (family: string): string => FAMILIES[family] ?? family;
 
+/**
+ * A name as Lichess writes it ("Sicilian Defense: Najdorf Variation"), in
+ * Italian where Italian has it: the family, and each part of the variation.
+ */
+export function italianOf(name: string): string {
+  const at = name.indexOf(':');
+  if (at < 0) return italianFamily(name.trim());
+  const variation = name.slice(at + 1).trim();
+  return variation === '' ? italianFamily(name.slice(0, at).trim()) : `${italianFamily(name.slice(0, at).trim())}: ${italianVariation(variation)}`;
+}
+
 /** The name of a variation, each of its parts in Italian where Italian has a name for it. */
 export const italianVariation = (variation: string): string =>
   variation

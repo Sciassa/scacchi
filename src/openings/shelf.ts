@@ -34,18 +34,37 @@ export interface OwnLine {
 /** The calendar of the lines, by colour; a line is its moves in UCI joined by spaces, as in the old repertoire. */
 export type Calendar = Readonly<Record<Color, Readonly<Record<string, Progress>>>>;
 
+/** The three places at the entrance: one opening with White, one against 1. e4, one against 1. d4. */
+export const SLOTS = ['white', 'e4', 'd4'] as const;
+export type Slot = (typeof SLOTS)[number];
+
+/** The steps an opening is learned by (`course.ts`). */
+export const STEP_IDS = ['idea', 'moves', 'replies', 'trap', 'try'] as const;
+export type StepId = (typeof STEP_IDS)[number];
+
+/** How far I am with a course: the steps I have done. */
+export interface Path {
+  readonly done: readonly StepId[];
+}
+
 export interface Shelf {
   readonly stars: readonly string[];
   readonly status: Readonly<Record<string, Status>>;
   readonly groups: readonly Group[];
   readonly lines: readonly OwnLine[];
   readonly progress: Calendar;
+  /** The course in each place, by its name. */
+  readonly slots: Readonly<Partial<Record<Slot, string>>>;
+  /** The steps done, by the name of the course. */
+  readonly paths: Readonly<Record<string, Path>>;
+  /** What I was studying before the places existed has been given its place (`settle`): done once. */
+  readonly settled: boolean;
 }
 
 export const GROUPS_MAX = 24;
 export const GROUP_NAME_MAX = 40;
 
-export const emptyShelf = (): Shelf => ({ stars: [], status: {}, groups: [], lines: [], progress: { white: {}, black: {} } });
+export const emptyShelf = (): Shelf => ({ stars: [], status: {}, groups: [], lines: [], progress: { white: {}, black: {} }, slots: {}, paths: {}, settled: false });
 
 export const lineId = (ucis: readonly string[]): string => ucis.join(' ');
 
@@ -100,6 +119,67 @@ export function toggleMember(shelf: Shelf, id: string, family: string): Shelf {
 
 export function setProgress(shelf: Shelf, color: Color, id: string, progress: Progress): Shelf {
   return { ...shelf, progress: { ...shelf.progress, [color]: { ...shelf.progress[color], [id]: progress } } };
+}
+
+/* ---------- the places and the steps ---------- */
+
+/** Puts a course in a place; what was there leaves the place and keeps its steps. */
+export function place(shelf: Shelf, slot: Slot, name: string): Shelf {
+  if (shelf.slots[slot] === name) return shelf;
+  return { ...shelf, slots: { ...shelf.slots, [slot]: name } };
+}
+
+/** Empties a place: the course keeps its steps, and is found again among mine. */
+export function vacate(shelf: Shelf, slot: Slot): Shelf {
+  if (shelf.slots[slot] === undefined) return shelf;
+  const slots = { ...shelf.slots };
+  delete slots[slot];
+  return { ...shelf, slots };
+}
+
+/** A step of a course is done. Done twice, it changes nothing. */
+export function markStep(shelf: Shelf, name: string, step: StepId): Shelf {
+  const done = shelf.paths[name]?.done ?? [];
+  if (done.includes(step)) return shelf;
+  return { ...shelf, paths: { ...shelf.paths, [name]: { done: STEP_IDS.filter((id) => id === step || done.includes(id)) } } };
+}
+
+/** What is known of an opening I was already studying, for `settle`. */
+export interface Studied {
+  readonly name: string;
+  /** The place it would have; null for one that has none. */
+  readonly slot: Slot | null;
+  /** How many times I have gone through its lines, with the side it is played with. */
+  readonly tries: number;
+}
+
+/**
+ * Gives a place and the steps they deserve to the openings I was studying
+ * before the places existed. One I marked «Le so» has every step done; one
+ * whose line I have played has seen its idea and played its moves; one only
+ * marked «In corso» starts from the first step. In each place goes the one
+ * I am furthest with, then the one I played most. Nothing is taken away:
+ * stars, statuses, groups, lines and calendar stay as they are, and a place
+ * already taken is left alone. Done once (`settled`).
+ */
+export function settle(shelf: Shelf, studied: readonly Studied[]): Shelf {
+  if (shelf.settled) return shelf;
+  const paths: Record<string, Path> = { ...shelf.paths };
+  const slots: Partial<Record<Slot, string>> = { ...shelf.slots };
+  const rank = (entry: Studied): number => (shelf.status[entry.name] === 'known' ? 2 : entry.tries > 0 ? 1 : 0);
+  const mine = studied.filter((entry) => entry.tries > 0 || shelf.status[entry.name] === 'doing' || shelf.status[entry.name] === 'known');
+  for (const entry of mine) {
+    const before = paths[entry.name]?.done ?? [];
+    const earned: readonly StepId[] = rank(entry) === 2 ? STEP_IDS : rank(entry) === 1 ? ['idea', 'moves'] : [];
+    const done = STEP_IDS.filter((id) => before.includes(id) || earned.includes(id));
+    if (done.length > 0) paths[entry.name] = { done };
+  }
+  for (const slot of SLOTS) {
+    if (slots[slot] !== undefined) continue;
+    const best = mine.filter((entry) => entry.slot === slot).sort((a, b) => rank(b) - rank(a) || b.tries - a.tries || (a.name < b.name ? -1 : 1))[0];
+    if (best) slots[slot] = best.name;
+  }
+  return { ...shelf, slots, paths, settled: true };
 }
 
 /* ---------- reading ---------- */
@@ -210,7 +290,17 @@ export function readShelf(raw: unknown): Shelf {
     }
   }
   const progress = isObject(raw.progress) ? raw.progress : {};
-  return { stars, status, groups, lines, progress: { white: calendarOf(progress.white), black: calendarOf(progress.black) } };
+  const slots: Partial<Record<Slot, string>> = {};
+  if (isObject(raw.slots)) for (const slot of SLOTS) if (isName(raw.slots[slot])) slots[slot] = raw.slots[slot];
+  const paths: Record<string, Path> = {};
+  if (isObject(raw.paths)) {
+    for (const [name, value] of Object.entries(raw.paths).slice(0, 500)) {
+      if (!isName(name) || !isObject(value) || !Array.isArray(value.done)) continue;
+      const done = STEP_IDS.filter((id) => (value.done as unknown[]).includes(id));
+      if (done.length > 0) paths[name] = { done };
+    }
+  }
+  return { stars, status, groups, lines, progress: { white: calendarOf(progress.white), black: calendarOf(progress.black) }, slots, paths, settled: raw.settled === true };
 }
 
 /**
@@ -261,9 +351,32 @@ export function mergeShelf(mine: Shelf, theirs: Shelf): { merged: Shelf; taken: 
       taken++;
     }
   }
-  return { merged: { stars, status, groups, lines, progress }, taken };
+  // A place of mine stays mine; an empty one takes theirs. Of the steps, every one that either has done.
+  const slots: Partial<Record<Slot, string>> = { ...mine.slots };
+  for (const slot of SLOTS) {
+    const name = theirs.slots[slot];
+    if (name === undefined || slots[slot] !== undefined) continue;
+    slots[slot] = name;
+    taken++;
+  }
+  const paths: Record<string, Path> = { ...mine.paths };
+  for (const [name, path] of Object.entries(theirs.paths)) {
+    const held = paths[name]?.done ?? [];
+    const done = STEP_IDS.filter((id) => held.includes(id) || path.done.includes(id));
+    if (done.length === held.length) continue;
+    paths[name] = { done };
+    taken += done.length - held.length;
+  }
+  return { merged: { stars, status, groups, lines, progress, slots, paths, settled: mine.settled || theirs.settled }, taken };
 }
 
 /** Is there anything on it? */
 export const shelfSize = (shelf: Shelf): number =>
-  shelf.stars.length + Object.keys(shelf.status).length + shelf.groups.length + shelf.lines.length + Object.keys(shelf.progress.white).length + Object.keys(shelf.progress.black).length;
+  shelf.stars.length +
+  Object.keys(shelf.status).length +
+  shelf.groups.length +
+  shelf.lines.length +
+  Object.keys(shelf.progress.white).length +
+  Object.keys(shelf.progress.black).length +
+  Object.keys(shelf.slots).length +
+  Object.keys(shelf.paths).length;

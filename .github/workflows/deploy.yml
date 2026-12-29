@@ -32,6 +32,9 @@ jobs:
       - run: npm run build
       - name: One engine in two editions, in its own files, never in the repository
         run: node tools/engine-check.mjs
+      - name: The catalogue of the openings against its source (it warns, it never stops the build)
+        run: npm run openings:check
+        continue-on-error: true
       - name: Keep the build for the other jobs
         uses: actions/upload-artifact@v4
         with:

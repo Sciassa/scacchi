@@ -25,6 +25,8 @@ export interface Evaluator {
   evaluate(fen: string, turn: Color, nodes: number, lines: number): Promise<Found | null>;
   /** A new game: what the engine remembers of the last one is of no use. */
   fresh(): void;
+  /** A setting of the engine by its UCI name: only what makes it a weaker opponent in a game to try (`openings/trial`). */
+  set?(name: string, value: number): void;
   close(): void;
 }
 
