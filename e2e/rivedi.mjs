@@ -10,7 +10,10 @@ import { makeSan, parseSan } from 'chessops/san';
 import { makeSquare, parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
+import { loadItalian } from './sample.mjs';
 import { animatedProps, check, clickMove, failed, gradeAt, grouping, launch, leadOn, login, measureCovered, measureLayout, openPage, pointsLostAt, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+
+const { italianOf } = await loadItalian();
 
 const fake = await startFakeLichess();
 const app = await startApp(4181);
@@ -70,7 +73,7 @@ await group('The list of games', async () => {
   const row = rows(page).first();
   const opponent = top.players[sideOfMe(top) === 'white' ? 'black' : 'white'].user.name;
   const text = await row.innerText();
-  check('list: a row says opponent, result, opening and time', text.includes(opponent) && /Vinta|Persa|Patta/.test(text) && text.includes(top.opening.name) && /\d+\+\d+/.test(text), text.replace(/\n/g, ' | '));
+  check('list: a row says opponent, result, opening (in Italian) and time', text.includes(opponent) && /Vinta|Persa|Patta/.test(text) && text.includes(italianOf(top.opening.name)) && /\d+\+\d+/.test(text), `${text.replace(/\n/g, ' | ')} // ${italianOf(top.opening.name)}`);
   const waitingOne = fake.sample.state.unanalysed[0];
   check('list: a game without analysis says so', await settles(async () => (await page.locator(`.row[data-id="${waitingOne}"]`).count()) === 0 || (await page.locator(`.row[data-id="${waitingOne}"]`).innerText()).includes('da analizzare')));
   await row.hover();

@@ -8,7 +8,7 @@ import type { Outcome, Progress } from '../train/schedule';
 import { after, fresh, todayIs } from '../train/schedule';
 import { deepest, keysOfLine, type Catalogue } from './catalogue';
 import type { Color } from './lines';
-import { dueLines, emptyShelf, lineId, mergeShelf, readShelf, setProgress, takeRepertoire, type DueLine, type OldRepertoire, type Shelf } from './shelf';
+import { dueLines, emptyShelf, lineId, mergeShelf, readShelf, setProgress, settle, takeRepertoire, type DueLine, type OldRepertoire, type Shelf, type Studied } from './shelf';
 
 const KEY = 'openings:shelf';
 /** Where the repertoire was kept while it lived in a Study of Lichess. */
@@ -112,6 +112,16 @@ export function bringRepertoire(catalogue: Catalogue): number {
   save();
   void remember(BROUGHT, true).catch(() => {});
   return lines;
+}
+
+/**
+ * The openings I was studying before the three places existed find their
+ * place and the steps they deserve (`settle`): once, when the catalogue can
+ * say which opening each line is. `studied` is asked only if it is needed.
+ */
+export function settleShelf(studied: (shelf: Shelf) => readonly Studied[]): void {
+  if (!ready || shelf.settled || old.length > 0) return;
+  change((now) => settle(now, studied(now)));
 }
 
 /** The lines that come back today, the ones due longest first. */

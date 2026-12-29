@@ -14,6 +14,7 @@
    * takes its place in the calendar of Allenati.
    */
   import type { NormalMove } from 'chessops/types';
+  import { parseUci } from 'chessops/util';
   import { tick, untrack } from 'svelte';
 
   import { attachInput } from '../../board/input';
@@ -21,12 +22,12 @@
   import { mastersHeld } from '../../openings/ask.svelte';
   import { deepest, italianName, keysOfLine, namedAt, repliesFrom, START_KEY } from '../../openings/catalogue';
   import { gamesText, total } from '../../openings/explorer';
-  import { loadIdeas, type Ideas } from '../../openings/ideas';
+  import { loadIdeas, type Idea, type Ideas } from '../../openings/ideas';
   import { library, openCatalogue } from '../../openings/library.svelte';
   import { COLOR_NAME, isMine, type Color } from '../../openings/lines';
   import { cardRest, positionAt, uciOf } from '../../openings/route';
   import { openShelf } from '../../openings/shelf.svelte';
-  import { again, beginStudy, endSentence, lookAt, onBoard, playable, reach, reply, rewatch, showMove, study, tryMove, turn, watched } from '../../openings/study.svelte';
+  import { again, align, beginStudy, endSentence, lookAt, onBoard, playable, reach, reply, rewatch, showMove, study, tryMove, turn, watched } from '../../openings/study.svelte';
   import Icon from '../../ui/Icon.svelte';
   import { navKey, stepTo } from '../../ui/keys';
   import { showLight } from '../../ui/light.svelte';
@@ -44,8 +45,66 @@
     line: string;
     /** One of the lines that come back today: `onnext` leads to the one after. */
     review?: { at: number; of: number; onnext: () => void } | null;
+    /** The line is studied as it is, without asking how it goes on: the lines of a course, and the ones learned in one. */
+    exact?: boolean;
+    /*
+     * A step of a course (`Learn.svelte`). Plain values, one by one: an object
+     * made again at every step would look like another line to who reads it.
+     */
+    /** Where «back» leads, and what it says: with it the screen is a step of a course. */
+    backHref?: string;
+    backLabel?: string;
+    /** The name of the step, and what is said above and below it. */
+    title?: string;
+    over?: string;
+    sub?: string;
+    /** Played at once, without being looked at first. */
+    play?: boolean;
+    /** How many moves are on the board when the line is first shown. */
+    from?: number;
+    /** No place in the calendar: a mistake seen once. */
+    loose?: boolean;
+    /** The opening the line is studied for. */
+    family?: string;
+    /** A move that is not the one of the line is shown, and then I play it. */
+    teach?: boolean;
+    /** Said beside the board while the line is looked at: the texts of the opening, or what the step is about. */
+    idea?: Idea | null;
+    note?: string;
+    /** What the main button says while the line is looked at, and what it does instead of «Tocca a me». */
+    watchLabel?: string;
+    onwatched?: (() => void) | null;
+    /** The line was played to its end. */
+    ondone?: (() => void) | null;
+    /** Where the main button leads then. */
+    nextLabel?: string;
+    nextHref?: string;
   }
-  let { color, line, review = null }: Props = $props();
+  let {
+    color,
+    line,
+    review = null,
+    exact = false,
+    backHref = '',
+    backLabel = '',
+    title = '',
+    over = '',
+    sub = '',
+    play = false,
+    from = 1,
+    loose = false,
+    family = '',
+    teach = false,
+    idea: told = null,
+    note = '',
+    watchLabel = '',
+    onwatched = null,
+    ondone = null,
+    nextLabel = '',
+    nextHref = '',
+  }: Props = $props();
+  /** A step of a course: nothing of the catalogue beside it, and the way back is the course. */
+  const course = $derived(backHref !== '');
 
   $effect(() => {
     void openCatalogue().catch(() => {});
@@ -54,8 +113,22 @@
   $effect(() => {
     const side = color;
     const base = line.split('-').filter(Boolean);
-    const seen = review !== null;
-    untrack(() => void openShelf().then(() => beginStudy(side, base, seen)));
+    const seen = review !== null || play;
+    const options = { exact, from, loose, ...(family ? { family } : {}) };
+    const step = backHref !== '';
+    untrack(
+      () =>
+        void openShelf().then(() => {
+          beginStudy(side, base, seen, options);
+          // From «L'idea» to «Gioca le prime mosse» the line is the same: it goes from being looked at to being played.
+          if (step) align(seen);
+        }),
+    );
+  });
+  // The step is done when the line has been played to its end, however it went.
+  $effect(() => {
+    if (study.run?.phase !== 'done' || !ondone) return;
+    untrack(ondone);
   });
   const run = $derived(study.run);
   const book = $derived(library.catalogue);
@@ -98,8 +171,37 @@
   /** By hand: every step is a pause. */
   function step(to: number): void {
     pause();
+    endShow();
     lookAt(to);
   }
+
+  /* ---------- «ti faccio vedere la mossa»: the move of the line is played, taken back, and then it is mine to play ---------- */
+  const SHOW_FOR = 1100;
+  let showing = $state(false);
+  let showTimer: ReturnType<typeof setTimeout> | undefined;
+  function endShow(): void {
+    if (!showing) return;
+    clearTimeout(showTimer);
+    showing = false;
+    const board = stage.board;
+    const now = study.run;
+    if (!board || !now) return;
+    const before = now.line.ucis.slice(0, onBoard());
+    const { fen, last } = positionAt(before);
+    board.setPosition(fen, last);
+    shown = before.join(' ');
+  }
+  function show(now: NonNullable<typeof study.run>): void {
+    const board = stage.board;
+    const right = parseUci(now.line.ucis[now.ply] ?? '');
+    if (!board || !right || !('from' in right)) return;
+    showing = true;
+    // Whatever the board shows next, it is not this.
+    shown = null;
+    void board.play(right, 'good', { brief: true });
+    showTimer = setTimeout(endShow, paced(SHOW_FOR));
+  }
+  $effect(() => () => clearTimeout(showTimer));
   // Another phase, another line: nothing goes on playing.
   $effect(() => {
     void run?.phase;
@@ -130,6 +232,8 @@
       else if (shown !== key) board.setPosition(fen, last);
       shown = key;
       quick = false;
+      clearTimeout(showTimer);
+      showing = false;
       showLight({ type: 'ambient' });
     });
   });
@@ -156,6 +260,7 @@
     // Another move goes back to its square by itself: nothing is played.
     if (now.line.ucis[now.ply] !== uci) {
       tryMove(uci);
+      if (teach) show(now);
       return;
     }
     shown = [...before, uci].join(' ');
@@ -165,7 +270,7 @@
   $effect(() => {
     const board = stage.board;
     if (!board) return;
-    const detach = attachInput(board, { movable: () => (turn() === 'mine' ? color : null), onMove });
+    const detach = attachInput(board, { movable: () => (turn() === 'mine' && !showing ? color : null), onMove });
     // While I look back in the play, the first touch on the board brings the line back and plays nothing.
     const onTouch = (e: PointerEvent): void => {
       const now = study.run;
@@ -204,10 +309,13 @@
   const sentence = $derived.by(() => {
     if (!run) return '';
     if (run.phase === 'asking') return 'Chiedo a Lichess come prosegue la linea…';
-    if (run.phase === 'watch') return 'Scorri la linea quanto vuoi. Poi tocca a te.';
-    if (run.phase === 'done') return run.outcome && run.next ? endSentence(run.outcome, run.slips, run.next) : '';
+    if (run.phase === 'watch') return onwatched ? 'Scorri le mosse al tuo ritmo, avanti e indietro.' : 'Scorri la linea quanto vuoi. Poi tocca a te.';
+    if (run.phase === 'done') {
+      if (run.outcome && run.next) return endSentence(run.outcome, run.slips, run.next);
+      return run.slips > 0 ? 'Fatta. La prossima volta verrà meglio.' : 'Fatta, senza errori.';
+    }
     if (run.back !== null) return run.back === 0 ? 'La posizione iniziale. La linea ti aspetta dov’era.' : `Stai riguardando ${said(run.back - 1)}. La linea ti aspetta dov’era.`;
-    if (run.other) return 'In questa linea si gioca altro. Riprova, o fattela mostrare.';
+    if (run.other) return teach ? `Qui si gioca ${said(run.ply)}. Guardala, poi falla tu.` : 'In questa linea si gioca altro. Riprova, o fattela mostrare.';
     if (turn() === 'theirs') return run.ply === 0 ? 'Comincia l’avversario.' : 'Giusta.';
     return run.ply === 0 || isMine(run.ply - 1, run.color) ? 'Che cosa giochi?' : `L’avversario ha giocato ${said(run.ply - 1)}. E tu?`;
   });
@@ -234,7 +342,7 @@
    * is looked at; in the play the last move of the other side, so that
    * nothing is said of a move of mine before I have found it.
    */
-  const told = $derived.by(() => {
+  const spoken = $derived.by(() => {
     if (!run || run.phase === 'asking') return -1;
     if (run.phase !== 'play') return at - 1;
     for (let ply = at - 1; ply >= 0; ply--) if (!isMine(ply, run.color)) return ply;
@@ -242,24 +350,24 @@
   });
   const keys = $derived(run ? keysOfLine(run.line.ucis) : []);
   /** The name of the position after that move, when the catalogue has one for it. */
-  const position = $derived(book && told >= 0 && keys[told] !== undefined ? namedAt(book, keys[told]!) : null);
+  const position = $derived(book && spoken >= 0 && keys[spoken] !== undefined ? namedAt(book, keys[spoken]!) : null);
   /**
    * How many games of the masters went through that move, where it is known
    * already: counted by Lichess for the catalogue, or in an answer of its
    * explorer that this visit has asked. Nobody is asked for this.
    */
   const masters = $derived.by((): number | null => {
-    if (!run || told < 0) return null;
-    const held = mastersHeld(run.line.ucis.slice(0, told))?.moves.find((move) => move.uci === run.line.ucis[told]);
+    if (!run || spoken < 0) return null;
+    const held = mastersHeld(run.line.ucis.slice(0, spoken))?.moves.find((move) => move.uci === run.line.ucis[spoken]);
     if (held) return total(held);
     return position?.masters ?? null;
   });
   const others = $derived.by(() => {
-    if (!book || !run || told < 0) return [];
-    const from = told === 0 ? START_KEY : keys[told - 1];
+    if (!book || !run || spoken < 0) return [];
+    const from = spoken === 0 ? START_KEY : keys[spoken - 1];
     if (from === undefined) return [];
     return repliesFrom(book, from)
-      .filter((entry) => entry.uci !== run.line.ucis[told])
+      .filter((entry) => entry.uci !== run.line.ucis[spoken])
       .slice(0, free ? 6 : 9);
   });
 
@@ -271,11 +379,11 @@
     );
   });
   /** Only while the line is looked at: in the play they would say the moves I am looking for. */
-  const idea = $derived(free && named ? (ideas?.[named.family] ?? null) : null);
+  const idea = $derived(!free ? null : course ? told : named ? (ideas?.families[named.family] ?? null) : null);
 
   const mineCount = $derived(run ? run.line.ucis.filter((_, ply) => isMine(ply, run.color)).length : 0);
   const mineDone = $derived(run ? run.line.ucis.slice(0, run.ply).filter((_, ply) => isMine(ply, run.color)).length : 0);
-  const back = $derived(hrefFor('aperture', ...cardRest(named?.ucis ?? [])));
+  const back = $derived(course ? backHref : hrefFor('aperture', ...cardRest(named?.ucis ?? [])));
 </script>
 
 <svelte:window {onkeydown} />
@@ -296,13 +404,19 @@
 >
   <div class="cols">
     <div class="near">
-      <a class="b back" href={back}><Icon name="arrow-left" />Catalogo</a>
+      <a class="b back" href={back}><Icon name="arrow-left" />{course ? backLabel : 'La scheda'}</a>
 
       <header>
-        <h2 class="big" title={name || undefined}>{name || 'Una linea'}</h2>
-        <p class="soft">
-          Giochi col {COLOR_NAME[color]}{#if review}<span class="wide"> · {review.at + 1} di {review.of}</span>{/if}
-        </p>
+        {#if course}
+          {#if over}<p class="soft over">{over}</p>{/if}
+          <h2 class="big" title={title}>{title}</h2>
+          <p class="soft">{sub || `Giochi col ${COLOR_NAME[color]}`}</p>
+        {:else}
+          <h2 class="big" title={name || undefined}>{name || 'Una linea'}</h2>
+          <p class="soft">
+            Giochi col {COLOR_NAME[color]}{#if review}<span class="wide"> · {review.at + 1} di {review.of}</span>{/if}
+          </p>
+        {/if}
       </header>
 
       {#if run}
@@ -318,8 +432,10 @@
 
         <div class="acts">
           {#if run.phase === 'watch'}
-            {#if playable()}
-              <button type="button" class="b primary" onclick={watched}>Tocca a me</button>
+            {#if onwatched}
+              <button type="button" class="b primary" onclick={onwatched}>{watchLabel || 'Tocca a me'}</button>
+            {:else if playable()}
+              <button type="button" class="b primary" onclick={watched}>{watchLabel || 'Tocca a me'}</button>
             {:else}
               <p class="soft">Col {COLOR_NAME[color]} in questa linea non c’è ancora una mossa tua: scegline una più lunga dal catalogo, o studiala con l’altro colore.</p>
             {/if}
@@ -327,14 +443,16 @@
             {#if lookingBack}
               <button type="button" class="b primary" onclick={() => lookAt(run.ply)}><Icon name="arrow-u-up-left" />Torna alla linea</button>
             {:else}
-              <button type="button" class="b" disabled={turn() !== 'mine'} onclick={showMove}><Icon name="eye" />Mostrami la mossa</button>
+              <button type="button" class="b" disabled={turn() !== 'mine' || showing} onclick={showMove}><Icon name="eye" />Mostrami la mossa</button>
             {/if}
             <button type="button" class="quiet" onclick={rewatch}><Icon name="arrow-counter-clockwise" />Riguarda la linea</button>
           {:else if run.phase === 'done'}
             {#if review}
               <button type="button" class="b primary" onclick={review.onnext}>{review.at + 1 < review.of ? 'Avanti' : 'Fine'}</button>
+            {:else if course}
+              <a class="b primary" href={nextHref || back}>{nextLabel || backLabel}</a>
             {:else}
-              <a class="b primary" href={back}>Torna al catalogo</a>
+              <a class="b primary" href={back}>Torna alla scheda</a>
             {/if}
             <button type="button" class="b" onclick={again}><Icon name="arrow-counter-clockwise" />Ancora una volta</button>
           {/if}
@@ -361,14 +479,23 @@
         {/if}
       {:else}
         <p class="say" role="status">Questa linea non si può giocare: le sue mosse non sono legali.</p>
-        <div class="acts"><a class="b primary" href={hrefFor('aperture')}>Torna al catalogo</a></div>
+        <div class="acts"><a class="b primary" href={course ? back : hrefFor('aperture')}>{course ? backLabel : 'Torna alle tue aperture'}</a></div>
       {/if}
     </div>
 
-    <div class="beside" data-told={told}>
-      {#if run && told >= 0}
+    <div class={['beside', { plain: course }]} data-told={spoken}>
+      {#if course}
+        {#if run && spoken >= 0 && !idea}
+          <div class="told">
+            <p class="which narrow">{said(spoken)}</p>
+            {#if position}<p class="pos" title={italianName(position)}>{italianName(position)}</p>{/if}
+          </div>
+        {/if}
+        {#if note && free}<p class="note" data-note>{note}</p>{/if}
+        {#if idea}<IdeaText {idea} gist trap={false} />{/if}
+      {:else if run && spoken >= 0}
         <div class="told">
-          <p class="which narrow">{said(told)}</p>
+          <p class="which narrow">{said(spoken)}</p>
           {#if position}<p class="pos" title={italianName(position)}>{italianName(position)}</p>{/if}
           {#if masters !== null && free}<p class="soft count">I maestri l’hanno giocata in <span class="wide">{gamesText(masters)}</span>, secondo Lichess.</p>{/if}
         </div>
@@ -393,7 +520,7 @@
       {:else if run && free}
         <p class="soft hint">La posizione iniziale. Vai avanti di una mossa: qui compare ciò che si sa di lei.</p>
       {/if}
-      {#if idea}
+      {#if idea && !course}
         <div class="ideas-of">
           <h3>Le idee</h3>
           <IdeaText {idea} />
@@ -477,6 +604,16 @@
   header p {
     margin-top: var(--s2);
     font-size: 1.1rem;
+  }
+  header .over {
+    margin: 0 0 var(--s2);
+  }
+  .note {
+    max-width: 44ch;
+    margin-bottom: var(--s4);
+    font-size: 1.15rem;
+    line-height: 1.45;
+    text-wrap: pretty;
   }
   .steps {
     display: flex;

@@ -1,14 +1,16 @@
 <script lang="ts">
   /*
-   * The card of an opening: its name, the moves to step through, what my
-   * games say about it, its ideas where there are sources for them, where I
-   * am with it, and its named lines. "Studia questa linea" is the one large
-   * action; the three ways through the position are one step away.
+   * The card of an opening, one level below its course: its name, the moves
+   * to step through, what my games say about it, its ideas where there are
+   * sources for them, where I am with it, and all its named lines. "Studia
+   * questa linea" is the one large action; the three ways through the
+   * position are one step away.
    */
   import { moveNumber, toItalian } from '../../board/notation';
   import { variationName, type Family, type Opening } from '../../openings/catalogue';
   import { mineSentence } from '../../openings/foryou';
-  import { loadIdeas, type Ideas } from '../../openings/ideas';
+  import { sideOf } from '../../openings/course';
+  import { courses } from '../../openings/courses.svelte';
   import { gamesOf, library } from '../../openings/library.svelte';
   import { COLOR_NAME, movesText, type Color } from '../../openings/lines';
   import { restOf, studyRest, cardRest } from '../../openings/route';
@@ -30,27 +32,18 @@
     step: number;
     /** The moves on the board, joined by spaces. */
     boardPath: string;
-    /** Why "Per te" names this opening, if it does. */
-    reason: string;
     onstep: (n: number) => void;
     onside: (side: Color) => void;
     /** Another line is being opened from here. */
     onpick: () => void;
   }
-  let { opening, family, side, step, boardPath, reason, onstep, onside, onpick }: Props = $props();
+  let { opening, family, side, step, boardPath, onstep, onside, onpick }: Props = $props();
 
   const english = $derived(family.italian === family.name ? '' : family.name);
   const variation = $derived(opening.variation === '' ? '' : variationName(opening));
 
   /* ---------- the ideas: fixed texts, with their sources ---------- */
-  let ideas = $state.raw<Ideas | null>(null);
-  $effect(() => {
-    void loadIdeas().then(
-      (loaded) => (ideas = loaded),
-      () => {},
-    );
-  });
-  const idea = $derived(ideas?.[family.name] ?? null);
+  const idea = $derived(courses.ideas?.families[family.name] ?? null);
 
   /* ---------- my games ---------- */
   const mine = $derived(library.mine.get(family.name));
@@ -109,6 +102,8 @@
 </script>
 
 <article class="it" aria-labelledby="card-name" data-opening={opening.id} data-family={family.name} data-side={side}>
+  <div class="cols">
+  <div class="head">
   <header>
     <h2 class="big" id="card-name" title={family.italian}>{family.italian}</h2>
     <p class="soft under">
@@ -124,7 +119,7 @@
   </nav>
 
   <p class="why">
-    {[reason, family.side === 'white' ? 'La sceglie il Bianco.' : 'È una risposta del Nero.', reason ? '' : mineSentence(mine)].filter(Boolean).join(' ')}
+    {sideOf(family, courses.ideas) === 'white' ? 'La sceglie il Bianco.' : 'È una risposta del Nero.'} {mineSentence(mine)}
   </p>
 
   <div class="acts">
@@ -150,6 +145,7 @@
       </div>
     {/if}
     <a class="quiet ways" href={hrefFor('aperture', ...restOf(side, path))}><Icon name="git-fork" />Io, il mio livello, i maestri: questa posizione</a>
+  </div>
   </div>
 
   <div class="more">
@@ -189,6 +185,7 @@
       </nav>
     </section>
   </div>
+  </div>
 </article>
 
 <style>
@@ -199,6 +196,32 @@
     min-width: 0;
     min-height: 0;
     container-type: inline-size;
+  }
+  .cols {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .head {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-width: 0;
+  }
+  /* A wide zone: what the opening is on one side, what there is to read on the other. */
+  @container (min-width: 60rem) {
+    .cols {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: clamp(2rem, 4cqw, 4.5rem);
+    }
+    .cols > .more {
+      margin-top: 0;
+      padding-top: 0;
+      border-top: 0;
+    }
   }
   .big {
     display: -webkit-box;

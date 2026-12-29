@@ -33,10 +33,10 @@ describe('what the search finds in my games', () => {
   it('lists the games newest first, with opponent, result and opening', () => {
     const found = foundGames(LIST);
     expect(found.map((f) => f.ref)).toEqual(['b', 'd', 'a', 'e', 'c']);
-    expect(found[0]!.title).toBe('altro_1 · patta · Sicilian Defense');
+    expect(found[0]!.title).toBe('altro_1 · patta · Difesa Siciliana');
     expect(found[1]!.title).toBe('Computer, livello 3 · vinta');
-    expect(found[2]!.title).toBe('Rivale · persa · Italian Game');
-    expect(found[3]!.title).toBe('Anonimo · annullata · Sicilian Defense');
+    expect(found[2]!.title).toBe('Rivale · persa · Partita Italiana');
+    expect(found[3]!.title).toBe('Anonimo · annullata · Difesa Siciliana');
     expect(found[0]!.group).toBe('Partita · 5 dic 2026');
   });
 
@@ -51,10 +51,10 @@ describe('what the search finds in my games', () => {
     expect(isAccount('Tu-96_x')).toBe(true);
   });
 
-  it('lists the openings by the name of Lichess, with the most recent game of each', () => {
+  it('lists the openings in Italian, found by the name of Lichess too, with the most recent game of each', () => {
     expect(foundOpenings(LIST)).toEqual([
-      { kind: 'opening', ref: 'b', title: 'Sicilian Defense', group: 'Apertura · 2 partite' },
-      { kind: 'opening', ref: 'a', title: 'Italian Game', group: 'Apertura · 2 partite' },
+      { kind: 'opening', ref: 'b', title: 'Difesa Siciliana', group: 'Apertura · 2 partite', also: 'Sicilian Defense' },
+      { kind: 'opening', ref: 'a', title: 'Partita Italiana', group: 'Apertura · 2 partite', also: 'Italian Game' },
     ]);
   });
 });
@@ -77,14 +77,14 @@ describe('searching', () => {
 
   it('finds a section, an opponent, an opening and games, each kept short', () => {
     expect(search(base, shelves, 'rive').map((f) => f.title)).toEqual(['Vai a Rivedi']);
-    expect(search(base, shelves, 'rivale').map((f) => f.title)).toEqual(['Sfida Rivale', 'Rivale · persa · Italian Game', 'rivale · vinta · Italian Game']);
-    expect(search(base, shelves, 'sicil').map((f) => f.title)).toEqual(['Sicilian Defense', 'altro_1 · patta · Sicilian Defense', 'Anonimo · annullata · Sicilian Defense']);
+    expect(search(base, shelves, 'rivale').map((f) => f.title)).toEqual(['Sfida Rivale', 'Rivale · persa · Partita Italiana', 'rivale · vinta · Partita Italiana']);
+    expect(search(base, shelves, 'sicil').map((f) => f.title)).toEqual(['Difesa Siciliana', 'altro_1 · patta · Difesa Siciliana', 'Anonimo · annullata · Difesa Siciliana']);
     // Many games match "partita": only the newest two are listed.
     expect(search(base, shelves, 'partita').filter((f) => f.group.startsWith('Partita'))).toHaveLength(2);
   });
 
   it('finds games by their result and by their day', () => {
-    expect(search(base, shelves, 'persa').map((f) => f.title)).toEqual(['Rivale · persa · Italian Game']);
-    expect(search(base, shelves, '5 dic').map((f) => f.title)).toEqual(['altro_1 · patta · Sicilian Defense']);
+    expect(search(base, shelves, 'persa').map((f) => f.title)).toEqual(['Rivale · persa · Partita Italiana']);
+    expect(search(base, shelves, '5 dic').map((f) => f.title)).toEqual(['altro_1 · patta · Difesa Siciliana']);
   });
 });

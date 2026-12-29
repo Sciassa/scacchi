@@ -18,6 +18,7 @@
   import { deepest, keysOfLine } from '../../openings/catalogue';
   import { library, openCatalogue } from '../../openings/library.svelte';
   import { asks, COLOR_NAME, lineOf, startsWith, type Color } from '../../openings/lines';
+  import { italianOf } from '../../openings/italian';
   import { cardRest, positionAt, restOf, studyRest, uciOf } from '../../openings/route';
   import { lineId } from '../../openings/shelf';
   import { openShelf, shelves } from '../../openings/shelf.svelte';
@@ -174,8 +175,9 @@
     void openCatalogue().catch(() => {});
     void openShelf();
   });
-  const openingName = $derived(ways.opening?.name ?? '');
-  /** The named opening these moves have reached, as the catalogue knows it: where "Catalogo" leads back to. */
+  const english = $derived(ways.opening?.name ?? '');
+  const openingName = $derived(english ? italianOf(english) : '');
+  /** The named opening these moves have reached, as the catalogue knows it: its card is where the way back leads. */
   const named = $derived.by(() => {
     const book = library.catalogue;
     return book && path.length > 0 ? deepest(book, keysOfLine(path)) : null;
@@ -249,6 +251,7 @@
 
       <div class="title">
         <h2 class="name" title={openingName || undefined}>{openingName || (path.length === 0 ? 'Posizione iniziale' : 'Apertura senza nome')}</h2>
+        {#if english && english !== openingName}<p class="soft english" lang="en">{english}</p>{/if}
         <nav class="path narrow" aria-label="Le mosse fin qui">
           {#if path.length === 0}
             <span class="soft">{myTurn ? 'Tocca a te: scegli una mossa, o giocala sulla scacchiera.' : 'Scegli una mossa, o giocala sulla scacchiera.'}</span>
@@ -309,7 +312,7 @@
             {#if canStudy}
               <a class="b primary" href={hrefFor('aperture', ...studyRest(color, path))}>Studia questa linea</a>
             {/if}
-            <a class="b" href={hrefFor('aperture', ...cardRest(named?.ucis ?? []))}><Icon name="arrow-left" />Catalogo</a>
+            <a class="b" href={named ? hrefFor('aperture', ...cardRest(named.ucis)) : hrefFor('aperture')}><Icon name="arrow-left" />{named ? 'La scheda' : 'Le tue aperture'}</a>
           </div>
           <p class="soft">
             {#if studied}
@@ -402,6 +405,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--s3);
+  }
+  .english {
+    margin-top: var(--s1);
+    font-size: max(13px, 0.9rem);
   }
   .name {
     display: -webkit-box;

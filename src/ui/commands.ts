@@ -6,6 +6,8 @@ export interface Command {
   readonly group: string;
   /** Keyboard shortcut, if the command has one. */
   readonly keys?: string;
+  /** Other words it is found by, never shown: the name Lichess gives an opening that is shown in Italian. */
+  readonly also?: string;
   readonly run: () => void;
 }
 
@@ -16,11 +18,11 @@ const plain = (s: string): string =>
     .replace(/[\u0300-\u036f]/g, '');
 
 /** Keeps the commands that contain every word typed, ignoring case and accents. */
-export function filterCommands<T extends { title: string; group: string }>(commands: readonly T[], query: string): T[] {
+export function filterCommands<T extends { title: string; group: string; also?: string }>(commands: readonly T[], query: string): T[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...commands];
   return commands.filter((c) => {
-    const text = plain(`${c.title} ${c.group}`);
+    const text = plain(`${c.title} ${c.group} ${c.also ?? ''}`);
     return words.every((w) => text.includes(w));
   });
 }
@@ -32,7 +34,7 @@ export interface Shelf<T> {
 }
 
 /** The commands that match, then what each shelf has that matches. With nothing typed, the commands alone. */
-export function search<T extends { title: string; group: string }>(base: readonly T[], shelves: readonly Shelf<T>[], query: string): T[] {
+export function search<T extends { title: string; group: string; also?: string }>(base: readonly T[], shelves: readonly Shelf<T>[], query: string): T[] {
   const found = filterCommands(base, query);
   if (query.trim() === '') return found;
   return [...found, ...shelves.flatMap((shelf) => filterCommands(shelf.items, query).slice(0, shelf.max))];

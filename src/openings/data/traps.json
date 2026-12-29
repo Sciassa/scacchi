@@ -1,0 +1,446 @@
+{
+ "engine": "stockfish-19-lite-single",
+ "nodes": 1500000,
+ "loses": 10,
+ "holds": 5,
+ "traps": {
+  "Alekhine Defense": {
+   "key": "e4 Nf6 e5 Nd5 d4 d6 Bc4 dxe5 dxe5 | Nb6 | Bxf7+ | ",
+   "loss": 37.9,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 37,9 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Barnes Opening": {
+   "key": "f3 e5 | g4 | Qh4# | ",
+   "loss": 41.7,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 41,7 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Benko Gambit Accepted": {
+   "key": "d4 Nf6 c4 c5 d5 b5 cxb5 a6 Nc3 axb5 e4 b4 Nb5 Nxe4 Qe2 | Nf6 | Nd6# | ",
+   "loss": 19.6,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 19,6 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Bird Opening": {
+   "key": "f4 e5 fxe5 d6 exd6 Bxd6 | Nc3 | Qh4+ g3 Qxg3+ hxg3 Bxg3# | Nf3",
+   "loss": 50.2,
+   "slack": 0,
+   "right": 0.1,
+   "said": "la mossa sbagliata perde 50,2 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0,1."
+  },
+  "Bishop's Opening": {
+   "key": "e4 e5 Bc4 Nc6 Qh5 | Nf6 | Qxf7# | g6",
+   "loss": 50.4,
+   "slack": 0,
+   "right": -0.3,
+   "said": "la mossa sbagliata perde 50,4 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Blackmar-Diemer Gambit": {
+   "key": "d4 d5 e4 dxe4 Nc3 Nf6 Bg5 Bf5 Qe2 | Qxd4 | Qb5+ | ",
+   "loss": 35.5,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 35,5 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Blackmar-Diemer Gambit Accepted": {
+   "key": "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 c6 Bc4 Bg4 Ne5 | Bxd1 | Bxf7# | ",
+   "loss": 31.6,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 31,6 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Caro-Kann Defense": {
+   "key": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 | Ngf6 | Nd6# | Ndf6",
+   "loss": 44.7,
+   "slack": 0,
+   "right": 0.6,
+   "said": "la mossa sbagliata perde 44,7 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0,6."
+  },
+  "Catalan Opening": {
+   "key": "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 a6 O-O Nc6 e3 | b5 | Ne5 | Bd7",
+   "loss": 19.1,
+   "slack": 0,
+   "right": -0.8,
+   "said": "la mossa sbagliata perde 19,1 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Danish Gambit Accepted": {
+   "key": "e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2 d5 Bxd5 Nf6 Nc3 Nxd5 Nxd5 | c6 | Nf6+ | Nd7",
+   "loss": 19.7,
+   "slack": 0,
+   "right": -0.7,
+   "said": "la mossa sbagliata perde 19,7 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Duras Gambit": {
+   "key": "e4 f5 exf5 | d5 | Qh5+ g6 fxg6 Bg7 gxh7+ Kf8 hxg8=Q+ | Nf6",
+   "loss": 13.1,
+   "slack": 0.8,
+   "right": 2,
+   "said": "la mossa sbagliata perde 13,1 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,8 dalla sua scelta; la mossa giusta ne perde 2."
+  },
+  "Dutch Defense": {
+   "key": "d4 f5 Bg5 h6 Bh4 g5 Bg3 f4 e3 | fxg3 | Qh5# | ",
+   "loss": 27.6,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 27,6 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Englund Gambit": {
+   "key": "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 | Bc3 | Bb4 Qd2 Bxc3 Qxc3 Qc1# | Nc3",
+   "loss": 59.1,
+   "slack": 0.2,
+   "right": -1,
+   "said": "la mossa sbagliata perde 59,1 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,2 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "French Defense": {
+   "key": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 | Nxd4 | Nxd4 Qxd4 Bb5+ | Bd7",
+   "loss": 33.1,
+   "slack": 0.8,
+   "right": 0,
+   "said": "la mossa sbagliata perde 33,1 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,8 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Grünfeld Defense": {
+   "key": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Bg5 Ne4 | Nxd5 | Nxg5 Nxg5 e6 | cxd5",
+   "loss": 36.7,
+   "slack": 0.5,
+   "right": 2.2,
+   "said": "la mossa sbagliata perde 36,7 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,5 dalla sua scelta; la mossa giusta ne perde 2,2."
+  },
+  "Irish Gambit": {
+   "key": "e4 e5 Nf3 Nc6 | Nxe5 | Nxe5 | ",
+   "loss": 28.5,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 28,5 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Italian Game": {
+   "key": "e4 e5 Nf3 Nc6 Bc4 Nd4 | Nxe5 | Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3# | Nxd4",
+   "loss": 16.7,
+   "slack": 0.1,
+   "right": 0.4,
+   "said": "la mossa sbagliata perde 16,7 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,1 dalla sua scelta; la mossa giusta ne perde 0,4."
+  },
+  "King's Gambit": {
+   "key": "e4 e5 f4 Bc5 | fxe5 | Qh4+ g3 Qxe4+ Qe2 Qxh1 | Nf3",
+   "loss": 33.6,
+   "slack": 1.2,
+   "right": 1.1,
+   "said": "la mossa sbagliata perde 33,6 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 1,2 dalla sua scelta; la mossa giusta ne perde 1,1."
+  },
+  "King's Gambit Declined": {
+   "key": "e4 e5 f4 d5 | fxe5 | Qh4+ g3 Qxe4+ Qe2 Qxh1 | exd5",
+   "loss": 38.2,
+   "slack": 2.4,
+   "right": -0.8,
+   "said": "la mossa sbagliata perde 38,2 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 2,4 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "King's Indian Defense": {
+   "key": "d4 Nf6 c4 g6 Nc3 Bg7 e4 O-O e5 | Nh5 | g4 | Ne8",
+   "loss": 33.1,
+   "slack": 0,
+   "right": 1.4,
+   "said": "la mossa sbagliata perde 33,1 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 1,4."
+  },
+  "King's Knight Opening": {
+   "key": "e4 e5 Nf3 | f6 | Nxe5 fxe5 Qh5+ g6 Qxe5+ Qe7 Qxh8 | Nc6",
+   "loss": 14.4,
+   "slack": 1.1,
+   "right": -0.2,
+   "said": "la mossa sbagliata perde 14,4 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 1,1 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "King's Pawn Game": {
+   "key": "e4 e5 Qh5 Nc6 Bc4 | Nf6 | Qxf7# | g6",
+   "loss": 50.4,
+   "slack": 0,
+   "right": -0.3,
+   "said": "la mossa sbagliata perde 50,4 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Kádas Opening": {
+   "key": "h4 d5 | Rh3 | Bxh3 | ",
+   "loss": 24,
+   "slack": 0.5,
+   "said": "la mossa sbagliata perde 24 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,5 dalla sua scelta."
+  },
+  "Latvian Gambit": {
+   "key": "e4 e5 Nf3 f5 Nxe5 | fxe4 | Qh5+ | Qf6",
+   "loss": 15.9,
+   "slack": 0,
+   "right": -1.4,
+   "said": "la mossa sbagliata perde 15,9 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Latvian Gambit Accepted": {
+   "key": "e4 e5 Nf3 f5 Nxe5 | fxe4 | Qh5+ g6 Nxg6 hxg6 Qxh8 | Qf6",
+   "loss": 15.9,
+   "slack": 1.3,
+   "right": -1.4,
+   "said": "la mossa sbagliata perde 15,9 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 1,3 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Mexican Defense": {
+   "key": "d4 Nf6 c4 Nc6 d5 Ne5 e4 | Nxe4 | Qd4 | e6",
+   "loss": 26.3,
+   "slack": 0,
+   "right": -1.4,
+   "said": "la mossa sbagliata perde 26,3 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0."
+  },
+  "Nimzo-Indian Defense": {
+   "key": "d4 Nf6 c4 e6 Nc3 Bb4 a3 | Ba5 | b4 Bb6 c5 | Bxc3+",
+   "loss": 35,
+   "slack": 0.7,
+   "right": 0.1,
+   "said": "la mossa sbagliata perde 35 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,7 dalla sua scelta; la mossa giusta ne perde 0,1."
+  },
+  "Nimzo-Larsen Attack": {
+   "key": "b3 Nf6 Bb2 g6 e4 | Nxe4 | Bxh8 | ",
+   "loss": 39.2,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 39,2 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "Open Game": {
+   "key": "e4 e5 Qh5 | g6 | Qxe5+ Ne7 Qxh8 | Nc6",
+   "loss": 43.4,
+   "slack": 0.8,
+   "right": 0.1,
+   "said": "la mossa sbagliata perde 43,4 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,8 dalla sua scelta; la mossa giusta ne perde 0,1."
+  },
+  "Owen Defense": {
+   "key": "e4 b6 d4 Bb7 Bd3 | f5 | exf5 Bxg2 Qh5+ g6 fxg6 Nf6 gxh7+ Nxh5 Bg6# | ",
+   "loss": 22.2,
+   "slack": 2.2,
+   "said": "la mossa sbagliata perde 22,2 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 2,2 dalla sua scelta."
+  },
+  "Petrov's Defense": {
+   "key": "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2 | Nf6 | Nc6+ | Qe7",
+   "loss": 37.3,
+   "slack": 0,
+   "right": 2.4,
+   "said": "la mossa sbagliata perde 37,3 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 2,4."
+  },
+  "Philidor Defense": {
+   "key": "e4 e5 Nf3 d6 d4 Bg4 dxe5 | dxe5 | Qxd8+ Kxd8 Nxe5 | ",
+   "loss": 13.9,
+   "slack": 0.4,
+   "said": "la mossa sbagliata perde 13,9 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,4 dalla sua scelta."
+  },
+  "Pirc Defense": {
+   "key": "e4 d6 d4 Nf6 | e5 | dxe5 dxe5 Qxd1+ Kxd1 Ng4 | Nc3",
+   "loss": 19.2,
+   "slack": 0.7,
+   "right": 1.2,
+   "said": "la mossa sbagliata perde 19,2 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,7 dalla sua scelta; la mossa giusta ne perde 1,2."
+  },
+  "Polish Opening": {
+   "key": "b4 e6 Bb2 | Bxb4 | Bxg7 | ",
+   "loss": 43.9,
+   "slack": 1.5,
+   "said": "la mossa sbagliata perde 43,9 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 1,5 dalla sua scelta."
+  },
+  "Ponziani Opening": {
+   "key": "e4 e5 Nf3 Nc6 c3 | Bc5 | d4 | Nf6",
+   "loss": 10.7,
+   "slack": 0.1,
+   "right": 1.5,
+   "said": "la mossa sbagliata perde 10,7 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,1 dalla sua scelta; la mossa giusta ne perde 1,5."
+  },
+  "Queen's Gambit": {
+   "key": "d4 d5 c4 dxc4 e3 b5 a4 c6 axb5 | cxb5 | Qf3 Nc6 Qxc6+ | ",
+   "loss": 17.1,
+   "slack": 0.3,
+   "said": "la mossa sbagliata perde 17,1 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,3 dalla sua scelta."
+  },
+  "Queen's Gambit Declined": {
+   "key": "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 | Nxd5 | Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8 | ",
+   "loss": 37.7,
+   "slack": 0.5,
+   "said": "la mossa sbagliata perde 37,7 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,5 dalla sua scelta."
+  },
+  "Queen's Pawn Game": {
+   "key": "d4 d5 Bg5 h6 Bh4 c6 e3 Qb6 Qc1 e5 | dxe5 | Qb4+ | ",
+   "loss": 30.9,
+   "slack": 0.5,
+   "said": "la mossa sbagliata perde 30,9 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,5 dalla sua scelta."
+  },
+  "Scotch Game": {
+   "key": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 | Nf6 | Nxc6 dxc6 Qxd8+ Kxd8 Bxc5 | Qf6",
+   "loss": 39.3,
+   "slack": 0.6,
+   "right": 0.3,
+   "said": "la mossa sbagliata perde 39,3 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,6 dalla sua scelta; la mossa giusta ne perde 0,3."
+  },
+  "Sicilian Defense": {
+   "key": "e4 c5 Nf3 d6 c3 Nf6 Be2 | Nxe4 | Qa4+ | ",
+   "loss": 31.1,
+   "slack": 0,
+   "said": "la mossa sbagliata perde 31,1 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta."
+  },
+  "St. George Defense": {
+   "key": "e4 a6 Bc4 | b5 | Bxf7+ Kxf7 Qh5+ | ",
+   "loss": 21.9,
+   "slack": 0.7,
+   "said": "la mossa sbagliata perde 21,9 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,7 dalla sua scelta."
+  },
+  "Trompowsky Attack": {
+   "key": "d4 Nf6 Bg5 c6 | e3 | Qa5+ | Nf3",
+   "loss": 39.3,
+   "slack": 0,
+   "right": 0.1,
+   "said": "la mossa sbagliata perde 39,3 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0 dalla sua scelta; la mossa giusta ne perde 0,1."
+  },
+  "Ware Opening": {
+   "key": "a4 e5 | Ra3 | Bxa3 | e4",
+   "loss": 25.5,
+   "slack": 1.5,
+   "right": 0.6,
+   "said": "la mossa sbagliata perde 25,5 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 1,5 dalla sua scelta; la mossa giusta ne perde 0,6."
+  },
+  "Zukertort Opening": {
+   "key": "Nf3 | e5 | Nxe5 | ",
+   "loss": 11.6,
+   "slack": 0.8,
+   "said": "la mossa sbagliata perde 11,6 punti di probabilità di vittoria su 100 rispetto alla migliore; la punizione resta entro 0,8 dalla sua scelta."
+  }
+ },
+ "rejected": {
+  "Barnes Defense": {
+   "key": "e4 f6 d4 | e5 | dxe5 fxe5 Qh5+ g6 Qxe5+ | ",
+   "loss": 2.2,
+   "slack": 0.3,
+   "said": "non confermato (e5 perde 2,2 punti, non 10).",
+   "say": "Il pedone f6 difende male la casa e5. Dopo 2. d4, se giochi 2…e5 il Bianco cambia con 3. dxe5 e, dopo 3…fxe5, dà scacco con 4. Dh5+. Se pari con 4…g6, la donna prende in e5 con 5. Dxe5+: è scacco e insieme attacca la torre in h8, che è persa."
+  },
+  "Benko Gambit": {
+   "key": "d4 Nf6 c4 c5 d5 b5 e4 Nxe4 Qf3 | Nf6 | d6 Nc6 cxb5 Bb7 bxc6 | ",
+   "loss": 22.8,
+   "slack": 6.3,
+   "said": "non confermato (nella punizione d6 restituisce 6,3 punti).",
+   "say": "Se il Bianco offre un pedone con 4. e4 e il tuo cavallo lo prende, dopo 5. Df3 non riportarlo indietro con 5…Cf6. Con 6. d6 il pedone avanza e scopre la donna, che attacca la torre in a8: per salvarla finisci con un cavallo in meno."
+  },
+  "Benko Gambit Declined": {
+   "key": "d4 Nf6 c4 c5 d5 b5 b3 bxc4 bxc4 g6 Bb2 Bg7 | Nc3 | Na6 a3 Rb8 Rb1 Rxb2 Rxb2 Nxd5 | ",
+   "loss": 7.4,
+   "slack": 0,
+   "said": "non confermato (Nc3 perde 7,4 punti, non 10).",
+   "say": "Difendere il pedone con 4. b3 indebolisce la diagonale lunga, dove arriva l’alfiere nero in g7. Lì 7. Cc3 è un errore: dopo 7…Ca6, 8. a3, 8…Tb8 e 9. Tb1 il Nero gioca 9…Txb2 e, quando il Bianco riprende, 10…Cxd5. Ora minaccia di prendere il cavallo con scacco e poi la torre."
+  },
+  "Benoni Defense": {
+   "key": "d4 Nf6 c4 c5 | dxc5 | e6 | d5",
+   "loss": 5.9,
+   "slack": 0,
+   "right": -0.1,
+   "said": "non confermato (dxc5 perde 5,9 punti, non 10).",
+   "say": "Prendere con 3. dxc5 non guadagna un pedone. Il Nero risponde 3…e6, apre la strada all’alfiere e si riprende il pedone in c5: così ha tolto di mezzo un prezioso pedone centrale del Bianco. Meglio avanzare con 3. d5."
+  },
+  "Bogo-Indian Defense": {
+   "key": "d4 Nf6 c4 e6 Nf3 Bb4+ Bd2 Bxd2+ Qxd2 b6 g3 Bb7 Bg2 O-O Nc3 Ne4 Qc2 | Nxc3 | Ng5 Ne4 Bxe4 Bxe4 Qxe4 Qxg5 Qxa8 | ",
+   "loss": 2.9,
+   "slack": 2.3,
+   "said": "non confermato (Nxc3 perde 2,9 punti, non 10).",
+   "say": "Dopo 9. Dc2, se il Nero prende con 9…Cxc3 il Bianco non riprende: gioca 10. Cg5 e minaccia insieme il matto in h7 e l’alfiere in b7. Il Nero perde la qualità (una torre in cambio di un pezzo minore), anche se ottiene qualcosa in cambio."
+  },
+  "Center Game": {
+   "key": "e4 e5 d4 | d6 | dxe5 dxe5 Qxd8+ | exd4",
+   "loss": 6.8,
+   "slack": 2.6,
+   "right": 1.1,
+   "said": "non confermato (d6 perde 6,8 punti, non 10).",
+   "say": "Difendere il pedone con 2…d6 non è l’ideale. Il Bianco prende lo stesso, 3. dxe5, e dopo 3…dxe5 cambia le donne con 4. Dxd8+. Deve riprendere il re: il Nero non potrà più arroccare (mettere il re al sicuro). Meglio 2…exd4."
+  },
+  "Elephant Gambit": {
+   "key": "e4 e5 Nf3 d5 exd5 | Qxd5 | Nc3 | e4",
+   "loss": 0,
+   "slack": 0,
+   "right": -0.2,
+   "said": "non confermato (Qxd5 perde 0 punti, non 10).",
+   "say": "Dopo 3. exd5 viene voglia di riprendere subito il pedone con la donna. Ma su 3…Dxd5 il Bianco porta fuori il cavallo con 4. Cc3 e la attacca: la donna deve muoversi di nuovo e il Bianco porta fuori i pezzi più in fretta. Il piano è 3…e4."
+  },
+  "Four Knights Game": {
+   "key": "e4 e5 Nf3 Nc6 Nc3 Nf6 | Bc4 | Nxe4 Nxe4 d5 | Bb5",
+   "loss": 1.1,
+   "slack": 0,
+   "right": -0.3,
+   "said": "non confermato (Bc4 perde 1,1 punti, non 10).",
+   "say": "L’alfiere in c4 sembra naturale, ma dopo 4. Ac4 il Nero prende con 4…Cxe4. Se riprendi con 5. Cxe4, il pedone 5…d5 attacca insieme cavallo e alfiere: il Nero recupera il pezzo e comanda al centro. La mossa principale è 4. Ab5."
+  },
+  "Indian Defense": {
+   "key": "d4 Nf6 | e4 | Nxe4 | c4",
+   "loss": 8.6,
+   "slack": 0.9,
+   "right": 0.6,
+   "said": "non confermato (e4 perde 8,6 punti, non 10).",
+   "say": "Vuoi due pedoni al centro, ma 2. e4 subito regala un pedone: il cavallo lo prende con 2…Cxe4. La spinta in e4 va preparata prima; la mossa più giocata è 2. c4."
+  },
+  "Lion Defense": {
+   "key": "e4 d6 d4 Nf6 Nc3 Nbd7 f4 e5 Nf3 | Be7 | fxe5 dxe5 dxe5 | exd4",
+   "loss": 6.8,
+   "slack": 0,
+   "right": -0.4,
+   "said": "non confermato (Be7 perde 6,8 punti, non 10).",
+   "say": "Dopo 4. f4 e 4…e5 il Bianco gioca 5. Cf3. Ora il Nero deve prendere con 5…exd4. Se invece porta fuori l’alfiere con 5…Ae7, il Bianco cambia due volte in e5: 6. fxe5, 6…dxe5 e 7. dxe5. Il Nero resta con un pedone in meno."
+  },
+  "Paleface Attack": {
+   "key": "d4 Nf6 f3 d5 e4 dxe4 | fxe4 | Nxe4 | Nc3",
+   "loss": 0.7,
+   "slack": 0,
+   "right": 0.5,
+   "said": "non confermato (fxe4 perde 0,7 punti, non 10).",
+   "say": "Dopo 2…d5, se spingi lo stesso 3. e4 e il Nero prende, non riprendere con 4. fxe4: il pedone non è difeso abbastanza, 4…Cxe4 lo cattura e il Nero resta con un pedone in più. L’idea solita è 4. Cc3, che porta fuori un pezzo."
+  },
+  "Queen's Gambit Accepted": {
+   "key": "d4 d5 c4 dxc4 e3 | b5 | a4 c6 axb5 cxb5 Qf3 Nc6 Qxc6+ | ",
+   "loss": 7.9,
+   "slack": 1.1,
+   "said": "non confermato (b5 perde 7,9 punti, non 10).",
+   "say": "Dopo 3. e3 difendere il pedone con 3…b5 costa caro. Il Bianco attacca con 4. a4 e, dopo 4…c6 5. axb5, riprendere con 5…cxb5 apre la diagonale lunga: 6. Df3 punta alla torre in a8 e, se la copri con 6…Cc6, 7. Dxc6+ vince un pezzo."
+  },
+  "Queen's Indian Defense": {
+   "key": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+ | Nbd2 | Bc3 Rb1 Bb7 | Bd2",
+   "loss": 7.2,
+   "slack": 0.3,
+   "right": 0.5,
+   "said": "non confermato (Nbd2 perde 7,2 punti, non 10).",
+   "say": "Dopo 4…Aa6, 5. b3 e lo scacco 5…Ab4+ non coprire con il cavallo: 6. Cbd2 perde materiale. Il Nero entra con 6…Ac3 e, dopo 7. Tb1, gioca 7…Ab7 con la minaccia di portare l’alfiere in e4. La mossa giusta è 6. Ad2."
+  },
+  "Ruy Lopez": {
+   "key": "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 | Nxe5 | Qd4 Nf3 Qxe4+ | O-O",
+   "loss": 4.2,
+   "slack": 0.4,
+   "right": -0.7,
+   "said": "non confermato (Nxe5 perde 4,2 punti, non 10).",
+   "say": "Dopo il cambio in c6 il pedone e5 sembra gratis, ma 5. Cxe5 non guadagna nulla: 5…Dd4 attacca insieme il cavallo e il pedone e4, e il Nero si riprende il pedone. Prima bisogna difendere e4, per esempio con 5. 0-0."
+  },
+  "Réti Opening": {
+   "key": "Nf3 d5 c4 dxc4 e3 | b5 | a4 | ",
+   "loss": 3.2,
+   "slack": 0.1,
+   "said": "non confermato (b5 perde 3,2 punti, non 10).",
+   "say": "Dopo 2…dxc4 e 3. e3 il Nero non deve difendere il pedone preso con 3…b5: il Bianco risponde 4. a4 e ottiene una posizione migliore. Quel pedone non si riesce a tenere, ed è meglio non provarci."
+  },
+  "Scandinavian Defense": {
+   "key": "e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2 | Qg6 | Nf3 Qxg2 Rg1 Qh3 d4 | g6",
+   "loss": 5,
+   "slack": 0.5,
+   "right": -0.1,
+   "said": "non confermato (Qg6 perde 5 punti, non 10).",
+   "say": "Dopo 3…De6+ e 4. Ae2 il Nero va a caccia di un pedone: 4…Dg6, poi 5. Cf3 e 5…Dxg2. Ha un pedone in più, ma il Bianco ha molti più pezzi in gioco, e questo vale più del pedone. Meglio 4…g6."
+  },
+  "Slav Defense": {
+   "key": "d4 d5 c4 c6 Nf3 | Bf5 | cxd5 cxd5 Qb3 | Nf6",
+   "loss": 5.9,
+   "slack": 1.3,
+   "right": 0.3,
+   "said": "non confermato (Bf5 perde 5,9 punti, non 10).",
+   "say": "Dopo 3. Cf3 non far uscire subito l’alfiere con 3…Af5. Il Bianco cambia i pedoni in d5 e gioca 5. Db3: la donna attacca il pedone b7. Per non perderlo, l’alfiere deve tornare a casa con 5…Ac8. La risposta più giocata è 3…Cf6."
+  },
+  "Three Knights Opening": {
+   "key": "e4 e5 Nf3 Nc6 Nc3 | Bc5 | Nxe5 Nxe5 d4 | Nf6",
+   "loss": 4.9,
+   "slack": 0.2,
+   "right": -0.5,
+   "said": "non confermato (Bc5 perde 4,9 punti, non 10).",
+   "say": "Portare fuori l’alfiere con 3…Ac5 è un piccolo errore. Il Bianco prende il pedone con 4. Cxe5 e, dopo 4…Cxe5, spinge 5. d4: il pedone attacca insieme cavallo e alfiere. Il Bianco riprende il pezzo: il materiale resta pari, ma il Nero non ha più il suo pedone in e5, al centro."
+  },
+  "Vienna Game": {
+   "key": "e4 e5 Nc3 Nf6 f4 | exf4 | e5 | d5",
+   "loss": 8,
+   "slack": 1.1,
+   "right": -1,
+   "said": "non confermato (exf4 perde 8 punti, non 10).",
+   "say": "Dopo 3. f4 il Nero non deve prendere il pedone. Su 3…exf4 il Bianco spinge 4. e5: il cavallo in f6 è attaccato e l’unica casa libera è quella di partenza, g8. Il Nero resta indietro e il Bianco rafforza il centro. La mossa giusta è 3…d5."
+  }
+ }
+}

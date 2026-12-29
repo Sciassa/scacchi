@@ -11,6 +11,7 @@
 
   import { motion } from '../../board/motion';
   import { toItalian } from '../../board/notation';
+  import { italianOf } from '../../openings/italian';
   import { pathOf, restOf } from '../../openings/route';
   import { inDemo } from '../../lichess/who.svelte';
   import { allowed } from '../../play/assistance.svelte';
@@ -293,7 +294,7 @@
               {/if}
             </p>
             {#if verdict}<p class="soft">Valutazione di Lichess: <span class="wide">{verdict}</span></p>{/if}
-            {#if big.opening}<p class="soft opening" title={big.opening}>{big.opening}</p>{/if}
+            {#if big.opening}<p class="soft opening" title={italianOf(big.opening)}>{italianOf(big.opening)}</p>{/if}
             <p class="links">
               {#if opening}<a class="quiet" href={opening}><Icon name="tree-structure" />Le tre vie su questa apertura</a>{/if}
               {#if big.url}<a class="quiet" href={big.url} target="_blank" rel="noopener noreferrer"><Icon name="arrow-up-right" />Apri su Lichess</a>{/if}

@@ -33,3 +33,24 @@ export async function loadSample() {
   }
   return import(pathToFileURL(file).href);
 }
+
+/**
+ * The Italian names of the openings (`src/openings/italian.ts`), built the
+ * same way: a check that reads a name on the screen compares it with what
+ * the app itself would say, not with a copy of the table.
+ */
+export async function loadItalian() {
+  const dir = join(out, 'italian');
+  const built = join(dir, 'italian.mjs');
+  const source = join(root, 'src/openings/italian.ts');
+  if (!existsSync(built) || statSync(built).mtimeMs < statSync(source).mtimeMs) {
+    const { build } = await import('vite');
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'warn',
+      build: { ssr: 'src/openings/italian.ts', outDir: dir, emptyOutDir: true, minify: false, rollupOptions: { output: { entryFileNames: 'italian.mjs' } } },
+    });
+  }
+  return import(pathToFileURL(built).href);
+}

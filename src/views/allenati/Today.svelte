@@ -158,7 +158,7 @@
       {#if allowed('openings')}
         <a href={lines > 0 ? hrefFor('aperture', 'ripasso') : hrefFor('aperture')} data-lines={lines}>
           <b>Le mie aperture</b>
-          <span class="soft">{lines > 0 ? `${lines === 1 ? '1 linea torna' : `${lines} linee tornano`} oggi` : 'nessuna linea in scadenza: scegline una dal catalogo'}</span>
+          <span class="soft">{lines > 0 ? `${lines === 1 ? '1 linea torna' : `${lines} linee tornano`} oggi` : 'nessuna linea in scadenza: impara un’apertura, un passo alla volta'}</span>
         </a>
       {/if}
       <a href={hrefFor('allenati', 'puzzle')} aria-disabled={!withPuzzles} class={{ off: !withPuzzles }}>

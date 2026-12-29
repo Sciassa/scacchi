@@ -57,6 +57,13 @@ export interface Family {
   readonly root: Opening;
   /** The most played of its lines. */
   readonly masters: number | null;
+  /**
+   * The masters' games that stay in the family: the ones that reach its root
+   * and do not go on into another family. By this the families are ordered:
+   * by the count of the root alone, the names of whole first moves ("Partita
+   * di Pedone di Re") would stand before every opening that begins with them.
+   */
+  readonly own: number | null;
   readonly first: First;
   /** Whose choice it is: who plays the last move of the root. */
   readonly side: Color;
@@ -127,6 +134,23 @@ export function openingOf(row: readonly [string, string, string, number?]): Open
 }
 
 /** The whole catalogue from the file: the heavy part, done in a worker. */
+const extends_ = (line: readonly string[], of: readonly string[]): boolean => line.length > of.length && of.every((uci, i) => line[i] === uci);
+
+/**
+ * The games of a family's root that do not go on into another family: its
+ * count less the counts of the families that begin right after it (the ones
+ * whose root continues its root, with no other family's root in between).
+ * A position can be reached by more than one order of moves, so the result
+ * is a measure to order by, not a number to show.
+ */
+function ownGames(family: Family, all: readonly Family[]): number | null {
+  const games = family.root.masters;
+  if (games === null) return null;
+  const below = all.filter((other) => other !== family && extends_(other.root.ucis, family.root.ucis));
+  const next = below.filter((other) => !below.some((between) => between !== other && extends_(other.root.ucis, between.root.ucis)));
+  return Math.max(0, games - next.reduce((sum, other) => sum + (other.root.masters ?? 0), 0));
+}
+
 export function buildCatalogue(raw: RawCatalogue): Catalogue {
   const openings = raw.o.map(openingOf).filter((opening): opening is Opening => opening !== null);
   const groups = new Map<string, Opening[]>();
@@ -146,13 +170,15 @@ export function buildCatalogue(raw: RawCatalogue): Catalogue {
       lines,
       root,
       masters: lines[0]!.masters,
+      own: null,
       first: firstOf(root),
       side: root.ucis.length % 2 === 1 ? 'white' : 'black',
       gambits: all.filter(isGambit).length,
     });
   }
-  families.sort((a, b) => byGames(a, b) || (a.italian < b.italian ? -1 : 1));
-  return { counted: raw.counted, openings, families };
+  const counted = families.map((family) => ({ ...family, own: ownGames(family, families) }));
+  counted.sort((a, b) => (b.own ?? -1) - (a.own ?? -1) || byGames(a, b) || (a.italian < b.italian ? -1 : 1));
+  return { counted: raw.counted, openings, families: counted };
 }
 
 /* ---------- names and notation ---------- */
