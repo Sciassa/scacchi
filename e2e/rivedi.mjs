@@ -418,7 +418,7 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   await page.keyboard.press('2');
   await settles(async () => (await rows(page).count()) > 5, 8000);
   await openGame(page, id);
-  check('Lichess prevails: its analysis takes the place of the engine\u2019s', (await settled(page, 240_000)) && /Secondo l’analisi di Lichess\./.test(await beside(page)), `${await page.locator('.phases').getAttribute('data-whole')} ${await page.locator('.phases').getAttribute('data-settled')} ${JSON.stringify(await page.evaluate(labelled, id))} ${(await beside(page)).replace(/\n+/g, ' | ')}`);
+  check('Lichess prevails: its analysis takes the place of the engine\u2019s', (await settled(page, 240_000)) && (await settles(async () => /Secondo l’analisi di Lichess\./.test(await beside(page)), 20_000)), `${await page.locator('.phases').getAttribute('data-whole')} ${await page.locator('.phases').getAttribute('data-settled')} ${JSON.stringify(await page.evaluate(labelled, id))} ${(await beside(page)).replace(/\n+/g, ' | ')}`);
   const theirs = game.players[sideOfMe(game)].analysis.accuracy;
   check('Lichess prevails: the accuracy is the one of Lichess', (await words(page)).includes(`${theirs}%`), `${theirs} | ${(await words(page)).replace(/\n/g, ' | ')}`);
 
