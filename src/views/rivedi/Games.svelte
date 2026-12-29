@@ -96,7 +96,8 @@
   /** Width of the list: when it is narrow each row takes three lines instead of two. */
   let wide = $state(600);
   const rem = $derived(stage.frame?.rem ?? 16);
-  const tight = $derived(wide < rem * 27);
+  // Under this width an opening with a long name would not fit beside the time and the day: each gets its own line.
+  const tight = $derived(wide < rem * 30.5);
   const rowHeight = $derived(rem * (tight ? 5.9 : 4.4));
   const first = $derived(Math.max(0, Math.floor(scrolled / rowHeight) - 4));
   const count = $derived(Math.ceil((tall || 900) / rowHeight) + 8);
@@ -191,7 +192,7 @@
               onpointerenter={() => (chosen = game.id)}
               onfocus={() => (chosen = game.id)}
             >
-              <span class="who"><b title={game.opponent}>{game.opponent}</b>{#if game.opponentRating}<span class="soft">{game.opponentRating}</span>{/if}</span>
+              <span class="who"><b data-name title={game.opponent}>{game.opponent}</b>{#if game.opponentRating}<span class="soft">{game.opponentRating}</span>{/if}</span>
               <span class="res">{RESULT[game.result]}</span>
               <span class="open soft" title={game.opening ? italianOf(game.opening) : undefined}>{game.opening ? italianOf(game.opening) : 'Apertura non indicata'}</span>
               <span class="meta soft">
@@ -205,7 +206,7 @@
     {:else if archive.ready && !archive.importing && archive.problem === ''}
       <div class="empty">
         <p class="big">Ancora nessuna partita {archive.fast ? '' : 'Rapid o Classical'}.</p>
-        <p class="soft">Quelle che giochi compaiono qui da sole, appena finite.{#if !archive.fast} Se giochi solo partite più veloci, accendi l’interruttore qui sopra.{/if}</p>
+        <p class="soft">Quelle che giochi compaiono qui da sole, appena finite.{archive.fast ? '' : ' Se giochi solo partite più veloci, accendi l’interruttore qui sopra.'}</p>
         <a class="b primary" href={hrefFor('gioca')}><Icon name="sword" />Gioca</a>
       </div>
     {:else}
@@ -371,14 +372,16 @@
   }
 
   /* Further from the board only large shapes: the result, two numbers, the line of the game. */
+  /* It keeps a width in which its words can be read: where the two do not fit, the list gives way first. */
   .detail {
     display: flex;
-    flex: 1 1 0;
+    flex: 1 1 14rem;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     gap: var(--s4);
     max-width: 44rem;
-    min-width: 0;
+    min-width: 14rem;
+    min-height: 0;
     container-type: inline-size;
   }
   .result {
@@ -447,7 +450,7 @@
     margin-top: var(--s4);
   }
   /* A docked window: the list keeps its place, the large shapes give way. */
-  @container (max-width: 44rem) {
+  @container (max-width: 48rem) {
     .detail {
       display: none;
     }

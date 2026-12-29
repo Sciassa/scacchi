@@ -452,7 +452,7 @@ await group('Without the network', async () => {
   const id = longest();
   await mine.context.setOffline(true);
   fake.cut('event');
-  await settles(() => mine.page.getByText('Torna disponibile').first().isVisible(), 20_000).catch(() => false);
+  await settles(() => mine.page.locator('.zone.closed[data-closed="unknown"]').first().isVisible(), 20_000).catch(() => false);
   await to(mine.page, `#/rivedi/${id}`);
   await sleep(2500);
   check('with an account and no network: no engine, because a game might be going on', engines(mine.page) === 0 && (await order(mine.page)).length === 0, `${engines(mine.page)} ${(await order(mine.page)).join(' ')}`);

@@ -18,7 +18,7 @@ import { createClock, flagged, pressClock, startClock, stopClock, timeLeft, type
 import { demoReply } from './demoOpponent';
 import { lostPieces } from './material';
 import type { Drawable } from './moves';
-import { controlById, DEFAULT_CHOICES, sanitizeChoices, type Choices, type TimeControl } from './options';
+import { choicesFor, controlById, DEFAULT_CHOICES, sanitizeChoices, type Choices, type TimeControl } from './options';
 import type { Ending } from './outcome';
 
 export type { Ending, EndReason } from './outcome';
@@ -143,11 +143,18 @@ export const telling = $state({ text: '' });
 /** Remembers the choices for the next visit. */
 export function rememberChoices(): void {
   try {
-    const { control, opponent, other, rated, level, friend } = play;
-    localStorage.setItem(STORE, JSON.stringify({ control, opponent, other, rated, level, friend }));
+    const { control, opponent, other, rated, level, friend, owner } = play;
+    localStorage.setItem(STORE, JSON.stringify({ control, opponent, other, rated, level, friend, owner }));
   } catch {
     // No storage: the choices last as long as the page.
   }
+}
+
+/** An account is here: the friend another account named is not shown to it. */
+export function ownChoices(account: string): void {
+  if (play.owner === account) return;
+  Object.assign(play, choicesFor(play, account));
+  rememberChoices();
 }
 
 let driver: Driver | null = null;

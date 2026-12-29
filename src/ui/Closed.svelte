@@ -6,6 +6,7 @@
    */
   import { INITIAL_FEN } from 'chessops/fen';
 
+  import { hub } from '../lichess/events.svelte';
   import { closedBecause } from '../play/assistance.svelte';
   import { play } from '../play/session.svelte';
   import Icon from './Icon.svelte';
@@ -17,6 +18,19 @@
   const why = $derived(closedBecause());
   const here = $derived(play.game !== null && !play.game.ending);
 
+  /*
+   * Not knowing is not the same as playing, and it is said in its own words. For a moment it is
+   * normal (the stream of the events has just opened): only when it lasts, or when the browser
+   * itself says there is no network, the screen says what is wrong and what to do.
+   */
+  let offline = $state(typeof navigator !== 'undefined' && navigator.onLine === false);
+  let long = $state(false);
+  $effect(() => {
+    const timer = setTimeout(() => (long = true), 3000);
+    return () => clearTimeout(timer);
+  });
+  const trouble = $derived(offline ? 'offline' : hub.refused !== '' ? 'refused' : hub.down || long ? 'silent' : '');
+
   // The board shows no position to think about: the game itself is in Gioca.
   $effect(() => {
     const board = stage.board;
@@ -27,15 +41,27 @@
   });
 </script>
 
-<section class="zone right closed" aria-labelledby="closed-title" in:zoneIn out:zoneOut>
-  <h2 id="closed-title">Torna disponibile a fine partita.</h2>
-  <p class="soft">
-    {#if why === 'unknown'}
-      Non riesco a sapere da Lichess se stai giocando. Finché non risponde, qui non si apre nulla.
-    {:else}
-      Stai giocando una partita: analisi, aperture, esercizi e trasmissioni restano chiusi finché non finisce.
+<svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
+
+<section class="zone right closed" aria-labelledby="closed-title" data-closed={why} in:zoneIn out:zoneOut>
+  {#if why === 'unknown'}
+    <h2 id="closed-title">{trouble === 'offline' ? 'Manca la rete.' : trouble === '' ? 'Un momento.' : 'Lichess non risponde.'}</h2>
+    <p class="soft">Finché non so da Lichess se stai giocando una partita, qui non si apre nulla: è la regola del fair play.</p>
+    {#if trouble !== ''}
+      <p class="soft" role="status">
+        {#if trouble === 'offline'}
+          Controlla la connessione: appena torna riprovo da solo, non serve ricaricare.
+        {:else if trouble === 'refused'}
+          {hub.refused}
+        {:else}
+          Continuo a provare da solo. Se dura, controlla la connessione o guarda se lichess.org si apre.
+        {/if}
+      </p>
     {/if}
-  </p>
+  {:else}
+    <h2 id="closed-title">Torna disponibile a fine partita.</h2>
+    <p class="soft">Stai giocando una partita: analisi, aperture, esercizi e trasmissioni restano chiusi finché non finisce.</p>
+  {/if}
   {#if here}
     <a class="b primary" href={hrefFor('gioca')}><Icon name="sword" />Torna alla partita</a>
   {:else if why === 'game'}

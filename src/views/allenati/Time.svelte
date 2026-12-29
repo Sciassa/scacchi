@@ -16,6 +16,7 @@
   import { ENOUGH_GAMES, PHASE_NAME, timeSentences, type Ref, type TimeReport } from '../../train/time';
   import Icon from '../../ui/Icon.svelte';
   import { showLight } from '../../ui/light.svelte';
+  import { more } from '../../ui/more';
   import { hrefFor } from '../../ui/route';
   import { stage } from '../../ui/stage.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
@@ -101,7 +102,7 @@
 
 <section class="zone right time" aria-label="Dove perdo tempo" data-time={report ? (report.missing > 0 ? 'few' : 'ready') : 'loading'} in:zoneIn out:zoneOut>
   <div class={['cols', { picked: chosen !== null }]}>
-  <div class="questions">
+  <div class="questions" {@attach more}>
     <a class="quiet back" href={hrefFor('allenati')}><Icon name="arrow-left" />Allenati</a>
     {#if !report}
       <p class="soft">Conto i tempi delle tue partite…</p>
@@ -177,7 +178,7 @@
         <nav aria-label={chosen.title}>
           {#each rows as row (row.ref.gameId + ':' + (row.ref.ply ?? ''))}
             <a href={row.href} class={{ on: row.ref === pointed }} onpointerenter={() => (pointed = row.ref)} onfocus={() => (pointed = row.ref)}>
-              <span class="who" title={row.opponent}>{row.opponent}</span>
+              <span class="who" data-name title={row.opponent}>{row.opponent}</span>
               {#if row.move}<span class="narrow">{row.move}</span>{/if}
               <span class="soft">{when(row.game.at)}</span>
             </a>
@@ -199,13 +200,21 @@
     min-width: 0;
     min-height: 0;
   }
+  /* In the middle when it fits; in a low window from the top, and it scrolls (`safe`: never centred and cut). */
   .questions {
     display: flex;
     flex: 0 1 31rem;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     gap: clamp(0.9rem, 2.6vh, 2rem);
     min-width: min(100%, 19rem);
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
+  }
+  .questions > :global(*) {
+    flex: none;
   }
   .back {
     align-self: flex-start;

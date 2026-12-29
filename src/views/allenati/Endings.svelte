@@ -199,7 +199,7 @@
       <p class="soft head">Dalle tue partite</p>
       {#each mine as entry (entry.id)}
         <a href={hrefFor('allenati', 'finali', entry.id)} class={{ on: entry.id === ending?.id }} aria-current={entry.id === ending?.id ? 'page' : undefined}>
-          <b title={entry.name}>{entry.name}</b><span class="soft">{entry.about}</span>
+          <b data-name title={entry.name}>{entry.name}</b><span class="soft">{entry.about}</span>
         </a>
       {/each}
     </nav>

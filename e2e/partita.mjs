@@ -1326,7 +1326,7 @@ await group('The demo, with an account and without', async () => {
   fake.reset();
   const anon = await openPage(browser);
   await anon.page.goto(`${BASE}#/gioca`);
-  await anon.page.getByRole('button', { name: 'Prova la demo' }).click();
+  await anon.page.getByRole('button', { name: 'Prova subito, senza account' }).click();
   check('logged out: the demo starts from the discreet button', await onTable(anon.page) && (await says(anon.page, 'avversario')));
   check('logged out: nothing was asked to Lichess', fake.log.length === 0);
   await anon.context.close();

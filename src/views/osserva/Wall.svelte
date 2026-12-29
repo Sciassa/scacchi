@@ -16,6 +16,7 @@
   import { inDemo } from '../../lichess/who.svelte';
   import { allowed } from '../../play/assistance.svelte';
   import { aheadBy, leadInWords, LEVEL, materialAt } from '../../play/material';
+  import { more } from '../../ui/more';
   import { navKey, stepTo } from '../../ui/keys';
   import { fly } from '../../ui/fly';
   import Icon from '../../ui/Icon.svelte';
@@ -217,7 +218,7 @@
   out:zoneOut
 >
   <div class="cols">
-    <div class="near">
+    <div class="near" {@attach more}>
       <a class="quiet back" href={hrefFor('osserva')}><Icon name="arrow-left" />Trasmissioni</a>
 
       {#if wall.trouble === 'forbidden'}
@@ -333,6 +334,7 @@
     gap: clamp(1rem, 3.2cqw, 2.8rem);
     min-height: 0;
   }
+  /* When the window is too low for all of it the column scrolls, and says so (`ui/more.ts`); the list of moves gives way first. */
   .near {
     display: flex;
     flex: 0 0 clamp(14.5rem, 27cqw, 21rem);
@@ -340,6 +342,11 @@
     gap: var(--s2);
     min-width: 0;
     min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .near > :global(*) {
+    flex: none;
   }
   .grid {
     display: grid;
@@ -357,11 +364,11 @@
   .back {
     align-self: flex-start;
   }
+  /* The name of a tournament is as long as its organisers made it: it takes a second line, it is never cut. */
   .tour {
-    overflow: hidden;
     min-height: 1.3em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
+    text-wrap: balance;
   }
   .headline {
     font-size: clamp(2rem, 11cqw, 3.4rem);
@@ -381,12 +388,11 @@
     min-width: 0;
   }
   .name {
-    overflow: hidden;
     font-size: clamp(1.25rem, 7cqw, 1.7rem);
     font-weight: 700;
     line-height: 1.15;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   .clock {
     height: 1.1em;
@@ -464,15 +470,29 @@
     font-weight: 620;
   }
   .opening {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
+    text-wrap: pretty;
   }
   .links {
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--s4);
     min-height: var(--hit);
+  }
+
+  /* A low window: the clocks and the air give way, so that what is said under the game stays in view. */
+  @media (max-height: 700px) {
+    .clock {
+      font-size: clamp(1.9rem, 10cqw, 2.5rem);
+    }
+    .moves {
+      margin: var(--s1) 0;
+      line-height: 1.7;
+    }
+    .state,
+    .links {
+      min-height: 2.2rem;
+    }
   }
 
   /* A zone too narrow for both: the game first, the wall below it. */

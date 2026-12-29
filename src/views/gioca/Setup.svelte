@@ -5,6 +5,8 @@
    * stand on the other side of the board. While an opponent is being looked
    * for the screen stays the same: only the action changes into the wait.
    */
+  import { untrack } from 'svelte';
+
   import { auth, login, type RatedSpeed } from '../../lichess/auth.svelte';
   import { hub, playHere } from '../../lichess/events.svelte';
   import { traffic } from '../../lichess/http.svelte';
@@ -12,7 +14,7 @@
   import { acceptChallenge, cancelWait, challengeFriend, declineChallenge, lobby, playComputer, seek } from '../../play/lobby.svelte';
   import { favouritesNow, starClock } from '../../play/favourites.svelte';
   import { AI_LEVELS, controlById, inQuickPool, MAX_FAVOURITES, MAX_INCREMENT, MAX_MINUTES, NEAREST_RAPID, opponentFor, OPPONENTS, parseControl, PROPOSED, refusal, speedOf, SPEEDS, type Opponent, type TimeControl } from '../../play/options';
-  import { play, rememberChoices, startDemoGame } from '../../play/session.svelte';
+  import { ownChoices, play, rememberChoices, startDemoGame } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
   import { light, showLight } from '../../ui/light.svelte';
   import { roveRadio } from '../../ui/radio';
@@ -23,6 +25,8 @@
   const demo = demoRequested(location.search);
   /** Logged in, and not asked for the demo: the buttons talk to Lichess. */
   const real = $derived(!demo && auth.me !== null);
+  /** Nobody has logged in, and the demo was not asked for: the first thing a new person sees. */
+  const guest = $derived(!demo && auth.me === null);
   const control = $derived(controlById(play.control));
   /**
    * Who is played. With a Blitz a stranger cannot be met from an app like
@@ -108,6 +112,11 @@
   $effect(() => {
     void [play.control, play.opponent, play.rated, play.level, play.friend, play.other];
     rememberChoices();
+  });
+  // Two accounts in one browser: the friend one of them challenged is not suggested to the other.
+  $effect(() => {
+    const id = auth.me?.id;
+    if (id && !demo) untrack(() => ownChoices(id));
   });
 
   // The time that passes: for the wait, and for the pause Lichess asks after too many requests.
@@ -247,7 +256,19 @@
   </div>
 </section>
 
-<section class={['zone right', { waiting }]} aria-labelledby="ask-who" in:zoneIn out:zoneOut>
+<section class={['zone right', { waiting, guest }]} aria-labelledby="ask-who" in:zoneIn out:zoneOut>
+  {#if guest}
+    <!--
+      A new person: what this is and the two things to press, before any choice.
+      The opponents would be choices that lead nowhere until the access is made.
+    -->
+    <div class="hello">
+      <h2 class="welcome" id="ask-who">Gioca su Lichess, da qui.</h2>
+      <p class="what">
+        Scacchi è un altro modo di usare Lichess: giochi le tue partite, le rivedi con l’analisi e ti alleni sui tuoi errori, senza cambiare pagina.
+      </p>
+    </div>
+  {:else}
   <h2 class="ask" id="ask-who">Contro chi?</h2>
   <div class="who" role="radiogroup" aria-labelledby="ask-who">
     {#each OPPONENTS as option (option.id)}
@@ -277,6 +298,7 @@
       </div>
     {/each}
   </div>
+  {/if}
 
   {#if real && !waiting && !hub.elsewhere}
     <div class="fine">
@@ -342,10 +364,12 @@
       {#if auth.problem}
         <p class="problem" role="alert">{auth.problem}</p>
       {/if}
-      <button type="button" class="b primary main" disabled={auth.busy || auth.going} onclick={login}>
+      <button type="button" class="b primary main" disabled={auth.busy || auth.going} aria-describedby="why-login" onclick={login}>
         {auth.busy ? 'Accesso in corso…' : auth.going ? 'Vado su Lichess…' : 'Accedi con Lichess'}
       </button>
-      <button type="button" class="quiet demo" onclick={startDemoGame}>Prova la demo</button>
+      <p class="soft" id="why-login">Serve per giocare e per leggere le tue partite. La password la scrivi solo su lichess.org: qui non arriva mai.</p>
+      <button type="button" class="b try" disabled={auth.busy || auth.going} aria-describedby="why-try" onclick={startDemoGame}>Prova subito, senza account</button>
+      <p class="soft" id="why-try">Una partita contro un avversario d’esempio; anche le altre sezioni si aprono, con partite d’esempio.</p>
     {:else if hub.elsewhere}
       <p class="problem">La partita è nell’altra scheda: Lichess ne segue una sola alla volta.</p>
       <button type="button" class="b primary main" onclick={playHere}>Gioca qui</button>
@@ -707,8 +731,38 @@
     line-height: 1;
     margin-bottom: var(--s3);
   }
-  .demo {
-    justify-self: start;
+  /* A new person: the words large and few, in the middle of the zone; the two actions stay at the bottom, where they always are. */
+  .hello {
+    display: grid;
+    gap: var(--s3);
+    margin: auto 0;
+  }
+  .welcome {
+    max-width: 12ch;
+    font-size: clamp(2rem, 100cqw / 9, 3.4rem);
+    font-weight: 720;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+  .what {
+    max-width: 36ch;
+    font-size: 1.15rem;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  .try {
+    min-height: 3.2rem;
+    margin-top: var(--s2);
+    border-radius: var(--r-main);
+    font-size: 1.08rem;
+  }
+  @media (max-height: 700px) {
+    .welcome {
+      font-size: clamp(1.8rem, 100cqw / 11, 2.5rem);
+    }
+    .what {
+      font-size: 1.05rem;
+    }
   }
   .who span {
     text-wrap: balance;

@@ -642,6 +642,35 @@
   }
 
   /*
+   * A low window (a laptop with the bars of the browser): the result and the actions after it
+   * give way, so that the last of them, «Apri su Lichess», is still on the screen.
+   */
+  @media (max-height: 680px) {
+    .mine > :global(.clock) {
+      margin: 0.8rem 0 0.8rem;
+    }
+    .self {
+      margin-top: var(--s3);
+    }
+    .result {
+      margin: 0.7rem 0 0.9rem;
+    }
+    .headline {
+      font-size: min(3.6rem, 100cqw / 5.2);
+    }
+    .result p + p {
+      margin-top: var(--s2);
+      font-size: 1.1rem;
+    }
+    .next > :global(.b) {
+      min-height: 3.2rem;
+    }
+    .after {
+      margin-top: var(--s3);
+    }
+  }
+
+  /*
    * One column: the opponent above the board, the player right below it,
    * each as a line with the name on one side and the clock on the other.
    * Moves and actions follow.

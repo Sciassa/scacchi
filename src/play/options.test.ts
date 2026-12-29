@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  choicesFor,
+  type Choices,
   controlById,
   controlOf,
+  DEFAULT_CHOICES,
   DEFAULT_FAVOURITES,
   inQuickPool,
   MAX_FAVOURITES,
@@ -188,5 +191,23 @@ describe('the choices found in storage', () => {
     expect(sanitizeChoices({ other: 'friend' }).other).toBe('friend');
     expect(sanitizeChoices({ opponent: 'friend' }).other).toBe('friend');
     expect(sanitizeChoices({ other: 'random' }).other).toBe('computer');
+  });
+});
+
+describe('the choices of two accounts in one browser', () => {
+  const saved: Choices = { ...DEFAULT_CHOICES, control: '15+10', opponent: 'friend', other: 'friend', friend: 'amica', owner: 'anna' };
+  it('keeps everything for the account that made them', () => {
+    expect(choicesFor(saved, 'anna')).toEqual(saved);
+  });
+  it('forgets the friend, and only the friend, for another account', () => {
+    expect(choicesFor(saved, 'bruno')).toEqual({ ...saved, friend: '', opponent: DEFAULT_CHOICES.opponent, owner: 'bruno' });
+  });
+  it('choices saved before the owner was written are of whoever logs in first', () => {
+    expect(choicesFor({ ...saved, owner: '' }, 'bruno')).toEqual({ ...saved, owner: 'bruno' });
+  });
+  it('reads the owner from storage, and drops one that cannot be an id', () => {
+    expect(sanitizeChoices({ friend: 'amica', owner: 'anna' }).owner).toBe('anna');
+    expect(sanitizeChoices({ owner: 7 }).owner).toBe('');
+    expect(sanitizeChoices({ owner: 'x'.repeat(41) }).owner).toBe('');
   });
 });

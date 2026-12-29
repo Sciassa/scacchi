@@ -1,7 +1,7 @@
 {
   "name": "Scacchi",
   "short_name": "Scacchi",
-  "description": "Client personale per Lichess, pensato per monitor 21:9.",
+  "description": "Un altro modo di usare Lichess: giochi le tue partite, le rivedi con l’analisi e ti alleni sui tuoi errori.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

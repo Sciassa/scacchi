@@ -24,6 +24,7 @@
   import { showLight } from '../../ui/light.svelte';
   import Permission from '../../ui/Permission.svelte';
   import { hrefFor } from '../../ui/route';
+  import { more } from '../../ui/more';
   import { stage } from '../../ui/stage.svelte';
   import Switch from '../../ui/Switch.svelte';
   import { zoneIn, zoneOut } from '../../ui/transitions';
@@ -104,7 +105,7 @@
 </script>
 
 <section class="zone right today" aria-labelledby="today-title" data-today={training.ready ? 'ready' : 'loading'} data-puzzles={supply.state} in:zoneIn out:zoneOut>
-  <div class="proposal">
+  <div class="proposal" {@attach more}>
     <p class="soft over">Oggi</p>
     {#if !training.ready}
       <p id="today-title" class="huge wide" aria-label="Preparo la sessione">&nbsp;</p>
@@ -242,13 +243,24 @@
     flex-direction: row;
     gap: clamp(1.5rem, 6cqw, 5.5rem);
   }
+  /*
+   * In the middle of the zone when it fits; when the window is low it starts from the top and
+   * scrolls (`safe`: a content taller than its box is never centred and cut at both ends).
+   */
   .proposal {
     display: flex;
     flex: 0 1 27rem;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     gap: var(--s3);
     min-width: min(100%, 18rem);
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
+  }
+  .proposal > :global(*) {
+    flex: none;
   }
   .over {
     font-size: 1.2rem;
@@ -430,5 +442,25 @@
   }
   :global(.narrow-layout) .ahead {
     display: flex;
+  }
+
+  /* A low window (a laptop, with the bars of the browser): the number gives way, then the air, so that the main action stays in view. */
+  @media (max-height: 800px) {
+    .proposal {
+      gap: var(--s2);
+    }
+    .huge.wide {
+      font-size: clamp(3rem, 12vh, 5.6rem);
+    }
+    .how {
+      font-size: 1.05rem;
+    }
+    .b.main {
+      margin: var(--s2) 0 var(--s3);
+    }
+    .ways a {
+      min-height: 2.5rem;
+      padding: 0.35rem 0;
+    }
   }
 </style>

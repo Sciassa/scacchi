@@ -50,7 +50,7 @@ await group('Login, refusal, logout, expired token', async () => {
   const { context, page, seen } = await openPage(browser);
   await page.goto(`${BASE}#/gioca`);
   check('logged out: the main action is the login', await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess'));
-  check('logged out: the demo is one discreet step away', await page.getByRole('button', { name: 'Prova la demo' }).isVisible());
+  check('logged out: trying it at once is one step away, and the screen says what the access is for', (await page.getByRole('button', { name: 'Prova subito, senza account' }).isVisible()) && (await says(page, 'La password la scrivi solo su lichess.org')) && (await says(page, 'Gioca su Lichess, da qui.')));
   check('logged out: nothing was asked to Lichess', fake.log.length === 0, JSON.stringify(fake.log));
 
   // Refused on Lichess.
@@ -137,7 +137,7 @@ await group('Login, refusal, logout, expired token', async () => {
   await mainButton(page).click();
   check('demo with ?demo: a game starts', await settles(async () => (await page.locator('[role=timer]').count()) === 2));
   await page.goto(`${BASE}#/gioca`);
-  await page.getByRole('button', { name: 'Prova la demo' }).click();
+  await page.getByRole('button', { name: 'Prova subito, senza account' }).click();
   check('demo without account: a game starts', await settles(async () => (await page.locator('[role=timer]').count()) === 2));
   check('demo: Lichess is not contacted', fake.log.length === calls);
 

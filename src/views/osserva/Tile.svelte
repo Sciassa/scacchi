@@ -70,7 +70,7 @@
 
 {#snippet side(player: Player, color: 'white' | 'black')}
   <span class={['side', { turn: !over && toMove === color }]}>
-    <span class="name" title={fullName(player.name)}>{familyName(player.name)}</span>
+    <span class="name" data-name title={fullName(player.name)}>{familyName(player.name)}</span>
     {#if player.rating}<span class="rating soft narrow">{player.rating}</span>{/if}
     {#if game && over}
       <b class="time wide">{scoreOf(game.result, color)}</b>
@@ -98,6 +98,7 @@
 
 <style>
   .tile {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
@@ -152,6 +153,12 @@
   }
   .rating {
     flex: none;
+  }
+  /* A small board: the name comes before the rating, which the large board shows anyway. */
+  @container (max-width: 10.5rem) {
+    .rating {
+      display: none;
+    }
   }
   .time {
     flex: none;
