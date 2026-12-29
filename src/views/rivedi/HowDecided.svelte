@@ -5,6 +5,7 @@
    * what the code does.
    */
   import { EXCELLENT_WITHIN, SCALE } from '../../engine/judge';
+  import { more } from '../../ui/more';
 
   let { open = $bindable(false) }: { open: boolean } = $props();
   let dialog: HTMLDialogElement;
@@ -39,6 +40,7 @@
 >
   <div class="box">
     <h2 id="decided-title">Come si decide</h2>
+    <div class="body" {@attach more}>
     <p>Ogni posizione ha una probabilità di vittoria, da 0 a 100, che viene dalla valutazione dell’analisi. Una mossa si giudica da quanti punti di quella probabilità fa perdere.</p>
     <dl>
       {#each ROWS as row (row.name)}
@@ -47,6 +49,7 @@
     </dl>
     <p class="soft">La prima scelta del motore non riceve mai un giudizio negativo. «Da manuale» sono le mosse dell’inizio, finché la posizione è tra le aperture con un nome. Geniale e Grande mossa li dà Stockfish.</p>
     <p class="soft">Lo stesso conto sul sito di Lichess può dare etichette diverse, perché usa soglie più severe.</p>
+    </div>
     <button type="button" class="b primary" onclick={() => (open = false)}>Chiudi</button>
   </div>
 </dialog>
@@ -55,10 +58,21 @@
   dialog {
     width: min(34rem, 92vw);
   }
+  /* In a low window the words scroll between the title and «Chiudi», which stay; their edge says so. */
   .box {
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     gap: var(--s4);
+    max-height: 84vh;
     padding: 2rem 2.2rem 1.8rem;
+  }
+  .body {
+    display: grid;
+    gap: var(--s4);
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
   }
   h2 {
     font-size: 2.3rem;

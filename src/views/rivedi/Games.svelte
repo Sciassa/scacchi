@@ -219,7 +219,7 @@
     {#if detail && said && mine && theirs}
       <p class="result wide">{said.headline}</p>
       <p class="how">
-        {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}&nbsp;<span class="soft">({theirs.rating})</span>{/if}, con il {detail.me === 'white' ? 'Bianco' : 'Nero'}.
+        {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}<span class="soft">{` (${theirs.rating})`}</span>{/if}, con il {detail.me === 'white' ? 'Bianco' : 'Nero'}.
       </p>
       {#if detail.analysis && mine.accuracy !== undefined}
         <dl class="numbers">

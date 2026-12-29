@@ -574,8 +574,9 @@
     flex: none;
   }
   /* In a course there is no count under the name: less room is kept for it. */
+  /* In a course step the name of the position may be missing: nothing is kept empty for it. */
   .beside.plain .told {
-    min-height: 4.1rem;
+    min-height: 0;
   }
   .which {
     font-size: 2.1rem;

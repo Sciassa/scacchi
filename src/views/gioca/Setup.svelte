@@ -481,8 +481,10 @@
     line-height: 1.08;
     white-space: nowrap;
   }
+  /* A wider clock is written smaller, in a line as tall as the others': what is under them stays on one line. */
   .many .fav strong {
     font-size: min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / max(3.1, var(--w, 3.1)));
+    line-height: calc(min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1) * 1.08);
   }
   /* A clock of my own can be long ("120+30"): it gives up some size, not its place. */
   .fav.long strong {
@@ -490,6 +492,7 @@
   }
   .many .fav.long strong {
     font-size: min(2.3rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 4.2);
+    line-height: calc(min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1) * 1.08);
   }
   .fav span {
     font-size: 1.1rem;

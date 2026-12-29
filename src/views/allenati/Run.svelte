@@ -395,7 +395,7 @@
       <p class="soft" role="status">{attempts > 0 || supply.state === 'loading' ? 'Chiedo i puzzle a Lichess…' : 'Preparo le posizioni…'}</p>
       {#if supply.state === 'loading'}<Waiting purpose="puzzles" what="i puzzle" />{/if}
     {:else if total === 0}
-      <h2 class="big">Niente da fare, per ora.</h2>
+      <h2 class="big">{mode === 'puzzle' && supply.state === 'rate' ? 'Una pausa di un minuto.' : 'Niente da fare, per ora.'}</h2>
       <p class="soft">
         {#if mode === 'puzzle'}
           {supply.state === 'permission' ? 'Per i puzzle di Lichess serve un permesso in più: si dà da Allenati.' : supply.state === 'rate' ? 'Troppe richieste: Lichess chiede una pausa di un minuto.' : 'Lichess non ha mandato puzzle: non risponde, o ha risposto con un errore. Riprova tra poco.'}

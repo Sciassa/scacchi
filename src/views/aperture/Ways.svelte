@@ -561,6 +561,12 @@
     font-stretch: 108%;
     line-height: 1.1;
   }
+  /* A laptop: three narrow columns, and «I maestri» stays on one line. */
+  @container (max-width: 62rem) {
+    .col b {
+      font-size: 1rem;
+    }
+  }
   .col span {
     font-size: max(13px, 0.9rem);
     line-height: 1.25;
@@ -666,13 +672,16 @@
   .ends .l {
     background: #1c1d1b;
   }
+  /* As tall in every column: mine is a button, and a taller cell would lift its number above the others'. */
   .count {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.6rem;
     font-size: max(13px, 0.86rem);
     line-height: 1.2;
     white-space: nowrap;
   }
   button.count {
-    min-height: 1.6rem;
     color: var(--ink);
     text-decoration: underline;
     text-decoration-color: var(--soft);

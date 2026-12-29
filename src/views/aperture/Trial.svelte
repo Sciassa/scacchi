@@ -170,13 +170,13 @@
     align-items: flex-start;
     gap: var(--s4);
   }
+  /* The fifth step of a course: its heading stands where the headings of the other four stand (`Study.svelte`). */
   header {
-    margin-top: var(--s4);
+    margin-top: var(--s5);
   }
   header p {
     max-width: 46ch;
-    font-size: 1.08rem;
-    line-height: 1.4;
+    font-size: 1.1rem;
     text-wrap: pretty;
   }
   .big {
@@ -186,6 +186,12 @@
     font-stretch: 118%;
     line-height: 1.04;
     letter-spacing: -0.03em;
+  }
+  /* A zone as narrow as the one where the other steps close up. */
+  @container (max-width: 52rem) {
+    header {
+      margin-top: var(--s2);
+    }
   }
   .say {
     min-height: 1.4em;
@@ -216,6 +222,10 @@
     flex-direction: column;
     gap: var(--s2);
     max-width: 100%;
+  }
+  /* «Principiante» is a long word for a third of the usual width. */
+  .level :global(.seg) {
+    width: 25rem;
   }
   .moves {
     display: flex;

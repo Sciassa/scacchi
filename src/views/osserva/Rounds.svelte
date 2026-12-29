@@ -58,7 +58,9 @@
    * Round, place, clock and when. The dot between two of them holds on to the one before:
    * a line may end with it, as with a comma, and never begins with it.
    */
-  const where = (round: Listed, when: string): string => [round.roundName, round.place, round.time, when].filter(Boolean).join('\u00a0· ');
+  const where = (round: Listed, when: string): string => [round.roundName, round.place, whole(round.time ?? ''), whole(when)].filter(Boolean).join('\u00a0· ');
+  /** A clock or a day short enough stays on one line («90 min + 30 sec/move», «Finito dom 27 dic»). */
+  const whole = (piece: string): string => (piece.length <= 24 ? piece.replaceAll(' ', '\u00a0') : piece);
 </script>
 
 {#snippet entry(round: Listed, when: string)}

@@ -295,7 +295,7 @@
                 &nbsp;
               {/if}
             </p>
-            {#if verdict}<p class="soft">Valutazione di Lichess: <span class="wide">{verdict}</span></p>{/if}
+            {#if verdict}<p class="soft opening">Valutazione di Lichess: <span class="wide">{verdict}</span></p>{/if}
             {#if big.opening}<p class="soft opening" title={italianOf(big.opening)}>{italianOf(big.opening)}</p>{/if}
             <p class="links">
               {#if opening}<a class="quiet" href={opening}><Icon name="tree-structure" />Le tre vie su questa apertura</a>{/if}

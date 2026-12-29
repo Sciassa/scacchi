@@ -545,6 +545,7 @@
     min-width: 0;
     min-height: var(--hit);
     font-size: max(13px, 0.98rem);
+    text-wrap: balance;
     line-height: 1.35;
     text-wrap: pretty;
   }

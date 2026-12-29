@@ -117,7 +117,7 @@ describe('the summary of a game', () => {
     const played = { ...level, analysis: level.analysis!.map((entry, i) => (i === 2 ? { cp: -40, best: 'g1f3', line: ['Cf3'] } : entry)) };
     const judgment = judgmentAt(played, 2);
     expect(judgment).not.toBeNull();
-    expect(errorLine(played, judgment!)).toMatch(/: la partita era pari, dopo ancora, ma con meno margine\.$/);
+    expect(errorLine(played, judgment!)).toMatch(/: la partita era pari, dopo lo era ancora, ma hai ceduto un po’ di terreno\.$/);
   });
 
   it('counts the same thing the review walks through: «Primo momento» goes to errors the columns list', () => {
