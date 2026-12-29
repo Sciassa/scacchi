@@ -239,20 +239,6 @@
       </header>
 
       <div class="cols">
-        <ol class="steps" aria-label="I passi">
-          {#each steps as one, i (one)}
-            <li class={{ done: done.includes(one), next: one === next }}>
-              <a href={hrefOf(one)} data-step={one} aria-current={one === next ? 'step' : undefined}>
-                <span class="dot wide" aria-hidden="true">{#if done.includes(one)}<Icon name="check" />{:else}{i + 1}{/if}</span>
-                <span class="words">
-                  <b>{stepName(course, one)}{#if done.includes(one)}<span class="sr-only">, fatto</span>{/if}</b>
-                  <span class="soft">{stepAbout(course, one, sans, answers.length)}</span>
-                </span>
-              </a>
-            </li>
-          {/each}
-        </ol>
-
         <aside class="now" aria-label={next ? 'Il prossimo passo' : 'A che punto sei'}>
           {#if next}
             <p class="soft">{numbered(next)}, circa {STEP_MINUTES[next]} minuti</p>
@@ -269,21 +255,35 @@
               <Icon name="plus" />{other ? `Mettila al posto di ${other.title}` : 'Mettila tra le tue aperture'}
             </button>
           {/if}
-
-          <ul class="below">
-            {#if mineText}
-              <li>
-                <a href={hrefFor('aperture', ...cardRest(course.family.root.ucis))}><b>Nelle tue partite</b><span class="soft">{mineText}</span></a>
-              </li>
-            {/if}
-            <li>
-              <a href={hrefFor('aperture', ...cardRest(course.family.root.ucis))} data-variants><b>Tutte le varianti</b><span class="soft wide">{course.family.lines.length}</span></a>
-            </li>
-            <li>
-              <a href={hrefFor('aperture', ...restOf(course.color, course.ucis))}><b>Io, il mio livello, i maestri</b><span class="soft">questa posizione</span></a>
-            </li>
-          </ul>
         </aside>
+
+        <ol class="steps" aria-label="I passi">
+          {#each steps as one, i (one)}
+            <li class={{ done: done.includes(one), next: one === next }}>
+              <a href={hrefOf(one)} data-step={one} aria-current={one === next ? 'step' : undefined}>
+                <span class="dot wide" aria-hidden="true">{#if done.includes(one)}<Icon name="check" />{:else}{i + 1}{/if}</span>
+                <span class="words">
+                  <b>{stepName(course, one)}{#if done.includes(one)}<span class="sr-only">, fatto</span>{/if}</b>
+                  <span class="soft">{stepAbout(course, one, sans, answers.length)}</span>
+                </span>
+              </a>
+            </li>
+          {/each}
+        </ol>
+
+        <ul class="below">
+          {#if mineText}
+            <li>
+              <a href={hrefFor('aperture', ...cardRest(course.family.root.ucis))}><b>Nelle tue partite</b><span class="soft">{mineText}</span></a>
+            </li>
+          {/if}
+          <li>
+            <a href={hrefFor('aperture', ...cardRest(course.family.root.ucis))} data-variants><b>Tutte le varianti</b><span class="soft wide">{course.family.lines.length}</span></a>
+          </li>
+          <li>
+            <a href={hrefFor('aperture', ...restOf(course.color, course.ucis))}><b>Io, il mio livello, i maestri</b><span class="soft">questa posizione</span></a>
+          </li>
+        </ul>
       </div>
     {:else if ready || library.failed}
       <header>
@@ -322,11 +322,14 @@
     display: grid;
     flex: 1 1 auto;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: clamp(1.4rem, 4cqw, 4rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: clamp(1.4rem, 4cqw, 4rem);
     min-height: 0;
     margin-top: var(--s4);
   }
   .steps {
+    grid-column: 1;
+    grid-row: 1 / span 2;
     display: flex;
     flex-direction: column;
     margin: 0;
@@ -398,14 +401,23 @@
     line-height: 1.35;
     text-wrap: pretty;
   }
+  .now,
+  .below {
+    grid-column: 2;
+    min-width: 0;
+    padding-left: clamp(1rem, 2.6cqw, 2.6rem);
+    border-left: 1px solid var(--line);
+  }
+  /* What to do now is first in the page, so that a key reaches it first; in a wide zone it stands to the right of the steps. */
   .now {
+    grid-row: 1;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: var(--s2);
-    min-width: 0;
-    padding-left: clamp(1rem, 2.6cqw, 2.6rem);
-    border-left: 1px solid var(--line);
+  }
+  .below {
+    grid-row: 2;
   }
   h3 {
     font-size: clamp(1.4rem, 1.2vw, 1.75rem);
@@ -431,9 +443,8 @@
     font-stretch: 108%;
   }
   .below {
-    align-self: stretch;
-    margin: auto 0 0;
-    padding: var(--s4) 0 0;
+    margin: 0;
+    padding-top: var(--s4);
     list-style: none;
   }
   .below a {
@@ -459,17 +470,29 @@
   }
 
   @container (max-width: 50rem) {
+    /* One column: what to do now comes first, so that its button is in view without scrolling; then the steps, then what lies below. */
     .cols {
-      grid-template-columns: minmax(0, 1fr);
+      display: flex;
+      flex-direction: column;
       overflow-y: auto;
     }
-    .now {
-      padding: var(--s4) 0 0;
-      border-top: 1px solid var(--line);
+    .now,
+    .below {
+      padding-left: 0;
       border-left: 0;
     }
+    .now {
+      flex: none;
+      margin-bottom: var(--s4);
+      padding-bottom: var(--s5);
+      border-bottom: 1px solid var(--line);
+    }
+    .steps,
     .below {
-      margin-top: var(--s4);
+      flex: none;
+    }
+    .below {
+      margin-top: var(--s3);
     }
   }
 </style>
