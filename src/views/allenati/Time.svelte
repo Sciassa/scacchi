@@ -175,7 +175,7 @@
         <button type="button" class="quiet back three" onclick={() => (chosen = null)}><Icon name="arrow-left" />Le tre domande</button>
         <h3 class="ask">{chosen.title}</h3>
         <p class="soft">{rows.length === 1 ? 'Una voce' : `${rows.length} voci`}: aprine una per rivederla.</p>
-        <nav aria-label={chosen.title}>
+        <nav aria-label={chosen.title} {@attach more}>
           {#each rows as row (row.ref.gameId + ':' + (row.ref.ply ?? ''))}
             <a href={row.href} class={{ on: row.ref === pointed }} onpointerenter={() => (pointed = row.ref)} onfocus={() => (pointed = row.ref)}>
               <span class="who" data-name title={row.opponent}>{row.opponent}</span>

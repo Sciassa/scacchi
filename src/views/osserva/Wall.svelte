@@ -256,7 +256,7 @@
         <p class="tour soft" title="{wall.info?.roundName ?? ''} · {wall.info?.tourName ?? ''}">{wall.info ? `${wall.info.roundName} · ${wall.info.tourName}` : ' '}</p>
         {#if big}
           {@render player(big.black, 'black')}
-          <ol class="moves narrow" aria-label="Mosse" bind:this={list}>
+          <ol class="moves narrow" aria-label="Mosse" bind:this={list} {@attach more}>
             {#each rows as row (row.number)}
               <li>
                 <span class="n">{row.number}</span>
@@ -307,6 +307,7 @@
 
     <div
       class="grid"
+      {@attach more}
       role="group"
       aria-label="Le altre partite"
       data-cols={fit.cols}

@@ -38,6 +38,17 @@ La scacchiera è quadrata: su un 21:9 la limita l'altezza. Larga quanto lo scher
 
 Prova sempre: **2560×1080, 3440×1440**, le stesse con circa 120 px in meno di altezza per la barra del browser, 1920×1080, 1366×768, 390×844.
 
+**Il portatile 16:9.** L'app la usano anche amici con un portatile, e una finestra vera è più bassa dello schermo perché il browser tiene le sue barre: 1366×768 diventa **1366×650**. Si prova sempre a 1920×945, 1680×915, 1536×864, 1536×730, 1440×780, 1366×650, 1280×720, 1280×585 (stanno in `SIZES`, `e2e/harness.mjs`). Lo zoom del browser è una finestra più piccola o più grande: 1920×945 al 125% è 1536×756. A 21:9 non cambia nulla; a 16:9 **restano tutte le funzioni** e cambia la disposizione:
+
+- Se qualcosa non ci sta si raggruppa (una scelta al posto di tre colonne), si rimpicciolisce (il numero grande, l'aria) o scorre. **Non si copre e non si taglia.**
+- Un contenuto più alto della sua zona parte **dall'alto** e scorre: mai centrato e tagliato sopra e sotto. Si scrive `justify-content: safe center`, con `min-height: 0` e `overflow-y: auto`.
+- Una zona che scorre lo fa capire: `{@attach more}` (`ui/more.ts`) sfuma il bordo oltre il quale c'è dell'altro. Va messo su ogni riquadro con `overflow-y: auto`.
+- **L'azione principale si vede senza scorrere, a ogni misura.** Nel codice sta prima di ciò che può essere lungo, o in un blocco che non scorre.
+- Per l'altezza si usano `@media (max-height: …)` o un contenitore con `container-type: size`; una `.zone` è un contenitore solo in larghezza.
+- Si accorcia con i puntini **solo un nome scelto da un altro** (un giocatore, chi ha fatto l'accesso), che porta `data-name` e il testo intero in `title`. Un testo nostro, o il nome di un'apertura, va a capo.
+
+`node e2e/controllo-finestre.mjs` apre ogni schermata e ogni stato a queste misure, li fotografa in `e2e/shots/finestre/` e fallisce alla prima segnalazione. Una schermata o uno stato nuovo si aggiunge lì.
+
 **Finestra affiancata.** Tengo spesso un'altra finestra, per esempio Spotify, accanto, ancorato al bordo. Prova anche 2140×1080, 1720×1080 e 2290×1440: la scacchiera resta grande uguale e si restringono le zone laterali. Usa container query sulle zone, non solo media query sulla finestra.
 
 Dimensioni in funzione della finestra: il testo base cresce da 15-16 px fino a circa 26 px su 3440. Nessun testo sotto i 13 px. Righe lunghe al massimo 70 caratteri.

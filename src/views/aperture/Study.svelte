@@ -13,6 +13,7 @@
    * already made, never at the ones still to come. When it is over the line
    * takes its place in the calendar of Allenati.
    */
+  import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { parseUci } from 'chessops/util';
   import { tick, untrack } from 'svelte';
@@ -402,7 +403,7 @@
   in:zoneIn
   out:zoneOut
 >
-  <div class="cols">
+  <div class="cols" {@attach more}>
     <div class="near">
       <a class="b back" href={back}><Icon name="arrow-left" />{course ? backLabel : 'La scheda'}</a>
 
@@ -467,7 +468,7 @@
         {/if}
 
         {#if listed.length > 0}
-          <ol class="moves narrow" bind:this={list} aria-label={free ? 'Le mosse della linea' : 'Le mosse fin qui'}>
+          <ol class="moves narrow" bind:this={list} aria-label={free ? 'Le mosse della linea' : 'Le mosse fin qui'} {@attach more}>
             {#each listed as san, i (i)}
               <li>
                 <button type="button" class={{ on: i === at - 1 }} aria-current={i === at - 1 ? 'step' : undefined} disabled={run.phase === 'asking'} onclick={() => step(i + 1)}>
@@ -483,7 +484,7 @@
       {/if}
     </div>
 
-    <div class={['beside', { plain: course }]} data-told={spoken}>
+    <div class={['beside', { plain: course }]} data-told={spoken} {@attach more}>
       {#if course}
         {#if run && spoken >= 0 && !idea}
           <div class="told">

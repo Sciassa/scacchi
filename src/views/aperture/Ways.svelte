@@ -6,6 +6,7 @@
    * Lichess; "Ti stacchi qui" compares two of those counts and says no more.
    * Reached from the card of an opening in the catalogue, and it leads back there.
    */
+  import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { untrack } from 'svelte';
 
@@ -237,7 +238,7 @@
   in:zoneIn
   out:zoneOut
 >
-  <div class="cols">
+  <div class="cols" {@attach more}>
     <div class="near">
       <Segmented
         label="Con quale colore giochi"
@@ -337,7 +338,7 @@
           </div>
         {/each}
       </div>
-      <div class="rows" role="rowgroup">
+      <div class="rows" role="rowgroup" {@attach more}>
         {#each table as { row, cells } (row.uci)}
           <div class={['row', { off: here?.uci === row.uci }]} role="row" data-uci={row.uci}>
             <a class="move narrow" role="rowheader" href={hrefOf([...path, row.uci])}>

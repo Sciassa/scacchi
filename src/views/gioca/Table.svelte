@@ -5,6 +5,7 @@
    * light as tall as the time left. During a live game nothing here judges a
    * move: the light shows time, and only time (see the fair-play skill).
    */
+  import { more } from '../../ui/more';
   import type { Color } from 'chessops/types';
   import { opposite } from 'chessops/util';
   import { untrack } from 'svelte';
@@ -484,7 +485,7 @@
       {/if}
     </div>
     {#if chatOpen}
-      <ul class="chat" aria-label="Messaggi dell’avversario">
+      <ul class="chat" aria-label="Messaggi dell’avversario" {@attach more}>
         {#each game.chat as message, i (i)}
           <li><b>{message.from}</b> {message.text}</li>
         {:else}

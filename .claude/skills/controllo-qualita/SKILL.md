@@ -18,6 +18,8 @@ Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò ch
 
 ## 2. Si vede bene
 - Fai screenshot a 2560×1080, 3440×1440, 1720×1080 (finestra affiancata), 1366×768, 390×844. **Guardali** uno per uno.
+- Le finestre vere di un portatile 16:9 (1920×945, 1536×730, 1366×650, 1280×585 e le altre della skill `layout-21-9`): `npm run e2e:finestre` deve dare zero segnalazioni, e le fotografie di `e2e/shots/finestre/` vanno guardate lo stesso. Ogni schermata e ogni stato nuovo (un'attesa, un errore, un elenco vuoto, un nome di 20 caratteri) si aggiunge a `e2e/controllo-finestre.mjs`.
+- Chi apre l'app per la prima volta, senza account: in cinque secondi deve capire che cos'è e che cosa premere. Ogni elenco vuoto dice il prossimo passo.
 - Metti ogni schermata accanto alla sua in `riferimento/nuovo-stile/schermate/`, elenca le differenze e correggile finché la tua è almeno altrettanto buona.
 - Chiediti: questa schermata potrebbe appartenere a un'app qualunque? Se sì, non è finita.
 - Niente schede o riquadri attorno ai contenuti, niente file di pulsanti uguali, niente titoli che ripetono il nome della sezione.

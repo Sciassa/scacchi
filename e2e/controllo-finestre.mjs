@@ -339,6 +339,9 @@ scene('nomi', async () => {
   await sweep(page, 'nomi-fine');
   await page.goto(`${app.base}#/rivedi`);
   await sweep(page, 'nomi-rivedi');
+  await page.goto(`${app.base}#/rivedi/${game.id}`);
+  await calm(page, 6000);
+  await sweep(page, 'nomi-riepilogo');
   await context.close();
   fake.account.username = before;
 });

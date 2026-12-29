@@ -68,6 +68,18 @@
     overflow: hidden;
     pointer-events: none;
   }
+  /*
+   * A grain over all the light, fixed and almost invisible (`tools/grain.mjs`): a wide dark
+   * gradient crosses the screen in a few levels, and at 2560 pixels its steps show as vertical
+   * bands. It is an image laid on top once: nothing is animated, nothing is filtered.
+   */
+  .light::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    background: url('./grain.png') 0 0 / 128px 128px;
+  }
   /* Laid out exactly on the board, so that the lamps travel with it. */
   .halo {
     position: fixed;

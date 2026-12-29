@@ -6,6 +6,7 @@
    * (own colours, turning the board, defaults) stays in the margins,
    * as quiet text.
    */
+  import { more } from '../../ui/more';
   import type { Color, NormalMove } from 'chessops/types';
   import { opposite } from 'chessops/util';
   import { tick } from 'svelte';
@@ -292,7 +293,7 @@
   }
 </script>
 
-<section class="zone right aspetto" aria-label="Aspetto" in:zoneIn out:zoneOut>
+<section class="zone right aspetto" aria-label="Aspetto" in:zoneIn out:zoneOut {@attach more}>
   <div class="block grow">
     <header>
       <h2>Scacchiera</h2>

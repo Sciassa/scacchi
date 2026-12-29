@@ -11,6 +11,7 @@
    * the next line and does not go back to the beginning until it is asked
    * to, or until another move of the game is looked at.
    */
+  import { more as fading } from '../../ui/more';
   import { Chess } from 'chessops/chess';
   import { parseFen } from 'chessops/fen';
   import type { Color } from 'chessops/types';
@@ -232,7 +233,7 @@
     keys={{ back: 'Maiusc ←', forward: 'Maiusc →', toggle: 'Maiusc Spazio' }}
   />
   <p class="caption" aria-live="polite">{caption || ' '}</p>
-  <ol class="moves narrow" bind:this={list} aria-label={segment.by ? `${segment.name}, secondo ${segment.by}` : segment.name}>
+  <ol class="moves narrow" bind:this={list} aria-label={segment.by ? `${segment.name}, secondo ${segment.by}` : segment.name} {@attach fading}>
     {#each steps as step, i (i)}
       <li>
         <button type="button" class={{ on: i === shown - 1 }} aria-current={i === shown - 1 ? 'step' : undefined} onclick={() => pick(i + 1)}>

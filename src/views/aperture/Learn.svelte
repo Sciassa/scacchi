@@ -9,6 +9,7 @@
    * One level below, where they were: all its variations, my games with it,
    * and the same position three ways.
    */
+  import { more } from '../../ui/more';
   import { untrack } from 'svelte';
 
   import { inDemo } from '../../lichess/who.svelte';
@@ -238,7 +239,7 @@
         {#if course.idea}<p class="gist">{course.idea.gist}</p>{:else}<p class="gist soft">Giochi col {COLOR_NAME[course.color]}.</p>{/if}
       </header>
 
-      <div class="cols">
+      <div class="cols" {@attach more}>
         <aside class="now" aria-label={next ? 'Il prossimo passo' : 'A che punto sei'}>
           {#if next}
             <p class="soft">{numbered(next)}, circa {STEP_MINUTES[next]} minuti</p>

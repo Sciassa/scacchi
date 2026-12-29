@@ -6,6 +6,7 @@
    * the whole screen: the next step to do. Passing over an opening the large
    * board shows it, and leaving it the board goes back to how it was.
    */
+  import { more } from '../../ui/more';
   import { untrack } from 'svelte';
 
   import { italianFamily } from '../../openings/italian';
@@ -121,7 +122,7 @@
       <div class="places">
         <Segmented label="Quale delle tue tre aperture" options={PLACES} value={shown} onchange={(id) => (chosen = id)} />
       </div>
-      <div class="slots">
+      <div class="slots" {@attach more}>
         {#each places as { slot, mine } (slot)}
           <section class={['slot', { away: slot !== shown }]} aria-label={SLOT_SAID[slot]} data-slot={slot} data-course={mine?.course.name ?? ''}>
             <h3>{SLOT_TITLE[slot]}</h3>

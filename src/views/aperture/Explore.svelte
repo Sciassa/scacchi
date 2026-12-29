@@ -9,6 +9,7 @@
    *
    * Only the boards in view are drawn (`Small.svelte`).
    */
+  import { more } from '../../ui/more';
   import type { NormalMove } from 'chessops/types';
   import { tick, untrack } from 'svelte';
 
@@ -377,7 +378,7 @@
       <button type="button" class="b" onclick={reset}>Azzera</button>
     </div>
   {:else if book}
-    <nav class="grid" aria-label="Aperture" bind:this={grid}>
+    <nav class="grid" aria-label="Aperture" bind:this={grid} {@attach more}>
       {#each tiles as tile (tile.name)}
         <a class="tile" href={tile.href} data-family={tile.name} onpointerenter={() => (peek = tile.ucis)} onpointerleave={() => (peek = null)} onfocus={() => (peek = tile.ucis)} onblur={() => (peek = null)}>
           <Small line={tile.ucis} side="white" />

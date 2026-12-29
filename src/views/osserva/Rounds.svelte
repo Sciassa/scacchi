@@ -4,6 +4,7 @@
    * ones to come with their hour in my own time, then the ones just over.
    * A round is chosen by its name; nothing else competes with it.
    */
+  import { more } from '../../ui/more';
   import { INITIAL_FEN } from 'chessops/fen';
 
   import { showLight } from '../../ui/light.svelte';
@@ -67,6 +68,7 @@
 
 <section
   class="zone right rounds"
+  {@attach more}
   aria-labelledby="rounds-title"
   data-status={lobby.status}
   data-trouble={lobby.trouble}
@@ -100,7 +102,7 @@
         <h2 id="rounds-title" class="huge">In diretta adesso</h2>
       {:else if empty}
         <h2 id="rounds-title" class="huge">Nessuna trasmissione.</h2>
-        <p class="how">Lichess adesso non ne elenca nessuna, né in corso né in arrivo.</p>
+        <p class="how">Lichess adesso non ne elenca nessuna, né in corso né in arrivo. Riapri Osserva più tardi: l’elenco si chiede di nuovo ogni volta.</p>
       {:else}
         <h2 id="rounds-title" class="huge">Adesso non c’è niente in diretta.</h2>
         <p class="how">{upcoming.length > 0 ? 'Qui sotto i prossimi turni, con il tuo orario.' : 'Qui accanto i turni finiti da poco.'}</p>

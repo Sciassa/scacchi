@@ -13,6 +13,7 @@
    * phase by phase (`review/summary.ts`). Everything is told from my side.
    * Who judged is said once, small. See the skill `analisi`.
    */
+  import { more } from '../../ui/more';
   import { Chess } from 'chessops/chess';
   import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
   import { makeSan, parseSan } from 'chessops/san';
@@ -665,7 +666,7 @@
     <p class={['say soft asking', { now: attempts > 0 }]} role="status">Chiedo la partita a Lichess…</p>
     <Waiting purpose="review" what="la partita" onretry={() => attempts++} name="game" />
   {:else if game && said && mine && theirs}
-    <div class="words" aria-live="polite">
+    <div class="words" aria-live="polite" {@attach more}>
       {#if trial}
         <h2 class={['wide value', { dim: trial.thinking }]} data-trial={trial.sans.length}>{trial.over ? (trial.over.startsWith('Scacco') ? '#' : '0,0') : trialValue ? signedEval(seenBy(trialValue, game.me)) : '…'}</h2>
         <p class="say" role="status">
@@ -844,7 +845,7 @@
         «Primo momento» walks through.
       -->
       <h3>Com’è andata, fase per fase</h3>
-      <div class={['phases', { one: recap.phases.length === 1 }]} data-whole={whole} data-settled={settled}>
+      <div class={['phases', { one: recap.phases.length === 1 }]} data-whole={whole} data-settled={settled} {@attach more}>
         {#each recap.phases as phase, i (phase.id)}
           <section class={['phase', { off: !phase.reached }]} aria-label={phase.name} data-phase={phase.id}>
             <h4>{phase.name}</h4>
@@ -985,6 +986,7 @@
   }
   .say b {
     font-weight: 640;
+    overflow-wrap: anywhere;
   }
   .say.after {
     margin-top: var(--s3);

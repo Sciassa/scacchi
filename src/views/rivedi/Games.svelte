@@ -4,6 +4,7 @@
    * board shows how the game under the pointer ended; further away, in
    * large shapes, how it went. One click on a row opens the game.
    */
+  import { more } from '../../ui/more';
   import { INITIAL_FEN } from 'chessops/fen';
   import { tick } from 'svelte';
 
@@ -180,7 +181,7 @@
 
     {#if games.length > 0}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <nav class="rows" aria-label="Partite" bind:this={rows} onscroll={() => (scrolled = rows?.scrollTop ?? 0)} {onkeydown}>
+      <nav class="rows" aria-label="Partite" bind:this={rows} onscroll={() => (scrolled = rows?.scrollTop ?? 0)} {onkeydown} {@attach more}>
         <div class="window" style:height="{games.length * rowHeight}px">
           {#each visible as game, i (game.id)}
             <a
@@ -394,8 +395,10 @@
     font-size: 1.3rem;
     text-wrap: pretty;
   }
+  /* A name is someone else's and can be twenty wide letters: it breaks, it never leaves the zone. */
   .how b {
     font-weight: 640;
+    overflow-wrap: anywhere;
   }
   .numbers {
     display: flex;

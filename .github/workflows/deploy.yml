@@ -79,7 +79,35 @@ jobs:
           name: dist
           path: dist
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e:serie
+
+  # The twelfth series, beside the others: every screen and every state at the sizes a window
+  # really has on a 16:9 laptop. It fails on a single text cut, covered or shortened.
+  windows:
+    name: Windows 16:9
+    if: github.event_name == 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e:finestre
+      - name: Keep the photographs of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finestre
+          path: e2e/shots/finestre
+          retention-days: 3
 
   deploy:
     name: Publish to GitHub Pages
