@@ -18,8 +18,7 @@
     "test:watch": "vitest",
     "test:engine": "vitest run -c vitest.engine.config.ts",
     "openings:check": "node tools/openings.mjs --check",
-    "e2e": "npm run e2e:serie && npm run e2e:finestre",
-    "e2e:serie": "node e2e/run.mjs && node e2e/lichess.mjs && node e2e/partita.mjs && node e2e/rivedi.mjs && node e2e/allenati.mjs && node e2e/aperture.mjs && node e2e/osserva.mjs && node e2e/cerchio.mjs && node e2e/frecce.mjs && node e2e/motore.mjs && node e2e/pulsanti.mjs && EDITION=full node e2e/motore.mjs",
+    "e2e": "node e2e/serie.mjs",
     "e2e:finestre": "node e2e/controllo-finestre.mjs",
     "verify": "npm run check && npm run lint && npm test && npm run build && node tools/engine-check.mjs"
   },

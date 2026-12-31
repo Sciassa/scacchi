@@ -4,7 +4,7 @@
  * Segnala i testi coperti, tagliati, accorciati con i puntini o attaccati al bordo.
  * **Fallisce se c'è anche una sola segnalazione.**
  *
- *   npm run build && node e2e/controllo-finestre.mjs [larghezza x altezza …] [parte del nome di una schermata]
+ *   npm run build && node e2e/controllo-finestre.mjs [larghezza x altezza …] [2/4] [parte del nome di una schermata]
  *
  * Non sostituisce l'occhio: le fotografie in e2e/shots/finestre vanno guardate.
  *
@@ -21,20 +21,24 @@ const OUT = 'e2e/shots/finestre';
 mkdirSync(OUT, { recursive: true });
 const ARGS = process.argv.slice(2);
 const ASKED = ARGS.filter((arg) => /^\d+x\d+$/.test(arg));
+/** «2/4»: la seconda di quattro parti delle misure. Così la CI le fotografa in quattro lavori insieme. */
+const PART = ARGS.find((arg) => /^\d+\/\d+$/.test(arg))?.split('/').map(Number);
 /** Solo le schermate il cui nome contiene questo testo. */
-const ONLY = ARGS.find((arg) => !/^\d+x\d+$/.test(arg)) ?? '';
+const ONLY = ARGS.find((arg) => !/^\d+x\d+$/.test(arg) && !/^\d+\/\d+$/.test(arg)) ?? '';
 /**
  * Il monitor per cui l'app è fatta; poi ogni portatile 16:9, intero e con le barre del browser;
  * poi lo zoom del browser, che per una pagina è una finestra più piccola o più grande:
  * 1920×945 al 125% (1536×756), al 110% (1745×859) e al 90% (2133×1050), 1366×650 al 110% (1242×591).
  */
-const SIZES = ASKED.length
+const EVERY = ASKED.length
   ? ASKED.map((arg) => arg.split('x').map(Number))
   : [
       [2560, 1080], [3440, 1440],
       [1920, 1080], [1920, 945], [1680, 915], [1536, 864], [1536, 730], [1440, 780], [1366, 768], [1366, 650], [1280, 720], [1280, 585],
       [2133, 1050], [1745, 859], [1536, 756], [1242, 591],
     ];
+/** Una parte prende una misura ogni tante: le grandi e le piccole finiscono in parti diverse. */
+const SIZES = PART ? EVERY.filter((_, i) => i % PART[1] === PART[0] - 1) : EVERY;
 
 const ITALIAN = '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4';
 const DEMO = [

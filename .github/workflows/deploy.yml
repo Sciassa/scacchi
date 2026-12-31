@@ -35,23 +35,23 @@ jobs:
       - name: The catalogue of the openings against its source (it warns, it never stops the build)
         run: npm run openings:check
         continue-on-error: true
-      - name: Keep the build for the other jobs
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist
-          retention-days: 3
       - name: Package the site for Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
-  # The real engine against games Lichess has analysed: minutes, so only on pull requests.
+  # The real engine against games Lichess has analysed. All of it in a row is forty minutes:
+  # one job for each edition and each file, side by side, and the longest is a quarter of an hour.
   engine:
-    name: Engine against Lichess
+    name: Engine against Lichess (${{ matrix.edition }}, ${{ matrix.part }})
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [lite, full]
+        part: [agreement, labels]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,14 +59,35 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:engine
+      - run: npm run test:engine -- ${{ matrix.part }}
+        env:
+          EDITION: ${{ matrix.edition }}
 
-  # The built app in a real browser. Informative: it does not gate the deploy.
+  # The names of the browser series, read from the one place that lists them.
+  plan:
+    name: Which browser series
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: echo "matrix=$(node e2e/serie.mjs --elenco)" >> "$GITHUB_OUTPUT"
+
+  # The built app in a real browser, one job for each series (the windows of a 16:9 laptop in
+  # three parts): in a row they take more than an hour and a half, side by side as long as the
+  # longest. Each job builds for itself, so none waits for another. Informative: it does not
+  # gate the deploy.
   browser:
-    name: Browser checks
+    name: Browser (${{ matrix.serie }})
     if: github.event_name == 'pull_request'
-    needs: verify
+    needs: plan
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,38 +95,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e:serie
-
-  # The twelfth series, beside the others: every screen and every state at the sizes a window
-  # really has on a 16:9 laptop. It fails on a single text cut, covered or shortened.
-  windows:
-    name: Windows 16:9
-    if: github.event_name == 'pull_request'
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e:finestre
+      - run: node e2e/serie.mjs ${{ matrix.serie }}
       - name: Keep the photographs of a failure
-        if: failure()
+        if: failure() && startsWith(matrix.serie, 'finestre')
         uses: actions/upload-artifact@v4
         with:
-          name: finestre
+          name: ${{ matrix.serie }}
           path: e2e/shots/finestre
           retention-days: 3
 
