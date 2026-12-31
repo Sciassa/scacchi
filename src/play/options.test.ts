@@ -11,6 +11,8 @@ import {
   MAX_FAVOURITES,
   NEAREST_RAPID,
   opponentFor,
+  inWords,
+  MODES,
   parseControl,
   PROPOSED,
   refusal,
@@ -80,6 +82,30 @@ describe('a clock by its name', () => {
     expect(controlOf(30_000, 0, 'ultraBullet')).toMatchObject({ id: '½+0', label: '½+0', speed: 'UltraBullet' });
     // Without it, the speed is counted here.
     expect(controlOf(180_000, 2000).speed).toBe('Blitz');
+  });
+});
+
+describe('a clock and a mode in words', () => {
+  it('says what the two numbers mean', () => {
+    expect(inWords(controlById('10+0'))).toBe('10 minuti a testa per tutta la partita.');
+    expect(inWords(controlById('15+10'))).toBe('15 minuti a testa, più 10 secondi a ogni mossa.');
+    expect(inWords(controlById('1+1'))).toBe('1 minuto a testa, più 1 secondo a ogni mossa.');
+    expect(inWords(controlById('0+30'))).toBe('Nessun minuto di partenza: 30 secondi in più a ogni mossa.');
+  });
+
+  it('every mode shown says what it is, with the limits by which Lichess sorts a clock', () => {
+    expect(Object.keys(MODES)).toEqual([...SPEEDS]);
+    // Blitz ends where Rapid begins, at 8 minutes; Rapid ends at 25.
+    expect(speedOf(7, 59 / 40)).toBe('Blitz');
+    expect(speedOf(8, 0)).toBe('Rapid');
+    expect(speedOf(25, 0)).toBe('Classical');
+    expect(MODES.Blitz.about).toContain('meno di 8 minuti');
+    expect(MODES.Rapid.about).toContain('tra 8 e 25 minuti');
+    expect(MODES.Classical.about).toContain('25 minuti');
+    // What the Blitz line promises is what `refusal` does.
+    expect(refusal(controlById('5+3'), 'random')).not.toBeNull();
+    expect(refusal(controlById('5+3'), 'friend')).toBeNull();
+    expect(refusal(controlById('5+3'), 'computer')).toBeNull();
   });
 });
 

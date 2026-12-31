@@ -41,6 +41,22 @@ export async function settles(probe, ms = 4000) {
   }
 }
 
+/** «Esci da Lichess» in my own page, opened from my name in the bar. The first press only asks. */
+export async function leaveButton(page) {
+  const button = page.locator('dialog.profile [data-leave]');
+  if (!(await button.isVisible().catch(() => false))) await page.locator('nav .account').click();
+  await button.waitFor({ timeout: 8000 });
+  return button;
+}
+
+/** Leaves Lichess from this browser: my page, then «Esci da Lichess» twice. */
+export async function leaveLichess(page) {
+  const button = await leaveButton(page);
+  await button.click();
+  await settles(async () => (await button.innerText()).trim() === 'Esci davvero?');
+  await button.click();
+}
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -204,8 +220,8 @@ export async function pickClock(page, id) {
   const [minutes, seconds] = id.split('+').map(Number);
   const speed = Object.keys(CLOCKS).find((name) => CLOCKS[name].includes(id));
   if (speed) {
-    await page.getByRole('radiogroup', { name: 'Categoria' }).getByRole('radio', { name: speed, exact: true }).click();
-    await page.locator('.clocks .list').getByRole('radio', { name: id, exact: true }).click();
+    // Under the name of its mode: the same clock may also be among the favourites.
+    await page.locator(`.clocks .mode[data-speed="${speed}"]`).getByRole('radio', { name: id, exact: true }).click();
     return;
   }
   const more = page.getByRole('button', { name: /Scegli tu minuti e secondi/ });
@@ -214,7 +230,7 @@ export async function pickClock(page, id) {
   await page.getByLabel('Secondi per mossa', { exact: true }).fill(String(seconds));
 }
 /** The clock chosen in Gioca, whichever list shows it. */
-export const chosenClock = (page) => page.evaluate(() => document.querySelector('.clocks [role=radio][aria-checked=true] strong, .clocks .more .mine b')?.textContent ?? '');
+export const chosenClock = (page) => page.evaluate(() => document.querySelector('.clocks .chosen .pick strong')?.textContent ?? '');
 
 export async function clickMove(page, from, to) {
   const a = await point(page, from);
