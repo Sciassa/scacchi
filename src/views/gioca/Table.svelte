@@ -5,6 +5,8 @@
    * light as tall as the time left. During a live game nothing here judges a
    * move: the light shows time, and only time (see the fair-play skill).
    */
+  import { openProfile } from '../../profile/card.svelte';
+  import { who } from '../../lichess/who.svelte';
   import { more } from '../../ui/more';
   import type { Color } from 'chessops/types';
   import { opposite } from 'chessops/util';
@@ -364,7 +366,9 @@
 <svelte:window {onkeydown} />
 
 <section class={['zone left them', { go: toMove === them }]} aria-label="Avversario" in:zoneIn out:zoneOut>
-  <p class="ask name" style:--n={Math.max(9, game.players[them].name.length)}>{game.players[them].name}</p>
+  <p class="ask name" style:--n={Math.max(9, game.players[them].name.length)}>
+    {#if game.players[them].ai}{game.players[them].name}{:else}<button type="button" class="who" title="Il profilo di {game.players[them].name}" onclick={() => openProfile(game.players[them].name, game.speed ?? 'rapid')}>{game.players[them].name}</button>{/if}
+  </p>
   <p class="soft">{game.players[them].rating ?? ''}{game.players[them].provisional ? '?' : ''}</p>
   <Captured color={me} roles={material.lost[me]} lead={aheadBy(material, them)} said={leadInWords(material, me)} />
   <div class="end">
@@ -395,7 +399,9 @@
   </div>
   <div class="self">
     <Captured color={them} roles={material.lost[them]} lead={aheadBy(material, me)} said={leadInWords(material, me)} />
-    <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>{game.players[me].name}</p>
+    <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>
+      <button type="button" class="who" title="Il tuo profilo" onclick={() => openProfile(who().username, game.speed ?? 'rapid')}>{game.players[me].name}</button>
+    </p>
     <p class="soft">
       {game.players[me].rating ?? ''}{game.players[me].provisional ? '?' : ''}{#if real}{game.players[me].rating ? ' · ' : ''}{game.control.label}
         {game.rated ? 'classificata' : 'amichevole'}{/if}

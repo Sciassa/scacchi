@@ -11,7 +11,7 @@
  *   SAY=1 node e2e/pulsanti.mjs          prints what each screen said
  */
 import { startFakeLichess } from './fake-lichess.mjs';
-import { check, failed, launch, login, openPage, problems, settles, SHOTS, sleep, startApp } from './harness.mjs';
+import { check, failed, launch, login, openPage, problems, settles, SHOTS, sleep, startApp, leaveButton } from './harness.mjs';
 
 const only = process.argv[2];
 const fake = await startFakeLichess();
@@ -106,9 +106,26 @@ const BUTTONS = [
     name: 'Esci',
     match: /DELETE \/api\/token/,
     ready: async (page) => {
-      const account = page.locator('nav .account');
-      await account.click();
-      return () => account.click();
+      const exit = await leaveButton(page);
+      await exit.click();
+      return () => exit.click();
+    },
+  },
+  {
+    name: 'Il mio profilo',
+    match: /GET \/api\/user\/[\w-]+$/,
+    ready: async (page) => {
+      const button = await waitFor(page.locator('nav .account'));
+      return () => button.click();
+    },
+  },
+  {
+    name: 'Il profilo dell’avversario',
+    match: /GET \/api\/user\/[\w-]+$/,
+    ready: async (page) => {
+      await inGame(page, ['e2e4', 'e7e5']);
+      const button = await waitFor(page.locator('.zone.them .who'));
+      return () => button.click();
     },
   },
   {

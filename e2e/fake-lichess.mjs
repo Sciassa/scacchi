@@ -933,7 +933,7 @@ export async function startFakeLichess() {
     {
       const wanted = { method: req.method, host, path, query: url.searchParams, body: '' };
       const scope = scopeFor(wanted);
-      const sampled = /^\/api\/(games\/(user|export\/_ids)|puzzle|cloud-eval|broadcast)\b/.test(path);
+      const sampled = /^\/api\/(games\/(user|export\/_ids)|puzzle|cloud-eval|broadcast|user\/[\w-]+(\/rating-history)?$|crosstable\/)/.test(path);
       if (sampled) {
         if (scope && !may(scope)) return send(res, 403, { error: `Missing scope: ${scope}` });
         if (req.method !== 'GET') for await (const chunk of req) wanted.body += chunk;

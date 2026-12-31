@@ -20,6 +20,7 @@ const BUSY_WITH: Readonly<Record<Purpose, string>> = {
   eval: 'una valutazione',
   puzzles: 'i puzzle',
   watch: 'le trasmissioni',
+  profile: 'un profilo',
 };
 
 export interface Wait {

@@ -13,6 +13,9 @@
  *   looking for a game              everything but the engine
  *   no game                         everything
  *
+ * One thing is open in every row: the public page of a player (`profile`),
+ * which is account data and says nothing about a position.
+ *
  * With a correspondence game going on the tablebase, the evaluations and the
  * engine are closed for every position, not only for those of that game: the
  * app does not follow each move of every game, and cannot tell them apart
@@ -61,6 +64,9 @@ export function effective(own: Watch, told: Watch | null): Watch {
 }
 
 export function allowedWith(aid: Aid, watch: Watch): boolean {
+  // The public page of a player (ratings, how many games, the score between two) is not help:
+  // Lichess shows it beside every game. It says nothing about a position, and is always open.
+  if (aid === 'profile') return true;
   if (!watch.known || watch.live.length > 0) return false;
   if (aid === 'engine' && watch.seeking) return false;
   if (watch.correspondence.length > 0) return !NOT_IN_CORRESPONDENCE.includes(aid);
