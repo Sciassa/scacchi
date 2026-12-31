@@ -71,8 +71,10 @@ const DEMO = [
 ];
 const wanted = (name) => name.includes(ONLY);
 
+/** Il segno che lo sguardo lascia quando ha trovato due schermate insieme. */
+const BETWEEN = '(tra due schermate)';
 const look = (page) =>
-  page.evaluate(() => {
+  page.evaluate((BETWEEN) => {
     const W = innerWidth;
     const H = innerHeight;
     const found = new Set();
@@ -133,8 +135,10 @@ const look = (page) =>
         if (a.el === b.el || a.text === b.text) continue;
         if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2) found.add(`si coprono: «${a.text.slice(0, 26)}» e «${b.text.slice(0, 26)}»`);
       }
+    // Due schermate insieme nel momento stesso dello sguardo: ciò che si è visto non vale (vedi `shoot`).
+    if (['left', 'right'].some((side) => document.querySelectorAll(`.zone.${side}`).length > 1)) found.add(BETWEEN);
     return [...found];
-  });
+  }, BETWEEN);
 
 
 /**
@@ -178,7 +182,11 @@ const shoot = async (page, name) => {
   for (let attempt = 0; attempt < 4; attempt++) {
     await page.screenshot({ path: `${OUT}/${name}-${size}.png` });
     seen = await look(page);
-    if (!(await between(page))) break;
+    // Lo sguardo stesso dice se in quell'istante c'erano due schermate: chiederlo dopo arriva tardi,
+    // quando quella che usciva è già stata tolta e ciò che si è visto (due titoli uno sull'altro) resterebbe.
+    const moving = seen.includes(BETWEEN) || (await between(page));
+    seen = seen.filter((one) => one !== BETWEEN);
+    if (!moving) break;
     await calm(page, 3000);
   }
   shots++;
