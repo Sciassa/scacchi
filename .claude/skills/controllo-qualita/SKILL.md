@@ -7,6 +7,10 @@ description: Lista di verifica da eseguire alla fine di ogni fase e prima di ogn
 
 Esegui tutto, guarda i risultati, correggi, ripeti. Nel resoconto separa ciò che hai visto funzionare da ciò che non hai potuto provare.
 
+## 0. Quanto dura
+
+Un controllo intero non supera mai la mezz'ora. In locale si esegue ciò che si è toccato: `npm run verify` (pochi minuti) e le serie del browser interessate, una per nome (`node e2e/serie.mjs rivedi`, o `node e2e/rivedi.mjs "testo"` per un gruppo solo). Tutte le serie in fila (`npm run e2e`) durano più di un'ora e mezza: quel giro lo fa la CI, dove ogni serie di `e2e/serie.mjs` è un lavoro a parte e partono tutte insieme, ognuna con il limite di 30 minuti. Una serie che da sola passa i 20 minuti si divide (come le finestre, in tre parti), non si allunga il limite.
+
 ## 1. Funziona
 - Controllo dei tipi, lint, test e build senza errori né avvisi nuovi.
 - Percorri in demo il flusso completo della fase, da tastiera e con il puntatore.

@@ -184,6 +184,27 @@ Lo stesso vale per «I miei errori» in Allenati (`views/allenati/Run.svelte`): 
 
 Da ogni posizione di Rivedi «Prova qui» libera i pezzi, per tutti e due: a ogni mossa Stockfish valuta la posizione (200.000 nodi), il numero grande e la barra si aggiornano, e la seconda scacchiera mostra «Stockfish giocherebbe». Un gesto solo riporta alla partita, sulla stessa mossa: il pulsante, Esc, o una mossa della linea. Non c'è con il motore chiuso.
 
+## Accanto a una mossa che non è un errore
+
+Su una mossa giudicata la zona a destra ha «Cosa giocare» e «Come ti punisce». Su tutte le altre **non c'è il riepilogo della partita** (quello sta solo sulla prima schermata): ci sono le linee di quella mossa, sulla seconda scacchiera, con gli stessi comandi. Le regole stanno in `src/review/beside.ts`, con test.
+
+| Mossa | Linee, in quest'ordine |
+|---|---|
+| Geniale | «Se accetta l'offerta» (o «Se accetti», per una mossa dell'avversario): la presa del pezzo offerto con il pezzo che vale meno, e il seguito del motore; sopra, il conto dei pezzi lungo quella linea («Dai un alfiere e prendi un alfiere e due pedoni.», «Dai la donna, poi è scacco matto.»). Poi «Come continua» |
+| Grande mossa | «Come continua», «La seconda scelta» (quella che vale almeno 10 punti in meno) |
+| Ottima, Buona | «La prima scelta» (di Lichess se l'ha data, altrimenti di Stockfish; mai se è la mossa giocata), «Come continua» |
+| La migliore, Da manuale, Unica mossa | «Come continua» |
+| Scacco matto, stallo, materiale insufficiente | nessuna: «La partita finisce qui.» |
+
+- Il conto dei pezzi è lo stesso di `material.ts` (`swingAlong`): si dice solo ciò che le regole e la linea dimostrano, mai un piano o un'intenzione. Se la linea non cambia il materiale la frase non c'è.
+- Le linee si chiedono a `probe` dopo 180 ms sulla mossa (scorrere con le frecce non chiede niente), o si prendono dal lavoro in corso se il motore sta analizzando proprio quella partita. Solo con `allowed('engine')`: altrimenti la zona dice che il motore è spento.
+- Chi le ha fatte si dice accanto a chi giudica: «Analisi di Lichess. Le linee accanto sono di Stockfish.»
+- «Rivedila», accanto a «Prova qui» su una mossa lodata, torna indietro di una mossa e la rigioca con il suo effetto.
+
+## La scacchiera libera
+
+`#/analisi` (`src/free/`, `views/analisi/Free.svelte`): una scacchiera senza partita, pezzi di tutti e due, FEN o PGN incollati, Stockfish accanto con tre linee (200.000 nodi, poi 1.500.000). La valutazione è per il Bianco, con il numero e le parole delle fasce di `standing`. È dello stesso `probe`, quindi dello stesso `pool.ts`: mai a tempo, mai durante una partita (skill `fair-play`).
+
 ## La schermata
 
 Sinistra: il giudizio in grande (o la sola frase, per Ottima, Buona, Da manuale, Unica mossa), la mossa, la frase, il tempo pensato, chi giudica e «Come si decide?». Centro: la scacchiera con una barra del vantaggio sottile sul bordo. Destra: nel riepilogo le fasi, su una mossa la seconda scacchiera che gioca la linea, con le mosse cliccabili sotto. Sotto, a tutta larghezza: la partita su una riga, con vantaggio, giudizi e tempo pensato per ogni mossa. La luce prende il colore del giudizio (`ui/moveLight.ts`).
