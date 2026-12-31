@@ -26,7 +26,7 @@ import { lostPieces } from './material';
 import { relate, replay, splitMoves, wireUci, type Line } from './moves';
 import { controlOf } from './options';
 import { endingOf } from './outcome';
-import { firePremove, freshGame, play, setDriver, tellBoard, telling, type BoardEvent, type Driver, type Game, type Player, type Side } from './session.svelte';
+import { CHAT_MAX, firePremove, freshGame, play, setDriver, tellBoard, telling, type BoardEvent, type Driver, type Game, type Player, type Side } from './session.svelte';
 
 interface Pending {
   /** As sent to Lichess. */
@@ -395,6 +395,28 @@ function act(path: string, refusal: string, doing: string, verb: string): void {
     });
 }
 
+/**
+ * A message for the opponent. It is shown when Lichess has taken it, and the copy the stream
+ * sends back is left out (`onMessage`), so it is there once. In the minute after a 429 it does
+ * not wait in silence: it says so, and the words stay in the field.
+ */
+async function say(text: string): Promise<string> {
+  const game = id;
+  const clean = text.trim().slice(0, CHAT_MAX);
+  if (!game || !clean) return '';
+  if (pauseLeft() > 0) return 'Troppe richieste: Lichess chiede un minuto di pausa. Il messaggio resta qui: mandalo tra poco.';
+  try {
+    await request(`/api/board/game/${game}/chat`, { method: 'POST', priority: 'game', form: { room: 'player', text: clean } });
+  } catch (error) {
+    if (!(error instanceof LichessError)) return 'Il messaggio non è partito.';
+    if (error.kind === 'refused' && error.status === 400) return 'Lichess non ha accettato il messaggio: la chat di questa partita è chiusa.';
+    return whyNot(error, 'mandare il messaggio');
+  }
+  const now = play.game;
+  if (now && now.id === game) play.game = { ...now, chat: [...now.chat.slice(-49), { from: auth.me?.username ?? 'tu', text: clean, mine: true }] };
+  return '';
+}
+
 const driver: Driver = {
   position: () => pos,
   move(move: NormalMove) {
@@ -432,6 +454,7 @@ const driver: Driver = {
   answerTakeback: (accept) => act(`takeback/${accept ? 'yes' : 'no'}`, 'La richiesta di riprendere la mossa non c’è più.', accept ? 'Accetto di far riprendere la mossa…' : 'Rifiuto di far riprendere la mossa…', 'rispondere alla richiesta'),
   claimVictory: () => act('claim-victory', 'Non si può ancora reclamare la vittoria: l’avversario è tornato.', 'Reclamo la vittoria…', 'reclamare la vittoria'),
   claimDraw: () => act('claim-draw', 'Lichess non riconosce la patta in questa posizione.', 'Reclamo la patta…', 'reclamare la patta'),
+  say,
   leave: closeGame,
 };
 

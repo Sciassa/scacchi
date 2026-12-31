@@ -182,6 +182,17 @@ const BUTTONS = [
     },
   },
   {
+    name: 'Invia',
+    match: /POST \/api\/board\/game\/\w+\/chat/,
+    ready: async (page) => {
+      await inGame(page, ['e2e4', 'e7e5']);
+      await (await waitFor(page.getByRole('button', { name: /^Chat/ }))).click();
+      await (await waitFor(page.getByRole('textbox', { name: 'Messaggio per l’avversario' }))).fill('Buona partita!');
+      const button = await waitFor(page.getByRole('button', { name: 'Invia', exact: true }));
+      return () => button.click();
+    },
+  },
+  {
     name: 'Abbandona',
     match: /POST \/api\/board\/game\/\w+\/resign/,
     ready: async (page) => {

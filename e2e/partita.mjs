@@ -759,6 +759,22 @@ await group('Computer and friends', async () => {
   await chat.click();
   check('chat: the message is text, never markup', (await page.locator('.chat li').innerText()).includes('<img src=x onerror=alert(1)><b>ciao</b>') && (await page.locator('.chat img').count()) === 0);
   check('chat: read, the sign goes away', (await chat.locator('.unread').count()) === 0);
+  // I can write too: one request to the room of the players, and the message is there once
+  // although Lichess sends it back on the stream of the game.
+  const chatField = page.getByRole('textbox', { name: 'Messaggio per l’avversario' });
+  check('chat: an empty message cannot be sent', await page.getByRole('button', { name: 'Invia' }).isDisabled());
+  await chatField.fill('Buona partita!');
+  await chatField.press('Enter');
+  check('chat: what I write goes to Lichess, to the room of the players', await settles(() => fake.said.some((said) => said.game === g.id && said.room === 'player' && said.text === 'Buona partita!')));
+  check('chat: my message is shown as mine, and the field is empty again', await settles(async () => (await page.locator('.chat li.own').count()) === 1 && (await chatField.inputValue()) === ''));
+  await sleep(400);
+  check('chat: the copy Lichess sends back is not a second message, nor an unread one', (await page.locator('.chat li').count()) === 2 && (await chat.locator('.unread').count()) === 0 && fake.said.length === 1);
+  // Refused by Lichess: the reason is said and the words stay in the field.
+  fake.once(/POST \/api\/board\/game\/\w+\/chat/, { status: 400, body: { error: 'Invalid chat message' } });
+  await chatField.fill('Ancora io');
+  await page.getByRole('button', { name: 'Invia' }).click();
+  check('chat: a message Lichess refuses says so, and stays to be sent again', (await says(page, 'Lichess non ha accettato il messaggio')) && (await chatField.inputValue()) === 'Ancora io' && (await page.locator('.chat li').count()) === 2);
+  await chatField.fill('');
   await mine(page, 'e2e4', { g });
   await theirs(page, 'e7e5', g);
   fake.opponent(g.id).resign();
@@ -1546,7 +1562,15 @@ await group('Looking back at the moves already played', async () => {
   await page.getByRole('button', { name: /Chat/ }).click();
   fake.opponent(g.id).chat('Ciao!');
   await says(page, 'Ciao!');
-  check('the chat has no field to write in: it is only read', (await page.locator('.zone input, .zone textarea, .zone [contenteditable]').count()) === 0);
+  // The same in the field of the chat: an arrow moves the cursor in the words, not the game.
+  const writing = page.getByRole('textbox', { name: 'Messaggio per l’avversario' });
+  await writing.fill('ciao a te');
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'Home', 'ArrowUp', ' ']) await writing.press(key);
+  await sleep(300);
+  check('keys while writing in the chat: the game does not move', (await viewing()) === '' && (await shows(12)) && (await writing.inputValue()) === ' ciao a te');
+  await writing.fill('');
+  // Out of the field the keys belong to the moves again.
+  await writing.blur();
 
   // An arrow pressed twenty times in a hurry, and one held down.
   await page.evaluate(() => {

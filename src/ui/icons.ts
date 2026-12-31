@@ -59,8 +59,10 @@ import uploadSimple from '@phosphor-icons/core/assets/regular/upload-simple.svg?
 import starFill from '@phosphor-icons/core/assets/fill/star-fill.svg?raw';
 import star from '@phosphor-icons/core/assets/regular/star.svg?raw';
 import question from '@phosphor-icons/core/assets/regular/question.svg?raw';
+import paperPlaneRight from '@phosphor-icons/core/assets/regular/paper-plane-right.svg?raw';
 
 const SOURCES = {
+  'paper-plane-right': paperPlaneRight,
   question,
   star,
   'star-fill': starFill,
