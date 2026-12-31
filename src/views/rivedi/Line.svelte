@@ -37,6 +37,8 @@
     readonly sans: readonly string[];
     /** Whose line it is, when the name does not say. */
     readonly by?: string;
+    /** One thing counted on the board along the line, said under its name. */
+    readonly note?: string;
   }
 
   interface Props {
@@ -213,12 +215,13 @@
 
 <svelte:window {onkeydown} />
 
-<div class="line" data-line={segment.id} data-shown={shown} data-of={steps.length} data-playing={playing}>
+<div class={['line', { noted: segments.some((one) => one.note) }]} data-line={segment.id} data-shown={shown} data-of={steps.length} data-playing={playing}>
   {#if segments.length > 1}
     <Segmented label="Quale seguito mostrare" options={segments} value={segment.id} onchange={choose} />
   {:else}
     <h3>{segment.name}</h3>
   {/if}
+  {#if segment.note}<p class="note" data-note>{segment.note}</p>{/if}
   <div class="board">
     <SideBoard {fen} move={current?.move} before={current?.fenBefore} {orientation} label="Scacchiera della linea: {caption || 'posizione prima della mossa'}" />
   </div>
@@ -268,6 +271,19 @@
     .line {
       --words: 21.5rem;
     }
+  }
+  /* A line with something counted along it: the count takes two lines at most, and the board gives them. */
+  .line.noted {
+    --words: 20rem;
+  }
+  @container (max-width: 25.5rem) {
+    .line.noted {
+      --words: 25rem;
+    }
+  }
+  .note {
+    font-size: 1.12rem;
+    text-wrap: balance;
   }
   /* One column: the second board is as wide as the first. */
   :global(.narrow-layout) .line {

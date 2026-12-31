@@ -30,6 +30,7 @@
  */
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
 import type { NormalMove, Role, Square } from 'chessops/types';
 import { makeUci, opposite, parseUci } from 'chessops/util';
 
@@ -128,6 +129,21 @@ export function offered(fen: string, uci: string): number {
   if (!first) return 0;
   if (ORDER[first.role] >= VALUE[piece.role] && exchange(take(after, first.from, first.role, move.to), move.to) > 0) return 0;
   return exchange(after, move.to) - captured;
+}
+
+/**
+ * How the offer of `uci` is accepted: the capture of the piece that has just moved, by the
+ * cheapest piece that legally can, in SAN. Null when the move is not legal or nothing may take.
+ */
+export function acceptance(fen: string, uci: string): string | null {
+  const pos = positionOf(fen);
+  const move = pos && moveOf(pos, uci);
+  if (!pos || !move) return null;
+  pos.play(move);
+  const first = taker(pos, move.to);
+  if (!first) return null;
+  const promotes = first.role === 'pawn' && (move.to >> 3 === 0 || move.to >> 3 === 7);
+  return makeSan(pos, { from: first.from, to: move.to, ...(promotes ? { promotion: 'queen' as const } : {}) });
 }
 
 /** True when `uci` takes back, on the same square, the piece that has just taken there. */

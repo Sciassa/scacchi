@@ -13,6 +13,7 @@
    * phase by phase (`review/summary.ts`). Everything is told from my side.
    * Who judged is said once, small. See the skill `analisi`.
    */
+  import { openProfile } from '../../profile/card.svelte';
   import { more } from '../../ui/more';
   import { Chess } from 'chessops/chess';
   import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
@@ -41,6 +42,7 @@
   import { mySide, opponentOf, timeLabel, type Entry, type Praise, type StoredGame } from '../../review/game';
   import { consequenceOf } from '../../review/material';
   import { betterAt, chartHeight, clockAfter, colorAt, heavier, judgmentAt, moments, seenBy, standBefore, timeSpent, verdictAt, type Judgment, type Verdict } from '../../review/reading';
+  import { arrange, asideOf, ASIDE_MOVES, asksFor, knownFirst, type Aside, type Looked } from '../../review/beside';
   import { praiseSentence, sentenceFor, SEVERITY_LABEL, signedEval, standing, stays, wordsFor } from '../../review/sentence';
   import { exerciseOf, summaryOf } from '../../review/summary';
   import { clockText, thinkText, timelineOf, valueAt } from '../../review/timeline';
@@ -480,6 +482,23 @@
     return attachInput(board, { movable: () => (fen.split(' ')[1] === 'b' ? 'black' : 'white'), onMove: tryMove });
   });
 
+  /**
+   * A move with a label of its own, played again with its whole effect: the board goes back
+   * to the position before it, waits a moment, and the move is made as the first time.
+   */
+  let againTimer: ReturnType<typeof setTimeout> | undefined;
+  function again(): void {
+    const at = ply;
+    if (at < 0) return;
+    go(at - 1, false, true);
+    clearTimeout(againTimer);
+    againTimer = setTimeout(() => {
+      // Still where it was left: nothing else was asked in the meantime.
+      if (ply === at - 1 && !find && !trial) go(at);
+    }, paced(520));
+  }
+  $effect(() => () => clearTimeout(againTimer));
+
   /* ---------- the second board ---------- */
   let tour = $state(0);
   /** How the other side answers the judged move on the board, according to the engine. */
@@ -514,6 +533,75 @@
     return () => (current = false);
   });
 
+  /*
+   * A move that is not an error has lines beside it too, never the summary of the game: what
+   * `asksFor` wants for it, asked one position at a time. A move is looked at for a moment
+   * before anything is asked: going through the game quickly asks nothing.
+   */
+  let beside = $state.raw<{ ply: number; key: string; list: readonly Aside[]; waiting: boolean } | null>(null);
+  const LOOKED_FOR = 180;
+  /**
+   * Everything the lines of a move depend on, as one word: the game is a new object every time the
+   * engine publishes, and the lines are asked again only when this changes.
+   */
+  /** The rules end the game on this position (mate, stalemate, nobody can mate): nothing follows, and nobody is asked. */
+  const endsHere = $derived.by(() => {
+    const step = steps[ply];
+    return step !== undefined && overAt(step.fen) !== '';
+  });
+  const besideKey = $derived.by((): string => {
+    const step = steps[ply];
+    if (!game || !step || judged || find || trial || endsHere || !allowed('engine')) return '';
+    const coming = work !== undefined && work.stage !== 'done' && work.stage !== 'failed';
+    void work?.done;
+    const better = told === 'excellent' || told === 'good' ? betterAt(game, ply) : null;
+    return [ply, told ?? '', game.labels?.[ply]?.second ?? '', better?.line.join(' ') ?? '', coming ? (replyTo(id, ply) ? 'known' : 'coming') : 'free'].join('|');
+  });
+  $effect(() => {
+    const key = besideKey;
+    return untrack(() => {
+      const at = ply;
+      const step = steps[at];
+      if (!key || !game || !step) return void (beside = null);
+      if (beside?.key === key && !beside.waiting) return;
+      const coming = key.endsWith('|coming') || key.endsWith('|known');
+      const verdict = told;
+      const looked: Looked = { ply: at, fenBefore: step.fenBefore, fen: step.fen, san: step.san, uci: makeUci(step.move) };
+      const mover = colorAt(at);
+      const mine = mover === game.me;
+      const better = verdict === 'excellent' || verdict === 'good' ? betterAt(game, at) : null;
+      const asks = asksFor(verdict, looked, game.labels?.[at] ?? null, better);
+      const ready: Aside[] = better ? [knownFirst(better, looked, mine)] : [];
+      let current = true;
+      const show = (list: readonly Aside[], waiting: boolean): void => {
+        if (current) beside = { ply: at, key, list: arrange(list), waiting };
+      };
+      // The lines of the same move stay while more of them are asked; those of another move go.
+      beside = { ply: at, key, list: beside?.ply === at ? beside.list : ready, waiting: true };
+      const timer = setTimeout(async () => {
+        const list = [...ready];
+        for (const ask of asks) {
+          // While the engine is going through this very game its answer comes with that work: no engine more for it.
+          const known = ask.id === 'after' ? replyTo(id, at) : null;
+          if (!known && coming) continue;
+          const found = known ?? (await probe(ask.ask));
+          if (!current) return;
+          const aside = found ? asideOf(ask, sanLine(ask.ask, found.line, ASIDE_MOVES), looked, mover, mine) : null;
+          if (aside) {
+            list.push(aside);
+            show(list, true);
+          }
+        }
+        // Still waiting when the engine has more to say of this game: the rest comes with its work.
+        show(list, coming && list.length === ready.length);
+      }, LOOKED_FOR);
+      return () => {
+        current = false;
+        clearTimeout(timer);
+      };
+    });
+  });
+
   let lastSegments: { key: string; list: Segment[] } = { key: '', list: [] };
   const segments = $derived.by((): Segment[] => {
     const step = steps[ply];
@@ -527,6 +615,8 @@
     } else if (judgment && step && game) {
       list = [{ id: 'best', name: 'Cosa giocare', by: judgment.by, fen: step.fenBefore, ply, sans: judgment.line }];
       if (reply?.ply === ply) list.push({ id: 'reply', name: myMove ? 'Come ti punisce' : 'Come punirla', by: 'Stockfish', fen: step.fen, ply: ply + 1, sans: reply.sans });
+    } else if (beside?.ply === ply) {
+      list = beside.list.map((aside) => ({ ...aside }));
     }
     // The same lines are the same list: the second board does not start again while the engine goes on.
     const key = JSON.stringify(list);
@@ -571,7 +661,10 @@
             : reply?.ply === ply
               ? ` «${myMove ? 'Come ti punisce' : 'Come punirla'}» è di Stockfish.`
               : '';
-    return `Analisi di Lichess.${extra}`;
+    // The lines beside a move that is no error are asked to the engine here: said, whoever analysed the game.
+    const lines = beside?.ply === ply ? beside.list.filter((aside) => aside.by === 'Stockfish').length : 0;
+    const besideIt = lines === 0 ? '' : lines === 1 ? ' La linea accanto è di Stockfish.' : ' Le linee accanto sono di Stockfish.';
+    return `Analisi di Lichess.${extra}${besideIt}`;
   });
   const facts = $derived.by(() => {
     if (!game || ply < 0) return [];
@@ -713,7 +806,7 @@
       {:else if ply < 0}
         <h2 class="headline wide">{said.headline}</h2>
         <p class="say">
-          {said.detail}. Contro <b>{theirs.name}</b>{#if theirs.rating}<span class="soft">{` (${theirs.rating})`}</span>{/if}, <span class="wide">{timeLabel(game.clock)}</span>, con il {game.me === 'white' ? 'Bianco' : 'Nero'}.
+          {said.detail}. Contro {#if theirs.id && !theirs.ai}<button type="button" class="who strong" title="Il profilo di {theirs.name}" onclick={() => openProfile(theirs.name, game.speed)}>{theirs.name}</button>{:else}<b>{theirs.name}</b>{/if}{#if theirs.rating}<span class="soft">{` (${theirs.rating})`}</span>{/if}, <span class="wide">{timeLabel(game.clock)}</span>, con il {game.me === 'white' ? 'Bianco' : 'Nero'}.
         </p>
         {#if game.opening}
           <p class="soft opening">
@@ -798,12 +891,13 @@
         {:else}
           <a class="b primary main" href={hrefFor('rivedi')}>Altre partite</a>
         {/if}
-        <div class={['row', { one: !judgment }]}>
+        <div class={['row', { one: !judgment && !praise }]}>
           <Transport label="Le mosse della partita" canBack={ply >= 0} canForward={ply < last} onback={() => go(ply - 1)} onforward={() => go(ply + 1)} ontoggle={togglePlay} {playing} play="Fai scorrere la partita" />
           {#if judgment || allowed('engine')}
             <div class="more">
               {#if judgment && myMove}<button type="button" class="quiet" data-help="find" aria-describedby="help-find" onclick={startFind}><Icon name="crosshair" />Trova la mossa</button>{/if}
               {#if judgment}<button type="button" class="quiet" data-help="why" aria-describedby="help-why" onclick={() => tour++}><Icon name="eye" />Mostrami perché</button>{/if}
+              {#if praise}<button type="button" class="quiet" data-help="again" aria-describedby="help-again" onclick={again}><Icon name="arrow-counter-clockwise" />Rivedila</button>{/if}
               {#if allowed('engine')}<button type="button" class="quiet" data-help="trial" aria-describedby="help-trial" onclick={startTrial}><Icon name="hand-pointing" />Prova qui</button>{/if}
             </div>
           {/if}
@@ -817,6 +911,7 @@
           <p class="help soft">
             {#if judgment && myMove}<span id="help-find" data-for="find">Torna a prima dell'errore e cerca tu la mossa giusta.</span>{/if}
             {#if judgment}<span id="help-why" data-for="why">Accanto: cosa andava giocato, poi come vieni punito.</span>{/if}
+            {#if praise}<span id="help-again" data-for="again">Rigioca la mossa sulla scacchiera, con il suo effetto.</span>{/if}
             {#if allowed('engine')}<span id="help-trial" data-for="trial">Muovi liberamente: Stockfish valuta ogni posizione.</span>{/if}
           </p>
         {/if}
@@ -837,6 +932,19 @@
       <p class="soft hidden-line">{trial.over ? 'La partita qui è finita.' : 'Qui compare la linea di Stockfish per ogni posizione che provi.'}</p>
     {:else if find && !(solved || find.revealed)}
       <p class="soft hidden-line">La linea di {finding?.by ?? source} resta nascosta finché cerchi la mossa.</p>
+    {:else if ply >= 0 && !find}
+      <!-- On a move the summary of the game is not what stands here: its lines are, or why there are none. -->
+      <p class="soft hidden-line" role="status" data-beside={beside?.waiting ? 'waiting' : 'none'}>
+        {#if endsHere}
+          La partita finisce qui.
+        {:else if !allowed('engine')}
+          Il motore adesso è spento: il seguito di questa mossa non c’è.
+        {:else if beside?.waiting ?? !judged}
+          Stockfish guarda questa posizione…
+        {:else}
+          Stockfish non risponde: il seguito di questa mossa adesso non c’è.
+        {/if}
+      </p>
     {:else if recap}
       <!--
         How it went, phase by phase. The columns are there from the start,
@@ -1122,6 +1230,8 @@
   .actions:has([data-help='find']:hover) .help [data-for='find'],
   .actions:has([data-help='why']:hover) .help [data-for='why'],
   .actions:has([data-help='trial']:hover) .help [data-for='trial'],
+  .actions:has([data-help='again']:hover) .help [data-for='again'],
+  .actions:not(:has([data-help]:hover)):has([data-help='again']:focus-visible) .help [data-for='again'],
   .actions:not(:has([data-help]:hover)):has([data-help='find']:focus-visible) .help [data-for='find'],
   .actions:not(:has([data-help]:hover)):has([data-help='why']:focus-visible) .help [data-for='why'],
   .actions:not(:has([data-help]:hover)):has([data-help='trial']:focus-visible) .help [data-for='trial'] {

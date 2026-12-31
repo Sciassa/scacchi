@@ -17,7 +17,7 @@ import { parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { check, clickMove, failed, grouping, launch, login, openPage, pieces, piecesOf, problems, ROOT, says, settles, SHOTS, sleep, startApp } from './harness.mjs';
+import { check, clickMove, failed, grouping, launch, login, openPage, pieces, piecesOf, problems, ROOT, says, settles, SHOTS, sleep, startApp, leaveLichess } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4186);
@@ -361,7 +361,7 @@ await group('Ctrl+K finds games, opponents, openings and sections', async () => 
   const base = await optionTexts(page);
   check('before typing: the sections and the commands, nothing else', base.some((text) => text.includes('Vai a Rivedi')) && !base.some((text) => /Partita ·|Avversario ·|Apertura ·/.test(text)), base.slice(0, 4).join(' | '));
   check('a line says what else can be found', await says(page, 'Scrivi per trovare anche partite, avversari e aperture.'));
-  check('the keys 1 to 6 are written beside the six sections', ['Gioca', 'Rivedi', 'Allenati', 'Aperture', 'Osserva', 'Aspetto'].every((name, i) => base.some((text) => text.includes(`Vai a ${name}`) && text.includes(String(i + 1)))), base.slice(0, 6).join(' | '));
+  check('the keys 1 to 7 are written beside the seven sections', ['Gioca', 'Rivedi', 'Allenati', 'Aperture', 'Osserva', 'Analisi', 'Aspetto'].every((name, i) => base.some((text) => text.includes(`Vai a ${name}`) && text.includes(String(i + 1)))), base.slice(0, 7).join(' | '));
 
   await search(page, them.name);
   let found = await optionTexts(page);
@@ -508,7 +508,7 @@ await group('My data: to a file, deleted, back from the file', async () => {
   await page.locator('.sheet article.it').getByRole('button', { name: 'In corso' }).click();
   await settles(async () => (await shelf())?.status['Sicilian Defense'] === 'doing');
 
-  await page.keyboard.press('6');
+  await page.keyboard.press('7');
   await settles(async () => (await hash(page)) === '#/aspetto');
   const data = page.locator('.row.data');
   check('Aspetto says where the data are', (await data.innerText()).includes('Esercizi e progressi stanno solo in questo browser.'));
@@ -564,7 +564,7 @@ await group('My data: to a file, deleted, back from the file', async () => {
   check('the games come back from Lichess, and no exercise is born twice', after.length === before.length && after.find((candidate) => candidate.id === item).tries === 1, `${after.length} / ${before.length}`);
 
   // A file of somebody else, and a file that is not ours.
-  await page.keyboard.press('6');
+  await page.keyboard.press('7');
   await settles(async () => (await hash(page)) === '#/aspetto');
   const other = join(tmpdir(), `cerchio-altro-${Date.now()}.json`);
   // A file saved before the catalogue: the calendar of the repertoire that lived in a Study.
@@ -600,9 +600,7 @@ await group('My data in the demo', async () => {
 await group('Two accounts in one browser do not mix', async () => {
   const ITALIAN = '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4';
   const leave = async (page) => {
-    await page.locator('nav .account').click();
-    await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?');
-    await page.locator('nav .account').click();
+    await leaveLichess(page);
     await settles(async () => (await page.locator('.go .b.main').innerText()) === 'Accedi con Lichess', 8000);
   };
   const enter = async (page, name) => {

@@ -182,6 +182,8 @@ await group('A game with the analysis of Lichess', async () => {
     pos.play(move);
     const label = shown[0]?.trim() ?? undefined;
     const text = (await words(page)).replace(/\n/g, ' ');
+    // Beside a move stand its lines, or why there are none: never the summary of the whole game.
+    if (/Com’è andata/.test(await beside(page))) wrong.push(`${ply}: the summary of the game beside a move`);
     const lost = pointsLostAt(game.analysis, ply);
     const wanted = grade(ply);
     const negative = label in RANK;
