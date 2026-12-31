@@ -88,6 +88,10 @@ const look = (page) =>
       const text = node.textContent.trim().replace(/\s+/g, ' ');
       if (!text || !el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       if (el.closest('.cb, .sr-only, .skip, .light, .clock, [aria-hidden="true"]')) continue;
+      // La notazione è italiana ovunque (C A T D R): N, B, Q e K davanti a una casa sono una mossa scritta in inglese.
+      // La R non si può guardare: è il Re in italiano e la torre in inglese.
+      const english = /(?<![A-Za-zÀ-ÿ0-9])(?:[NBQK][a-h]?[1-8]?x?[a-h][1-8]|[a-h](?:x[a-h])?[18]=[NBRQ])(?![A-Za-z])/.exec(text);
+      if (english && !el.closest('[data-name]')) found.add(`notazione inglese: «${english[0]}» in «${text.slice(0, 36)}»`);
       const range = document.createRange();
       range.selectNodeContents(node);
       // Quanto si vede: tagliato da ogni antenato che taglia.
