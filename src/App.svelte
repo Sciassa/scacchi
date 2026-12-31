@@ -1,6 +1,7 @@
 <script lang="ts">
   import { whyNot } from './lichess/why';
-  import { inDemo } from './lichess/who.svelte';
+  import { inDemo, who } from './lichess/who.svelte';
+  import { card, openProfile } from './profile/card.svelte';
   import { learnRest, pathOf } from './openings/route';
   import { allowed } from './play/assistance.svelte';
   import { lobby } from './play/lobby.svelte';
@@ -18,12 +19,14 @@
   import Light from './ui/Light.svelte';
   import Notice from './ui/Notice.svelte';
   import { clearNotice, notify } from './ui/notice.svelte';
+  import Profile from './ui/Profile.svelte';
   import Rail from './ui/Rail.svelte';
   import { go, route } from './ui/router.svelte';
   import { sectionById, SECTIONS } from './ui/sections';
   import Shortcuts from './ui/Shortcuts.svelte';
   import Stage from './ui/Stage.svelte';
   import Allenati from './views/allenati/Allenati.svelte';
+  import Analisi from './views/analisi/Analisi.svelte';
   import Aperture from './views/aperture/Aperture.svelte';
   import Osserva from './views/osserva/Osserva.svelte';
   import Aspetto from './views/aspetto/Aspetto.svelte';
@@ -107,6 +110,7 @@
         }),
       ),
       { id: 'go-crediti', title: 'Crediti e licenze', group: 'Sezioni', run: () => go('crediti') },
+      { id: 'my-profile', title: 'Il mio profilo', group: 'Sezioni', run: () => openProfile(who().username) },
       { id: 'fullscreen', title: 'Schermo intero', group: 'Finestra', keys: 'F', run: () => void toggleFullscreen() },
       {
         id: 'sounds',
@@ -140,14 +144,14 @@
       paletteOpen = !paletteOpen;
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || paletteOpen || shortcutsOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || paletteOpen || shortcutsOpen || card.name !== null) return;
     if (e.key === '?') {
       e.preventDefault();
       shortcutsOpen = true;
     } else if (e.key.toLowerCase() === 'f') {
       e.preventDefault();
       void toggleFullscreen();
-    } else if (/^[1-6]$/.test(e.key)) {
+    } else if (/^[1-7]$/.test(e.key)) {
       // The number of a section is its place in the bar; switched-off ones do not answer.
       const target = SECTIONS[Number(e.key) - 1];
       if (target?.ready) go(target.id);
@@ -176,6 +180,8 @@
     <Aperture />
   {:else if view === 'osserva'}
     <Osserva />
+  {:else if view === 'analisi'}
+    <Analisi />
   {:else if view === 'aspetto'}
     <Aspetto />
   {:else if view === 'crediti'}
@@ -184,6 +190,7 @@
 </main>
 <CommandPalette bind:open={paletteOpen} {commands} {more} />
 <Shortcuts bind:open={shortcutsOpen} />
+<Profile />
 <Notice />
 {#if fps}<Fps />{/if}
 

@@ -24,6 +24,7 @@ export const SERIES = [
   { name: 'osserva', file: 'e2e/osserva.mjs' },
   { name: 'cerchio', file: 'e2e/cerchio.mjs' },
   { name: 'frecce', file: 'e2e/frecce.mjs' },
+  { name: 'analisi', file: 'e2e/analisi.mjs' },
   { name: 'motore', file: 'e2e/motore.mjs' },
   { name: 'pulsanti', file: 'e2e/pulsanti.mjs' },
   { name: 'motore-completo', file: 'e2e/motore.mjs', env: { EDITION: 'full' } },

@@ -36,6 +36,7 @@ export const ARRANGEMENT: Readonly<Record<ViewId, Arrangement>> = {
   allenati: 'centre',
   aperture: 'table',
   osserva: 'left',
+  analisi: 'centre',
   aspetto: 'left',
   crediti: 'left',
 };

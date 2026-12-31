@@ -181,7 +181,7 @@ try {
   await page.evaluate(() => document.fonts.ready);
   const links = page.locator('nav').getByRole('link');
   check('opens on Gioca', (await page.locator('nav a[aria-current=page]').textContent())?.trim() === 'Gioca');
-  check('the bar lists the six sections', (await links.allTextContents()).map((t) => t.trim()).join() === 'Gioca,Rivedi,Allenati,Aperture,Osserva,Aspetto');
+  check('the bar lists the seven sections', (await links.allTextContents()).map((t) => t.trim()).join() === 'Gioca,Rivedi,Allenati,Aperture,Osserva,Analisi,Aspetto');
   check('every section is switched on', (await page.locator('nav [aria-disabled=true]').count()) === 0);
   check('the whole app uses Mona Sans', await page.evaluate(() => document.fonts.check('16px "Mona Sans"') && getComputedStyle(document.body).fontFamily.includes('Mona Sans')));
   await page.screenshot({ path: join(SHOTS, 'gioca.png') });
@@ -219,37 +219,38 @@ try {
   const boardNode = await page.evaluateHandle(() => document.querySelector('.stage .cb'));
   const lampsLit = () => page.evaluate(() => [...document.querySelectorAll('.light .lamp')].filter((el) => Number(getComputedStyle(el).opacity) > 0.01).length);
   check('the board lights the room', (await lampsLit()) === 1);
-  check('two questions, no title repeating the section', (await page.locator('main h2').allTextContents()).join('|') === 'Quanto tempo hai?|Contro chi?');
+  check('two questions, no title repeating the section', (await page.locator('main h2').allTextContents()).join('|') === 'In che modalità?|Contro chi?');
   const labels = (locator) => locator.evaluateAll((els) => els.map((el) => el.textContent.trim()));
-  const categories = page.getByRole('radiogroup', { name: 'Categoria' }).getByRole('radio');
-  check('three categories, and never Bullet', (await labels(categories)).join() === 'Blitz,Rapid,Classical' && !(await page.locator('.clocks').innerText()).includes('Bullet'));
+  const modes = page.locator('.clocks .mode[data-speed]');
+  check('three modes, each said in a line, and never Bullet', (await labels(modes.locator('h3'))).join() === 'Blitz,Rapid,Classical' && (await modes.locator('.about').count()) === 3 && !(await page.locator('.clocks').innerText()).includes('Bullet'));
   check('the first visit: 10+0 is the favourite and the chosen one', (await labels(page.locator('.favourites [role=radio] strong'))).join() === '10+0' && (await chosenClock(page)) === '10+0');
-  const listed = async () => (await labels(page.locator('.clocks .list [role=radio]'))).join();
-  check('Rapid: 10+0, 10+5, 15+10 and the faster ones', (await listed()) === CLOCKS.Rapid.join() && (await page.locator('.clocks .faster').getByText('Più veloci').isVisible()), await listed());
-  await categories.nth(0).click();
-  check('Blitz: 3+0, 3+2, 5+0, 5+3', await settles(async () => (await listed()) === CLOCKS.Blitz.join()));
-  await categories.nth(2).click();
-  check('Classical: 30+0, 30+20', await settles(async () => (await listed()) === CLOCKS.Classical.join()));
-  await page.locator('.clocks .list').getByRole('radio', { name: '30+20', exact: true }).click();
-  check('a click chooses a time', await settles(async () => (await chosenClock(page)) === '30+20'));
+  const listed = async (speed) => (await labels(page.locator(`.clocks .mode[data-speed="${speed}"] [role=radio]`))).join();
+  check('Rapid: 10+0, 10+5, 15+10 and the faster ones', (await listed('Rapid')) === CLOCKS.Rapid.join() && (await page.locator('.clocks .faster').getByText('Più veloci').isVisible()), await listed('Rapid'));
+  check('Blitz and Classical are in sight too, nothing to open', (await listed('Blitz')) === CLOCKS.Blitz.join() && (await listed('Classical')) === CLOCKS.Classical.join());
+  check('the mode of the chosen clock is the one lit', (await page.locator('.clocks .mode.here[data-speed]').getAttribute('data-speed')) === 'Rapid');
+  const words = async () => (await page.locator('.clocks .chosen .words').innerText()).trim();
+  check('the chosen clock is said in words too', (await words()) === '10 minuti a testa per tutta la partita.', await words());
+  await page.locator('.clocks .mode[data-speed="Classical"]').getByRole('radio', { name: '30+20', exact: true }).click();
+  check('a click chooses a time, and its mode', await settles(async () => (await chosenClock(page)) === '30+20' && (await page.locator('.clocks .mode.here[data-speed]').getAttribute('data-speed')) === 'Classical' && (await words()) === '30 minuti a testa, più 20 secondi a ogni mossa.'));
   await page.keyboard.press('ArrowUp');
   check('arrows move the choice and the focus', await settles(() => page.evaluate(() => document.activeElement?.getAttribute('aria-checked') === 'true' && document.activeElement.textContent.includes('30+0'))));
-  // The star, with the keyboard: it adds a favourite, and takes it away.
-  await page.keyboard.press('Tab');
-  check('the star follows its clock in the order of Tab', await page.evaluate(() => document.activeElement?.classList.contains('star') && document.activeElement.getAttribute('aria-label') === 'Aggiungi 30+0 ai preferiti'));
+  // The star of the chosen clock, with the keyboard: it adds a favourite, and takes it away.
+  const chosenStar = page.locator('.clocks .chosen .star');
+  await chosenStar.focus();
+  check('one star, for the clock chosen, and it says what it does', (await page.locator('.clocks .star').count()) === 1 && (await chosenStar.getAttribute('aria-label')) === 'Aggiungi 30+0 ai preferiti');
   await page.keyboard.press('Enter');
   check('the star adds a favourite, from the keyboard', await settles(async () => (await labels(page.locator('.favourites [role=radio] strong'))).join() === '10+0,30+0' && (await page.evaluate(() => document.activeElement?.getAttribute('aria-pressed'))) === 'true'));
   await page.keyboard.press('Space');
   check('and takes it away', await settles(async () => (await labels(page.locator('.favourites [role=radio] strong'))).join() === '10+0'));
   await pickClock(page, '15+10');
-  await page.locator('.clocks .list .row').filter({ hasText: '15+10' }).locator('.star').click();
+  await chosenStar.click();
   await page.locator('.favourites').getByRole('radio', { name: /^15\+10/ }).waitFor();
   const digits = await page.evaluate(() => {
     const size = (el) => parseFloat(getComputedStyle(el).fontSize);
-    const strong = document.querySelector('.favourites [aria-checked=true] strong');
+    const strong = document.querySelector('.clocks .chosen .pick strong');
     return { big: size(strong), body: size(document.body), stretch: getComputedStyle(strong).fontStretch };
   });
-  check('time controls are the largest thing, in wide type', digits.big > digits.body * 4 && digits.stretch === '125%', JSON.stringify(digits));
+  check('the clock chosen is the largest thing, in wide type', digits.big > digits.body * 4 && digits.stretch === '125%', JSON.stringify(digits));
   await page.getByRole('radio', { name: /Computer/ }).click();
   check('the main action says what it does', await settles(() => page.getByRole('button', { name: 'Gioca contro il computer' }).isVisible()));
   await page.getByRole('radio', { name: /Avversario casuale/ }).click();
@@ -343,7 +344,7 @@ try {
   check('live game: still no judgement, still no lamp', (await page.locator('.stage .cb-tag').count()) === 0 && (await lampsLit()) === 0);
 
   // The game is still there after a visit to another section, on the same board.
-  await page.keyboard.press('6');
+  await page.keyboard.press('7');
   await page.waitForFunction(() => document.querySelector('.stage').getAnimations().length > 0);
   await sleep(140);
   await note();
@@ -377,7 +378,7 @@ try {
   check('after the game no clock runs', await settles(async () => ((cols = await columns()), !cols[0].running && !cols[1].running)));
   await page.screenshot({ path: join(SHOTS, 'gioca-fine.png') });
   await page.getByRole('button', { name: 'Nuova partita' }).click();
-  check('Nuova partita goes back to the choice', await settles(async () => (await categories.count()) === 3 && (await chosenClock(page)) !== '' && (await readPieces(page)).length === 32));
+  check('Nuova partita goes back to the choice', await settles(async () => (await modes.count()) === 3 && (await chosenClock(page)) !== '' && (await readPieces(page)).length === 32));
   await sleep(300);
   await note();
   const strange = [...propsSeen].filter((p) => !ALLOWED_PROPS.has(p));

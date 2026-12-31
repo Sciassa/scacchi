@@ -271,6 +271,57 @@ scene('rivedi-', async () => {
   }
 });
 
+/** Rivedi accanto a una mossa che non è un errore: le linee di una Geniale (con il conto dei pezzi) e il seguito di una mossa buona. */
+scene('accanto', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}?demo#/rivedi/demo0002`);
+  await settles(async () => (await page.locator('.phases[data-settled="true"]').count()) === 1, 240_000);
+  await page.evaluate(() => (location.hash = '#/rivedi/demo0002/49'));
+  const there = await settles(async () => (await page.locator('.zone.right.review [data-note]').count()) === 1, 40_000);
+  if (!there) {
+    count++;
+    console.log('accanto-geniale\n   non si apre: le linee accanto alla mossa Geniale non sono arrivate');
+  }
+  await sweep(page, 'accanto-geniale');
+  await page.evaluate(() => (location.hash = '#/rivedi/demo0002/12'));
+  await settles(async () => (await page.locator('.zone.right.review [data-line]').count()) === 1, 40_000);
+  await sweep(page, 'accanto-buona');
+  await context.close();
+});
+
+/** La scacchiera libera: una partita incollata, con le tre righe di Stockfish. */
+scene('analisi', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}?demo#/analisi`);
+  await page.locator('#free-paste').fill('1. e4 e5 2. Cf3 Cc6 3. Ac4 Ac5 4. c3 Cf6 5. d4 exd4 6. cxd4 Ab4+ 7. Cc3 Cxe4 8. O-O Axc3 9. d5 Af6 10. Te1 Ce7 11. Txe4 d6 12. Ag5 Axg5 13. Cxg5 h6 14. De2 hxg5 15. Te1 Ae6 16. dxe6 f6 17. Te3 c6 18. Th3 Txh3 19. gxh3 g6');
+  await page.getByRole('button', { name: 'Apri' }).click();
+  const there = await settles(async () => (await page.locator('[data-engine]').getAttribute('data-engine').catch(() => '')) === 'done', 60_000);
+  if (!there) {
+    count++;
+    console.log('analisi\n   non si apre: Stockfish non ha finito di guardare la posizione');
+  }
+  await sweep(page, 'analisi');
+  await context.close();
+});
+
+/** Il profilo di un giocatore, sopra tutto: un avversario nella demo, e il mio con l'uscita da Lichess. */
+scene('profilo', async () => {
+  const demo = await openPage(browser, { viewport: FIRST });
+  await demo.page.goto(`${app.base}?demo#/rivedi/demo0002`);
+  await calm(demo.page, 6000);
+  await demo.page.locator('.zone.left.review button.who').first().click();
+  await settles(async () => (await demo.page.locator('dialog.profile [data-state="ready"]').count()) === 1 && !/Arriva il resto/.test(await demo.page.locator('dialog.profile').innerText()), 10_000);
+  await sweep(demo.page, 'profilo');
+  await demo.context.close();
+  fake.reset();
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  await page.locator('nav .account').click();
+  await settles(async () => (await page.locator('dialog.profile [data-state="ready"]').count()) === 1 && !/Arriva il resto/.test(await page.locator('dialog.profile').innerText()), 10_000);
+  await sweep(page, 'profilo-mio');
+  await context.close();
+});
+
 /** Un esercizio a cui ho risposto con la mossa della partita, e un puzzle mostrato. */
 scene('allenati-', async () => {
   const { page, context } = await openPage(browser, { viewport: FIRST });
