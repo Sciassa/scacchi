@@ -1937,6 +1937,82 @@ await group('Material: who is ahead, counted on the pieces that stand on the boa
   await context.close();
 });
 
+await group('Checkmate in a game: the piece flies, and nothing waits for it', async () => {
+  const { context, page, seen } = await start();
+  const engines = () => page.workers().filter((w) => /stockfish/.test(w.url())).length;
+  const inAir = () => page.locator('.stage .cb-air').count();
+  /** How many times a piece has left the board since the page was opened. */
+  const flights = () => page.evaluate(() => window.__flights);
+  const lying = (code) =>
+    page.evaluate((code) => {
+      const king = document.querySelector(`.stage .cb-pieces .cb-pc.${code}`);
+      return Boolean(king) && getComputedStyle(king).transform !== 'none';
+    }, code);
+  const another = async (options) => {
+    const seeks = fake.lastSeek;
+    await page.getByRole('button', { name: 'Un’altra 10+0' }).click();
+    if (!(await settles(() => fake.seeks.size === 1 && fake.lastSeek !== seeks, 6000))) throw new Error('the seek did not reach Lichess');
+    const g = fake.pair(options);
+    if (!(await onTable(page, g))) throw new Error('the game did not open');
+    return g;
+  };
+
+  // I give mate, with White: 1. e4 e5 2. Dh5 Cc6 3. Ac4 Cf6 4. Dxf7#.
+  let g = await paired(page, { color: 'white' });
+  await page.evaluate(() => {
+    window.__flights = 0;
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) if (node.classList?.contains('cb-air')) window.__flights += 1;
+    }).observe(document.querySelector('.stage .cb'), { childList: true });
+  });
+  await playLine(page, ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6'], 'white', g);
+  await sleep(500);
+  check('a game: no move of it takes a piece off the board, and no engine exists', (await flights()) === 0 && (await inAir()) === 0 && engines() === 0, `${await flights()} ${engines()}`);
+  const pressed = Date.now();
+  await mine(page, 'h5f7', { g });
+  const took = Date.now() - pressed;
+  const still = await inAir();
+  // The queen lands 1.6 seconds after she leaves: Lichess had the move long before.
+  check('mate: the move is on Lichess while the piece is still in the air', g.moves.at(-1) === 'h5f7' && g.status === 'mate' && still === 1 && took < 1400, `${took} ms, in the air: ${still}`);
+  const told = await settles(async () => /Hai vinto[\s\S]*Scacco matto/.test(await result(page).catch(() => '')), 1500);
+  const review = page.locator('.zone.mine .next a.b.main');
+  check('mate: the result and "Rivedi" are there while the pieces still move', told && (await review.isVisible()) && (await inAir()) === 1, `${told} ${await inAir()}`);
+  // A key takes the effect to its end: the king lies, and nothing of the flight is left.
+  await page.keyboard.press('F9');
+  check('mate: a key ends the effect at once, with the king down', (await settles(async () => (await inAir()) === 0, 400)) && (await lying('bk')) && (await agrees(page, g)), `${await inAir()} ${await lying('bk')}`);
+  check('mate: the position is the one Lichess has', await agrees(page, g));
+
+  // I am mated, with White: 1. f3 e5 2. g4 Dh4#. The same effect, and it ends by itself.
+  g = await another({ color: 'white' });
+  const before = await flights();
+  await playLine(page, ['f2f3', 'e7e5', 'g2g4'], 'white', g);
+  check('the next game: still no piece off the board', (await flights()) === before);
+  await theirs(page, 'd8h4', g);
+  check('mated: the piece that mates flies here too', await settles(async () => (await flights()) === before + 1, 1500), String(await flights()));
+  check('mated: "Hai perso", by checkmate, at once', await settles(async () => /Hai perso[\s\S]*Scacco matto/.test(await result(page).catch(() => '')), 1500), await result(page).catch(() => ''));
+  check('mated: it ends by itself, with my king down and nothing left of the flight', (await settles(async () => (await inAir()) === 0, 6000)) && (await lying('wk')) && (await page.locator('.stage .cb.cb-aloft, .stage .cb-lift, .stage .cb-haze').count()) === 0);
+
+  // With Black, and with a new game begun while the pieces are still in the air.
+  g = await another({ color: 'black' });
+  await playLine(page, ['f2f3', 'e7e5', 'g2g4'], 'black', g);
+  await mine(page, 'd8h4', { g });
+  check('mate with Black: in the air', (await inAir()) === 1 && g.status === 'mate' && g.winner === 'black');
+  g = await another({ color: 'black' });
+  check('a new game during the effect: the board is the starting position, and nothing of the flight is left', (await agrees(page, g)) && (await inAir()) === 0 && (await page.locator('.stage .cb.cb-aloft, .stage .cb-lift, .stage .cb-haze').count()) === 0);
+
+  // The other endings have no effect of their own: resignation and time, won and lost.
+  const flown = await flights();
+  await playLine(page, ['e2e4', 'e7e5'], 'black', g);
+  fake.finish(g.id, 'resign', 'black');
+  check('the opponent resigns: "Hai vinto", and no piece leaves the board', (await settles(async () => /Hai vinto/.test(await result(page).catch(() => '')))) && (await flights()) === flown, await result(page).catch(() => ''));
+  g = await another({ color: 'white' });
+  await playLine(page, ['e2e4', 'e7e5'], 'white', g);
+  fake.finish(g.id, 'outoftime', 'black');
+  check('out of time: "Hai perso", and no piece leaves the board', (await settles(async () => /Hai perso/.test(await result(page).catch(() => '')))) && (await flights()) === flown, await result(page).catch(() => ''));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
 await group('Every new screen at every size', async () => {
   const names = { '2560x1080': true, '3440x1440': true, '1720x1080': true, '1920x1080': true, '1366x768': true, '390x844': true };
   for (const [w, h] of SIZES) {

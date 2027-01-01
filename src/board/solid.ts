@@ -77,7 +77,7 @@ const WHITE: Rgb = [255, 255, 255];
  * light piece, of its dark parts if it is a dark one. Its outline and its
  * highlights, which are of the other kind, do not count.
  */
-export function bodyColour(data: Uint8ClampedArray): Rgb {
+export function bodyColour(data: Uint8ClampedArray, white?: boolean): Rgb {
   const light = [0, 0, 0, 0];
   const dark = [0, 0, 0, 0];
   for (let i = 0; i < data.length; i += 4) {
@@ -88,7 +88,10 @@ export function bodyColour(data: Uint8ClampedArray): Rgb {
     side[2]! += data[i + 2]!;
     side[3]! += 1;
   }
-  const most = light[3]! >= dark[3]! ? light : dark;
+  // A white piece is its light parts and a black one its dark parts, however thick the outline: only a picture
+  // of which nothing is known is taken for what most of it is.
+  const wanted = white === undefined ? light[3]! >= dark[3]! : white;
+  const most = (wanted ? light : dark)[3]! > 0 ? (wanted ? light : dark) : wanted ? dark : light;
   const n = Math.max(1, most[3]!);
   return [most[0]! / n, most[1]! / n, most[2]! / n];
 }
@@ -142,7 +145,7 @@ const LITTLE = 128;
 const smalls = new Map<string, Small>();
 
 /** The small pictures of a piece, if its picture has been decoded. Made once, a millisecond. */
-export function smallNow(url: string): Small | undefined {
+export function smallNow(url: string, white?: boolean): Small | undefined {
   const kept = smalls.get(url);
   if (kept) return kept;
   const image = pictures.get(url);
@@ -153,7 +156,7 @@ export function smallNow(url: string): Small | undefined {
   g.drawImage(image, 0, 0, LITTLE, LITTLE);
   let body: Rgb;
   try {
-    body = bodyColour(g.getImageData(0, 0, LITTLE, LITTLE).data);
+    body = bodyColour(g.getImageData(0, 0, LITTLE, LITTLE).data, white);
   } catch {
     return undefined;
   }
@@ -174,7 +177,7 @@ const solids = new Map<string, Solid>();
  * The solid of a picture, if the picture has been decoded: worked out the
  * first time a piece of that kind flies, a couple of milliseconds, and kept.
  */
-export function solidNow(url: string): Solid | undefined {
+export function solidNow(url: string, white?: boolean): Solid | undefined {
   const kept = solids.get(url);
   if (kept) return kept;
   const image = pictures.get(url);
@@ -189,7 +192,7 @@ export function solidNow(url: string): Solid | undefined {
   } catch {
     return undefined;
   }
-  const body = bodyColour(data);
+  const body = bodyColour(data, white);
   let left = SIDE;
   let right = 0;
   for (let y = 0; y < SIDE; y++) {

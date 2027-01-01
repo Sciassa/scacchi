@@ -41,9 +41,6 @@ const THREAD = 0.07;
  * piece, then half of its layers. The movement itself is never slowed.
  */
 let spare = 0;
-export const spareNow = (): number => spare;
-/** For the checks: starts again from the whole of it. */
-export const spareNone = (): void => void (spare = 0);
 
 const r = (value: number): number => Math.round(value * 1000) / 1000;
 
@@ -185,13 +182,13 @@ export function warm(codes: readonly PieceCode[]): void {
     void picture(url).then(
       () =>
         later(() => {
-          const solid = solidNow(url);
+          const solid = solidNow(url, code[0] === 'w');
           if (solid) {
             const half = spare >= 3;
             for (const layer of layersOf(half)) solid.spread(layer.tone, layer.by);
             for (const x of ribsOf(solid, half)) solid.section(x);
           }
-          smallNow(url);
+          smallNow(url, code[0] === 'w');
           next();
         }),
       () => next(),
@@ -257,8 +254,8 @@ type Go = (el: Element, keyframes: Keyframe[]) => void;
 /** What one piece in the air is made of. */
 function build(go: Go, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: number): HTMLElement {
   const { ms, times, view } = spec;
-  const solid = solidNow(paintedUrl(body.code));
-  const lift = el('div', 'cb-lift');
+  const solid = solidNow(paintedUrl(body.code), body.code[0] === 'w');
+  const lift = el('div', body.plain ? 'cb-lift cb-hit' : 'cb-lift');
   const frames = poseFrames(times, ms, view, body.poses);
   // How far from facing the eye the piece is at each instant: most of what it is made of shows only from the side.
   const angles = body.poses.map((p) => (p.alpha > 0 && p.thick > 0.05 ? facing(p.yaw) : null));
@@ -358,7 +355,7 @@ function shadows(go: Go, spec: Takeoff, body: Body, fill: number): HTMLElement[]
   const near = el('b', `cb-cast cb-near ${body.code}`);
   go(near, sampled(times, ms, placed));
   go(near, sampled(times, ms, (i) => ({ opacity: r(casts[i]!.near) })));
-  const solid = solidNow(paintedUrl(body.code));
+  const solid = solidNow(paintedUrl(body.code), body.code[0] === 'w');
   if (!solid) return [near];
   const far = copyOf(solid.far);
   far.className = 'cb-far';
@@ -410,7 +407,7 @@ function haze(spec: Haze, colours: { light: string; dark: string }, fill: number
   g.globalAlpha = 1;
   const pad = (q * (1 - fill)) / 2;
   for (const piece of spec.standing) {
-    const small = smallNow(paintedUrl(piece.code));
+    const small = smallNow(paintedUrl(piece.code), piece.code[0] === 'w');
     if (!small) continue;
     const x = piece.cell.col * q + pad;
     const y = piece.cell.row * q + pad;
@@ -444,7 +441,11 @@ function watch(): () => void {
     const usual = sorted[Math.floor(sorted.length / 2)]!;
     // A frame is late when it takes more than twice the usual one, and more than a sixtieth of a second and a half.
     const late = gaps.filter((gap) => gap > Math.max(usual * 2.2, 25)).length;
-    if (late / gaps.length > 0.06 || usual > 25) spare += 1;
+    if (late / gaps.length > 0.06 || usual > 25) {
+      spare += 1;
+      // Said on the page, for whoever measures it.
+      document.documentElement.dataset.flight = String(spare);
+    }
   };
 }
 
@@ -511,6 +512,8 @@ export function takeOff(stage: fx.Stage, pieces: HTMLElement, spec: Takeoff): Ai
       air.remove();
       for (const animation of started) animation.cancel();
       stage.host.classList.remove('cb-aloft');
+      // An effect that shook the board while a flight was starting left it on a layer of its own: nothing moves it now.
+      if (!fx.isAnimating(stage, stage.tilt)) stage.tilt.style.willChange = '';
     },
   };
 }

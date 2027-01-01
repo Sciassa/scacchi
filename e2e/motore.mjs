@@ -971,6 +971,9 @@ if (!FULL) await group('The complete edition: downloaded once, never during a ga
   await phone.context.close();
 });
 
+/** How much the flight has given up to keep its frames (`spare` in `board/air.ts`): nothing, on a machine that keeps up. */
+const lightened = (page) => page.evaluate(() => Number(document.documentElement.dataset.flight ?? 0));
+
 await group('It stays fluid while the engine works', async () => {
   const { page, seen } = await start();
   const id = longest();
@@ -1016,13 +1019,16 @@ await group('It stays fluid while the engine works', async () => {
   check('the line is redrawn at most ten times a second', drawing.busiest >= 1 && drawing.busiest <= 10, String(drawing.busiest));
   check('Rivedi: no long work on the page while the engine goes', drawing.long.every((ms) => ms < 120), drawing.long.join(' '));
 
-  // Geniale, the heaviest effect, in Aspetto, while the engine works.
+  // Geniale, the heaviest effect, in Aspetto, while the engine works: the piece leaves the board and flies.
+  // At the size of a laptop: these machines draw without a graphics card, and at 2560×1080 that alone
+  // decides the count, whatever the engine does. On a real screen the flight is watched with `?fps`.
+  await page.setViewportSize({ width: 1366, height: 650 });
   await page.keyboard.press('7');
   await settles(async () => (await hash(page)) === '#/aspetto');
   await sleep(900);
   const busy = engines(page);
   const [effect] = await Promise.all([measure(2600), page.locator('.effects button', { hasText: 'Geniale' }).click()]);
-  console.log(`      Geniale with ${busy} engine(s) at work: ${JSON.stringify(effect)}`);
+  console.log(`      Geniale with ${busy} engine(s) at work: ${JSON.stringify(effect)}, made lighter by ${await lightened(page)}`);
   check('the engine was at work during the effect', busy >= 1 && engines(page) >= 1, `${busy} ${engines(page)}`);
   check('Geniale: no long work on the page', effect.long.every((ms) => ms < 120), effect.long.join(' '));
   check('Geniale: the frames keep coming (95 in 100 within two frames of 60 Hz)', effect.p95 <= 34, JSON.stringify(effect));
@@ -1033,6 +1039,9 @@ await group('It stays fluid while the engine works', async () => {
   await sleep(500);
   const [rest] = await Promise.all([measure(2600), page.locator('.effects button', { hasText: 'Geniale' }).click()]);
   console.log(`      Geniale with the engine at rest: ${JSON.stringify(rest)}`);
+  console.log(`      the flight was made lighter by ${await lightened(page)} (0: whole)`);
+  check('Geniale at rest: the frames keep coming', rest.p95 <= 34, JSON.stringify(rest));
+  check('Geniale: nothing of the flight is left on the board', (await page.locator('.stage .cb-air, .stage .cb.cb-aloft').count()) === 0);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
