@@ -314,16 +314,6 @@
 .cb-over {
   z-index: 4;
 }
-.cb-shadow {
-  position: absolute;
-  z-index: 1;
-  width: 12.5%;
-  height: 12.5%;
-  background: radial-gradient(closest-side, #000c, #0000);
-  opacity: 0;
-  pointer-events: none;
-}
-
 /* pieces */
 /*
  * A piece and, under it, its shadow: a picture blurred once when the set is
@@ -356,13 +346,15 @@
  * square, and the pieces give it the room (the queen's crown reached it).
  */
 @container (min-width: 511px) and (max-width: 660px) {
-  .cb-tilt {
+  .cb-tilt,
+  .cb-air {
     --pc-fill: 89%;
     --sh-fill: 106.8%;
   }
 }
 @container (min-width: 511px) and (max-width: 580px) {
-  .cb-tilt {
+  .cb-tilt,
+  .cb-air {
     --pc-fill: 85%;
     --sh-fill: 102%;
   }
@@ -422,6 +414,136 @@
 }
 .cb-pc.cb-ghost {
   z-index: 1;
+}
+
+/*
+ * A piece off the board (`air.ts`). While one flies the board takes the view
+ * itself, with the distance of the eye written in its transform; what is in
+ * the air has the same view in a layer of its own, above the board. All of it
+ * is there only for the flight.
+ */
+.cb.cb-aloft {
+  perspective: none;
+}
+.cb-aloft .cb-tilt {
+  will-change: transform;
+}
+.cb-aloft .cb-tilt,
+.cb-air {
+  pointer-events: none;
+}
+.cb-air,
+.cb-lift,
+.cb-rig {
+  position: absolute;
+  inset: 0;
+}
+.cb-air {
+  z-index: 5;
+}
+.cb-rig {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+/* A flying piece is drawn as big as it ever gets (`DRAWN` squares) and only ever shown smaller: it is as sharp at the top as on its square. */
+.cb-slab {
+  position: absolute;
+  top: calc(6.25cqw - var(--box) / 2);
+  left: calc(6.25cqw - var(--box) / 2);
+  width: var(--box);
+  height: var(--box);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.cb-slab > *,
+.cb-band > * {
+  will-change: transform;
+}
+/* What is shown and hidden together: the layers of one range of angles, the cross-sections. */
+.cb-band {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.cb-slab > .cb-pc {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Its outline again, behind the face, in the tones of an edge; over the face, what darkens and what lights it. */
+.cb-layer {
+  position: absolute;
+  top: calc((100% - var(--pc-fill, 94%)) / 2);
+  left: calc((100% - var(--pc-fill, 94%)) / 2);
+  width: var(--pc-fill, 94%);
+  height: var(--pc-fill, 94%);
+}
+/* A cross-section: as wide as the piece is thick, standing across it. */
+.cb-rib {
+  position: absolute;
+  top: calc((100% - var(--pc-fill, 94%)) / 2);
+  height: var(--pc-fill, 94%);
+}
+/* The edge of the board, seen when it leans back. */
+.cb-rim {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 3.2cqw;
+  border-radius: 0 0 0.68cqw 0.68cqw;
+  background:
+    linear-gradient(#0000, #0007),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--board-dark) 58%, #000) 0 12.5%, color-mix(in srgb, var(--board-light) 58%, #000) 0 25%);
+  transform: rotateX(-90deg);
+  transform-origin: 50% 0;
+}
+/* The board out of focus: one picture, drawn once. */
+.cb-haze {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-board, 0.68cqw);
+  will-change: opacity;
+}
+/* The shadows of a piece in the air, on the board: the one it has on its square, and a wide, soft one. */
+.cb-cast.cb-near,
+.cb-cast.cb-hop {
+  width: 12.5%;
+  height: 12.5%;
+  opacity: 1;
+}
+.cb-cast.cb-near {
+  top: 0;
+  left: 0;
+  transform-origin: 50% 50%;
+}
+.cb-far {
+  position: absolute;
+  will-change: transform, opacity;
+}
+/* A piece that is in the air, or down, is not on its square. */
+.cb-pc.cb-away {
+  opacity: 0;
+}
+.cb-ring-out,
+.cb-glow {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  will-change: transform, opacity;
+}
+/* Their colour is the one of the judgement, given as `color`. The glow is drawn once: only its opacity changes. */
+.cb-ring-out {
+  border: 0.5cqw solid;
+  border-radius: 0.8cqw;
+  box-shadow:
+    0 0 1.6cqw currentColor,
+    inset 0 0 1.2cqw currentColor;
+}
+.cb-glow {
+  box-shadow: 0 0 3.2cqw 0.6cqw currentColor;
 }
 
 /* line of a great move or of a checkmate */

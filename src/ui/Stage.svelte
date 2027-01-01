@@ -21,6 +21,8 @@
   onMount(() => {
     const board = new Board(host, { label: 'Scacchiera' });
     stage.board = board;
+    // For the checks in the browser only (`?banco`): the board itself, to play any move with any effect.
+    if (new URLSearchParams(location.search).has('banco')) (window as unknown as { banco?: Board }).banco = board;
     const forget = travelsWithBoard(box);
     const forgetGround = travelsWithBoard(ground);
     // Arrows and circles with the right button, on every screen that shows this board.

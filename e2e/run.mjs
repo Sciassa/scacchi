@@ -143,6 +143,35 @@ async function openSearch(page) {
 }
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('scacchi:aspetto') ?? '{}'));
 const boardDark = (page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--board-dark').trim());
+/**
+ * A flight seen frame by frame, on the document itself: how far out of the window the piece in the air
+ * ever was (its picture has a transparent border, so a few pixels are nothing), how large it got, and
+ * what is left of the flight at the end. The piece that was hit may leave the window: it is fading.
+ */
+const watchFlight = (page, ms) =>
+  page.evaluate(
+    (ms) =>
+      new Promise((resolve) => {
+        const seen = { worst: -9999, big: 0, frames: 0, square: document.querySelector('.stage .cb').getBoundingClientRect().width / 8, left: 0 };
+        const began = performance.now();
+        const tick = () => {
+          for (const face of document.querySelectorAll('.stage .cb-air .cb-lift:not(.cb-hit) .cb-pc')) {
+            // A piece that waits its turn (the king, before it rises) is there and is not shown.
+            if (Number(getComputedStyle(face.closest('.cb-lift')).opacity) < 0.05) continue;
+            const r = face.getBoundingClientRect();
+            seen.worst = Math.round(Math.max(seen.worst, -r.left, -r.top, r.right - innerWidth, r.bottom - innerHeight));
+            seen.big = Math.round(Math.max(seen.big, r.height));
+          }
+          seen.frames += 1;
+          if (performance.now() - began < ms) return requestAnimationFrame(tick);
+          seen.left = document.querySelectorAll('.stage .cb-air, .stage .cb-aloft').length;
+          resolve(seen);
+        };
+        requestAnimationFrame(tick);
+      }),
+    ms,
+  );
+
 const has = (pieces, code, square) => {
   const col = square.charCodeAt(0) - 97;
   const row = 8 - Number(square[1]);
@@ -446,6 +475,9 @@ try {
   check('Aspetto: at rest the light has the colour of the squares', ambient.on === 1 && ambient.color.includes('board-dark') && !ambient.lit, JSON.stringify(ambient));
 
   /* ---------- effects ---------- */
+  // What a flight is made of: none of it may outlive the flight.
+  const AIR = ['air', 'lift', 'rig', 'slab', 'rib', 'layer', 'band', 'haze', 'rim', 'near', 'far', 'ring-out', 'glow', 'landed', 'dim', 'gloss'].map((name) => `.stage .cb-${name}`).join(', ');
+  const leftInAir = () => page.evaluate((air) => [...document.querySelectorAll(air)].map((el) => el.className).join(' | '), AIR);
   // After 10. Nxb5 five pieces have been captured.
   check('preview shows the demo position', (await readPieces(page)).length === 27);
   for (const kind of KINDS) {
@@ -455,7 +487,8 @@ try {
     const badge = {};
     let peak = 0;
     const started = Date.now();
-    for (const at of [60, 260, 520, 800, 1100, 1500, 2100, 2800]) {
+    // The mate is the longest: its name comes when the king has fallen.
+    for (const at of [60, 260, 520, 800, 1100, 1500, 2100, 2800, ...(kind === 'Scacco matto' ? [3400] : [])]) {
       await sleep(Math.max(0, at - (Date.now() - started)));
       room[at] = await lampsNow();
       badge[at] = await page.locator('.stage .cb-tag').count();
@@ -468,7 +501,7 @@ try {
     check(`${kind}: only transform and opacity`, bad.length === 0, bad.join(', '));
     if (kind === 'Scacco matto') {
       // Said once: the badge is there with its name, fades with it, and is gone.
-      check('Scacco matto: the badge is on the board while its name is', badge[1500] === 1 || badge[2100] === 1, JSON.stringify(badge));
+      check('Scacco matto: the badge is on the board while its name is', badge[3400] === 1, JSON.stringify(badge));
       check('Scacco matto: the badge goes with its name', await settles(async () => (await page.locator('.stage .cb-tag').count()) === 0), JSON.stringify(badge));
     } else {
       check(`${kind}: label is on the board`, (await page.locator('.stage .cb-tag').count()) === 1);
@@ -476,14 +509,21 @@ try {
     if (kind === 'Geniale') {
       const color = (at) => room[at].color.includes('k-brilliant') || room[at].color === room[at].brilliant;
       check('Geniale: the room goes dark while the piece hangs', room[260].on === 0 && room[520].on === 0 && !room[520].lit, JSON.stringify(room[520]));
-      check('Geniale: the room lights up in its colour when the piece lands', room[1100].on === 1 && color(1100) && room[1100].lit && room[1100].strength > ambient.strength, JSON.stringify(room[1100]));
-      check('Geniale: then the light settles, lower', room[2100].on === 1 && color(2100) && !room[2100].lit && room[2100].strength < room[1100].strength, JSON.stringify(room[2100]));
+      // The knight lands 1.7 seconds after it left.
+      check('Geniale: the room is still dark just before the piece lands', room[1500].on === 0 && !room[1500].lit, JSON.stringify(room[1500]));
+      check('Geniale: the room lights up in its colour when the piece lands', room[2100].on === 1 && color(2100) && room[2100].lit && room[2100].strength > ambient.strength, JSON.stringify(room[2100]));
+      check('Geniale: then the light settles, lower', room[2800].on === 1 && color(2800) && !room[2800].lit && room[2800].strength < room[2100].strength, JSON.stringify(room[2800]));
+    } else if (kind === 'Grande mossa' || kind === 'Scacco matto') {
+      // A piece that flies: the light of the squares stays until it lands, and the colour of the judgement comes with the blow.
+      const lands = kind === 'Grande mossa' ? 1500 : 2100;
+      check(`${kind}: the light of the squares stays while the piece is in the air`, room[520].on === 1 && room[520].color.includes('board-dark') && !room[520].lit, JSON.stringify(room[520]));
+      check(`${kind}: the room takes the colour of the judgement when the piece lands`, room[lands].on === 1 && !room[lands].color.includes('board-dark'), JSON.stringify(room[lands]));
     } else {
       check(`${kind}: the room takes the colour of the judgement at once`, room[260].on === 1 && room[260].lit && !room[260].color.includes('board-dark'), JSON.stringify(room[260]));
     }
     await sleep(2600);
     if (kind === 'Geniale') check('Geniale: afterwards the light of the squares is back', await settles(async () => (await lampsNow()).color.includes('board-dark')));
-    check(`${kind}: nothing left behind`, (await page.locator('.stage .cb-veil, .stage .cb-ghost, .stage .cb-line, .stage .cb-crack').count()) === 0);
+    check(`${kind}: nothing left behind`, (await page.locator(`.stage .cb-veil, .stage .cb-ghost, .stage .cb-line, .stage .cb-crack, ${AIR}`).count()) === 0 && !(await page.locator('.stage .cb.cb-aloft').count()), await leftInAir());
   }
   check('checkmate is announced', (await live(page))?.includes('scacco matto') ?? false, await live(page));
   // The position drawn again (the board turned, twice) does not bring the badge of the checkmate back…
@@ -522,7 +562,7 @@ try {
   await sleep(200);
   await page.getByRole('button', { name: 'Scacco matto', exact: true }).click();
   await sleep(5200);
-  check('interrupted effects leave a clean board', (await page.locator('.stage .cb-veil, .stage .cb-ghost').count()) === 0);
+  check('interrupted effects leave a clean board', (await page.locator(`.stage .cb-veil, .stage .cb-ghost, ${AIR}`).count()) === 0, await leftInAir());
   // The demo game ends with twenty pieces on the board.
   check('interrupted effects keep the right pieces', (await readPieces(page)).length === 20, String((await readPieces(page)).length));
 
@@ -534,7 +574,7 @@ try {
   check('a move during an effect is applied at once', has(await readPieces(page), 'bp', 'a6'));
   const cut = await lampsNow();
   check('interrupting an effect puts the light of the squares back', cut.on === 1 && cut.color.includes('board-dark') && !cut.lit, JSON.stringify(cut));
-  check('the effect is gone', (await page.locator('.stage .cb-veil').count()) === 0);
+  check('the effect is gone', (await page.locator(`.stage .cb-veil, ${AIR}`).count()) === 0 && !(await page.locator('.stage .cb.cb-aloft').count()), await leftInAir());
   check('lifted piece is back in its layer', (await page.locator('.stage .cb-top .cb-pc').count()) === 0);
   await sleep(800);
   // stop() cancels from the board's own list: nothing may escape it.
@@ -1090,8 +1130,13 @@ try {
 
     await page.goto(`${HOME}#/aspetto`);
     await page.waitForSelector('.stage .cb-pc');
+    const flown = watchFlight(page, 3200);
     await page.getByRole('button', { name: 'Geniale', exact: true }).click();
     await sleep(3400);
+    const flight = await flown;
+    // In a column the button is below the board, and pressing it scrolls the board away: there only the flight itself is looked at.
+    const column = await page.evaluate(() => document.documentElement.classList.contains('narrow-layout'));
+    check(`flight ${w}×${h}: the piece leaves the board and never the window`, flight.big > flight.square * 1.4 && (column || flight.worst <= 8) && flight.left === 0, JSON.stringify(flight));
     const seen = await measure();
     boards[`${w}x${h}`] = seen.board;
     report('aspetto', w, h, seen);
@@ -1195,6 +1240,78 @@ try {
     await sleep(500);
     await table.screenshot({ path: join(SHOTS, `poco-tempo-${w}x${h}.png`) });
     await late.close();
+  }
+
+  /* ---------- the flight, with any piece and any move ---------- */
+  {
+    const bench = await browser.newContext({ viewport: { width: 2560, height: 1080 } });
+    const air = await bench.newPage();
+    air.on('pageerror', (error) => check(`flight: no error on the page (${error.message})`, false));
+    await air.goto(`${HOME}&banco#/aspetto`);
+    await air.waitForSelector('.stage .cb-pc');
+    await sleep(600);
+    const sq = (name) => name.charCodeAt(0) - 97 + 8 * (Number(name[1]) - 1);
+    const fly = (fen, from, to, kind, { promotion, flip = false } = {}) =>
+      air.evaluate(
+        ({ fen, from, to, kind, promotion, flip }) => {
+          const board = window.banco;
+          board.setOrientation(flip ? 'black' : 'white');
+          board.setPosition(fen);
+          void board.play({ from, to, promotion }, kind);
+          // The position is the new one before anything has moved.
+          return { impact: board.impact, moved: board.fen.split(' ')[0] !== fen.split(' ')[0] };
+        },
+        { fen, from: sq(from), to: sq(to), kind, promotion, flip },
+      );
+    const FLIGHTS = [
+      ['a queen from corner to corner', '6k1/8/8/8/8/8/8/Q3K3 w - - 0 1', 'a1', 'a8', 'brilliant', {}, ['wq', 'a8']],
+      ['a knight in the far corner, board turned', '4k3/8/8/8/8/6N1/8/4K3 w - - 0 1', 'g3', 'h1', 'brilliant', { flip: true }, ['wn', 'h1']],
+      ['a bishop along the long diagonal, taking', '4k2r/8/8/8/8/8/8/B3K3 w - - 0 1', 'a1', 'h8', 'brilliant', {}, ['wb', 'h8']],
+      ['a rook down the edge', '7R/4k3/8/8/8/8/8/4K3 w - - 0 1', 'h8', 'h1', 'great', {}, ['wr', 'h1']],
+      ['castling: the king flies, the rook slides', 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1', 'h1', 'great', {}, ['wk', 'g1', 'wr', 'f1']],
+      ['a pawn that takes and promotes', '1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1', 'a7', 'b8', 'brilliant', { promotion: 'queen' }, ['wq', 'b8']],
+      ['en passant: the pawn beside is the one hit', '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1', 'e5', 'd6', 'brilliant', {}, ['wp', 'd6']],
+      ['a black king, board turned', '4k3/8/8/8/8/8/8/4K3 b - - 0 1', 'e8', 'd7', 'great', { flip: true }, ['bk', 'd7']],
+      ['mate in the corner', '6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1', 'a1', 'a8', 'mate', {}, ['wr', 'a8']],
+    ];
+    for (const [name, fen, from, to, kind, options, after] of FLIGHTS) {
+      const watching = watchFlight(air, kind === 'mate' ? 4600 : 3300);
+      const began = await fly(fen, from, to, kind, options);
+      const seen = await watching;
+      const pieces = await readPieces(air);
+      // On a board turned round a square is seen at the opposite place.
+      const seenAt = (square) => (options.flip ? `${'hgfedcba'['abcdefgh'.indexOf(square[0])]}${9 - Number(square[1])}` : square);
+      const placed = after.every((code, i) => i % 2 === 1 || has(pieces, code, seenAt(after[i + 1])));
+      check(`flight, ${name}: the position changes at once, and the piece takes a while to land`, began.moved && began.impact > 900, JSON.stringify(began));
+      check(`flight, ${name}: in the air, inside the window, and nothing is left`, seen.big > seen.square * 1.3 && seen.worst <= 8 && seen.left === 0, JSON.stringify(seen));
+      check(`flight, ${name}: the pieces are where the move puts them`, placed, pieces.join(' '));
+    }
+
+    // Interrupted at any instant, whatever else happens to the board: the position is right and nothing of the flight stays.
+    const whole = '.stage .cb-air, .stage .cb.cb-aloft, .stage .cb-haze, .stage .cb-lift, .stage .cb-ring-out, .stage .cb-glow, .stage .cb-ghost';
+    for (const at of [60, 350, 800, 1300, 1650, 1750, 2300]) {
+      await fly('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5Q2/PPPP1PPP/RNB1KBNR w KQkq - 0 3', 'f3', 'f7', 'brilliant');
+      await sleep(at);
+      await air.evaluate(() => window.banco.setPosition('4k3/8/8/8/8/8/8/4K3 w - - 0 1'));
+      const state = await air.evaluate((whole) => ({ left: document.querySelectorAll(whole).length, moving: document.querySelector('.stage .cb').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length }), whole);
+      check(`flight cut after ${at} ms by a new position: two kings, and nothing of the flight`, (await readPieces(air)).length === 2 && state.left === 0 && state.moving === 0, JSON.stringify(state));
+    }
+    // The board turned and the window resized while a piece is in the air.
+    await fly('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5Q2/PPPP1PPP/RNB1KBNR w KQkq - 0 3', 'f3', 'f7', 'brilliant');
+    await sleep(700);
+    await air.evaluate(() => window.banco.setOrientation('black'));
+    await sleep(120);
+    const turned = await air.evaluate((whole) => document.querySelectorAll(whole).length, whole);
+    // Seen from the other side f7 is where c2 was.
+    check('flight: turning the board in mid-air ends it cleanly, with the queen where she landed', turned === 0 && has(await readPieces(air), 'wq', 'c2'), `${turned} ${(await readPieces(air)).join(' ')}`);
+    await air.evaluate(() => window.banco.setOrientation('white'));
+    await fly('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5Q2/PPPP1PPP/RNB1KBNR w KQkq - 0 3', 'f3', 'f7', 'brilliant');
+    await sleep(600);
+    const resized = watchFlight(air, 2600);
+    await air.setViewportSize({ width: 1366, height: 650 });
+    const small = await resized;
+    check('flight: the window resized in mid-air, and the piece lands on a clean board', small.left === 0 && has(await readPieces(air), 'wq', 'f7') && (await air.locator(whole).count()) === 0, JSON.stringify(small));
+    await bench.close();
   }
 
   /* ---------- reduced motion ---------- */

@@ -8,6 +8,8 @@
  * background costs, and moves with its piece on the compositor.
  */
 import { paintPieces, PIECE_CODES, pieceUrl, type PieceCode, type PieceSetId } from './pieces';
+import { warm } from './air';
+import { keepOnly, picture } from './solid';
 
 /** The picture of a shadow is this much wider than the piece, so that the blur is never cut. */
 export const SHADE_ROOM = 1.2;
@@ -18,9 +20,8 @@ const DARK = 0.5;
 const SIDE = 192;
 
 async function shadeOf(url: string): Promise<string> {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
+  // Decoded once and kept: a piece that flies is made from the same picture (`solid.ts`).
+  const image = await picture(url);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIDE;
   const g = canvas.getContext('2d');
@@ -53,6 +54,9 @@ export function applyPieceShadows(set: PieceSetId, root: HTMLElement = document.
       if (wanted !== set) return;
       paintPieces(set, Object.fromEntries(shades.filter(([, shade]) => shade)));
       root.dataset.shades = set;
+      // What a flight of these pieces is made of, worked out while nothing else goes on; the set before is forgotten.
+      keepOnly(new Set(PIECE_CODES.map((code) => pieceUrl(set, code))));
+      warm(PIECE_CODES);
     },
     () => {
       // A browser that cannot draw them: the pieces stay without a shadow.

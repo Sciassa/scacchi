@@ -24,7 +24,7 @@ A 240 Hz un fotogramma dura 4,17 ms. Il browser disegna alla frequenza del monit
 
 - **La casa si accende** finché il pezzo è scelto (`.cb-sq.sel`): chiara e con una cornice, diversa dall'ultima mossa e dallo scacco, che restano dentro la cornice. Per una mossa prenotata prende il colore delle prenotate (`.sel.wish`).
 - **Il pezzo si alza alla pressione del tasto**, non al rilascio: 140 ms, nello stile scelto in «Quando lasci un pezzo» (lo stesso gesto dell'atterraggio, al contrario). Resta alzato finché è scelto e scende con l'atterraggio quando si cambia idea: secondo clic, Esc, tasto destro, un altro pezzo (il primo scende mentre il secondo sale). Rimesso sulla propria casa dopo un trascinamento resta scelto.
-- **Misura vera, mai un'immagine ingrandita.** In mano il pezzo è un riquadro 1,1 volte più grande (`cb-true`, `--held`) che poggia sulla base (`cb-held`, origine 50% 88%); l'animazione della salita è **sommata** (`composite: 'add'`) e parte da `scale(1/1,1)`, così un trascinamento che comincia a metà salita la continua senza salti e ciò che trasporta il pezzo è solo `translate` (più `rotate` con Oscillazione). Vale per ogni effetto che lascia un pezzo ingrandito: anche il pezzo sospeso di Geniale è disegnato a 1,46 e rimpicciolito lungo il volo.
+- **Misura vera, mai un'immagine ingrandita.** In mano il pezzo è un riquadro 1,1 volte più grande (`cb-true`, `--held`) che poggia sulla base (`cb-held`, origine 50% 88%); l'animazione della salita è **sommata** (`composite: 'add'`) e parte da `scale(1/1,1)`, così un trascinamento che comincia a metà salita la continua senza salti e ciò che trasporta il pezzo è solo `translate` (più `rotate` con Oscillazione). Vale per ogni effetto che lascia un pezzo ingrandito: anche il pezzo in volo è disegnato alla misura più grande (`DRAWN`, 3,4 case) e mostrato più piccolo, mai ingrandito.
 - **L'ombra non costa nulla per fotogramma.** Ogni sagoma è sfocata una volta sola quando si sceglie la serie (`src/board/shade.ts`) e diventa un secondo sfondo del pezzo, scritto come regola da `paintPieces` (mai una variabile CSS con dentro un'immagine: verrebbe riletta a ogni fotogramma): mai `filter` o `box-shadow` sui pezzi. Il pezzo alzato ha l'ombra a parte, nel livello sotto i pezzi (`.cb-cast`): più larga, più lontana, più leggera, mossa con `transform` e `opacity`. Le scacchiere piccole (`cb-mini`) non hanno ombre.
 - «Sobrie» alza di meno (1,045); «Spente» e la preferenza di sistema non alzano nulla: resta la casa accesa.
 - Niente di tutto questo ritarda la mossa: si gioca al rilascio o al secondo clic, e parte da dove il pezzo si trova.
@@ -75,16 +75,38 @@ A 240 Hz un fotogramma dura 4,17 ms. Il browser disegna alla frequenza del monit
 
 Gli anelli sono le case alla stessa distanza dalla casa di arrivo, contando anche le diagonali. Valori di partenza: rifiniscili guardandoli.
 
-**Geniale** `#14a7bd`, circa 2,2 s. È il riferimento per tutti gli altri.
-1. *0 ms* Tutte le case tranne partenza e arrivo si scuriscono al 74% in 150 ms. Le due case prendono il colore dell'effetto.
-2. *0-450 ms* Il pezzo vola in diagonale e **supera** la casa di arrivo: si ferma sopra di essa di quasi una casa (metà se è sul bordo alto), ingrandito 1,42 volte. Sotto, l'ombra si allarga.
-3. *450-780 ms* Resta sospeso, con una deriva appena percettibile.
-4. *780-900 ms* Cade di colpo.
-5. *900 ms, impatto* Il pezzo catturato viene scagliato via. La scacchiera si inclina di 3,6° verso il punto colpito e torna a posto in 820 ms: è l'unico momento tridimensionale. Il pezzo si schiaccia leggermente per 320 ms.
-6. *Onda* A 62 ms per anello, dalla casa colpita: la casa si riaccende, lampeggia del colore dell'effetto, si contrae all'84% e torna, i pezzi sopra fanno un salto del 14%.
-7. *+110 ms* Compare l'etichetta `!!`, poi si apre in "Geniale", resta e si richiude nel solo simbolo.
+### Il volo
 
-**Grande mossa** `#8a63d2`: una scia segue il percorso, poi un'onda di 3 anelli a 70 ms. Inclinazione 1,6°.
+Nei momenti importanti il pezzo si stacca dalla scacchiera: prende spessore, viene verso chi guarda, gira su se stesso e ripiomba sulla casa, mentre la scacchiera si inclina e l'inquadratura lo segue. È **un effetto solo**, in `src/board/`: i numeri in `flight.ts` (puro, con test: 60 campioni al secondo, in case, gradi e millisecondi), le immagini in `solid.ts` (calcolate una volta per pezzo), gli elementi e i fotogrammi chiave in `air.ts`, l'aggancio in `Board.ts` (`PlayOptions.flight`). Il riferimento approvato è `riferimento/volo/`: valgono movimento, tempi e struttura, non il codice.
+
+**Le fasi** (Cavallo, 1,7 s dal decollo all'impatto): fino al 10% si abbassa; fino al 48% sale veloce e rallenta in cima; fino al 76% resta sospeso mentre finisce la giravolta e va verso l'arrivo; poi precipita accelerando. All'impatto la casa prende il colore del giudizio, un anello si allarga, la scacchiera accusa il colpo e oscilla smorzandosi, i pezzi vicini sobbalzano con un ritardo che cresce con la distanza (`jolt`), il pezzo preso viene scagliato via rotolando **da sotto** quello che arriva. Entro 0,9 s (`SETTLE`) la scacchiera è di nuovo piatta e compare l'etichetta. In cima la scacchiera è inclinata di 26°, ruotata di 4° e ingrandita di 1,3 volte (`VIEW`).
+
+| Pezzo | Misura in cima (case) | Giri | Durata | Carattere |
+|---|---|---|---|---|
+| Pedone | 1,55 | 1 | 1,25 s | piccolo e svelto |
+| Cavallo | 2,4 | 1 | 1,7 s | il salto di riferimento |
+| Alfiere | 2,15 | 1 | 1,5 s | inclinato lungo la sua diagonale |
+| Torre | 1,8 | 1 | 1,6 s | pesante: l'impatto più forte |
+| Donna | 2,6 | 2 | 2,0 s | maestosa |
+| Re | 1,6 | 1 | 1,9 s | un giro solo, lento |
+
+**Tre tagli** (`Cut`): `full`; `short` (un giro, circa 1,1 s, inquadratura a metà); `low` (basso, senza giravolta, inquadratura quasi ferma). «Sobrie» usa sempre `low` (`cutAt`); «Spente» e il movimento ridotto non volano: stato finale subito, con case ed etichetta.
+
+**Quando.** Geniale → `full`. Grande mossa → `short`. Scacco matto → il volo e poi il re (sotto), **ovunque, anche in partita**. Le altre mosse non volano. Scacchiere piccole (`mini`) mai.
+
+**Regole del volo.**
+- **Il pezzo non esce mai dallo schermo.** `shiftToFit` sposta l'inquadratura istante per istante, quanto basta; `flight.test.ts` lo prova da ogni casa a ogni casa, per ogni pezzo e taglio, a sette misure di finestra, e `e2e/run.mjs` lo rimisura sul documento vero.
+- **Spessore, non un modello.** La sagoma piatta di sempre, ripetuta a strati solo mentre il pezzo è staccato: quattro strati (`LAYERS`), ognuno allargato di lato quanto serve a raggiungere il successivo per la fascia d'angolo in cui si trova (`BANDS`, `spread` in `solid.ts`), così di taglio il bordo è una superficie continua; di profilo esatto lo reggono le sezioni trasversali (`.cb-rib`). Il bordo è più chiaro verso le due facce (`edgeTone`), in un tono ricavato dal colore del pezzo (`bodyColour`: le parti chiare di un pezzo bianco, le scure di uno nero). Oltre il quarto di giro il pezzo è specchiato (`facing`): la faccia e la sua luce stanno sempre da un lato solo.
+- **Solo `transform` e `opacity`, tutto da `fx.run`.** La sfocatura della scacchiera è una copia già sfocata disegnata una volta prima del decollo (`haze`), di cui cambia l'opacità; mentre la copre del tutto la scacchiera vera non viene disegnata. Ombre e riflesso sono immagini già pronte. **Mai `filter` animato.** Uno strato si mostra solo mentre si può vedere, con un gradino di opacità (`shown`); e mai un'opacità animata su un contenitore `preserve-3d`: lo schiaccerebbe.
+- **Due ombre:** una stretta e scura a contatto, che svanisce appena il pezzo si alza, e una larga e morbida che si allontana e si allarga con l'altezza; stanno sul piano della scacchiera anche inclinata.
+- **A riposo la scacchiera pesa come prima.** Tutto ciò che serve al volo sta in `.cb-air`, creato al decollo e tolto all'atterraggio (`air.clear()`, che `stop()` chiama in qualsiasi istante). Le immagini si preparano nei momenti liberi (`warm`), quando si sceglie la serie.
+- **Se i fotogrammi cadono** (`watch`, `spare`) si toglie, in ordine: la sfocatura, il riflesso, metà degli strati. Mai rallentare il movimento. Il livello vale per la visita.
+- **Niente ritarda la mossa.** La posizione è già quella nuova quando il pezzo decolla; `Board.impact` dice tra quanti millisecondi atterra, e la luce della stanza (`lightCues`) aspetta quell'istante.
+- Arrocco: vola il re, la torre scivola. Promozione: atterra il pedone e diventa il pezzo nuovo. En passant: viene scagliato il pedone preso.
+
+**Geniale** `#14a7bd`: il volo intero. La stanza si spegne mentre il pezzo è in aria e si accende all'impatto. Le case di partenza e arrivo prendono il colore all'atterraggio; prima, la casa lasciata è quella di un'ultima mossa qualsiasi.
+
+**Grande mossa** `#8a63d2`: il volo corto. La luce della stanza arriva con l'impatto.
 
 **La migliore** `#2f7fd1`: un solo anello, discreto.
 
@@ -96,14 +118,16 @@ Gli anelli sono le case alla stessa distanza dalla casa di arrivo, contando anch
 
 **Scacco:** la casa del re pulsa di rosso, 520 ms.
 
-**Scacco matto:** una scia fino al re, poi buio all'80% tranne il re e chi lo colpisce. Il re vacilla, cade di lato e si assesta, 760 ms. All'impatto un'onda chiara a 74 ms per anello riaccende la scacchiera e i pezzi vincitori fanno due piccoli salti in sequenza. Il distintivo «#» **sfuma insieme alla scritta** «Scacco matto» e non ricompare quando la posizione viene ridisegnata (frecce, scacchiera girata, partita riaperta): le altre etichette restano.
+**Scacco matto** (`mate` in `flight.ts`, `#mated` in `Board.ts`), circa 3,5 s, uguale ovunque e per chi lo dà come per chi lo riceve: il pezzo che matta vola e atterra (al massimo 1,6 s); una luce va da chi dà scacco al re (da tutti e due, se lo scacco è doppio; dal pezzo scoperto, se il matto è di scoperta); il re si alza, gira una volta e cade disteso; poi «Scacco matto». In partita parte solo a posizione già matta, cioè a partita finita: risultato e pulsanti compaiono subito e si possono premere, e un clic, un tasto o una partita nuova portano allo stato finale. In Allenati usa il taglio corto, così la fila avanza quando avanzava prima. Il distintivo «#» **sfuma insieme alla scritta** «Scacco matto» e non ricompare quando la posizione viene ridisegnata (frecce, scacchiera girata, partita riaperta): le altre etichette restano.
+
+**Mosse normali:** sulle scacchiere grandi il pezzo si alza appena a metà strada e la sua ombra si stacca (`lift: 'shadow'`), dentro le durate di sempre; l'inquadratura resta ferma. In partita con meno di 20 secondi sul mio orologio non si alza (`lift: 'none'`). Sulle piccole e in Osserva scivola e basta. Una mossa trascinata tiene «Quando lasci un pezzo», senza aggiunte.
 
 **Cattura normale:** il pezzo preso viene spinto nella direzione del colpo, si rimpicciolisce e svanisce in 330 ms.
 
 **Arrocco:** re e torre si muovono insieme, la torre passa sopra. **Promozione:** il pedone si comprime e il nuovo pezzo si apre, 400 ms.
 
-Durante le partite dal vivo valgono solo gli ultimi cinque, in versione breve: massimo 400 ms, tranne il matto.
+Durante le partite dal vivo valgono solo scacco, matto, mosse normali, cattura, arrocco e promozione, in versione breve: massimo 400 ms, tranne il matto. Nessun effetto di giudizio.
 
 ## Suoni
 
-Sintetizzati o brevi campioni propri. Legno per le mosse, colpo grave per l'impatto di Geniale seguito da un accordo che sale con l'onda. Volume separato e suoni spenti finché l'utente non interagisce.
+Sintetizzati o brevi campioni propri. Legno per le mosse, colpo grave per l'impatto di un volo seguito da un accordo. Volume separato e suoni spenti finché l'utente non interagisce.

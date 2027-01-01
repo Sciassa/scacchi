@@ -83,6 +83,8 @@
   });
   const left = (color: Color): number => timeLeft(game.clock, color, now);
   const low = (color: Color): boolean => isLow(left(color), game.clock.initial);
+  /** Under twenty seconds on my clock nothing lifts off the board: the pieces only slide. */
+  const hurried = (): boolean => timeLeft(game.clock, game.me, Date.now()) < 20_000;
   const seconds = (until: number): number => Math.max(0, Math.ceil((until - now) / 1000));
 
   /* ---------- light: the two columns, and nothing else ---------- */
@@ -186,7 +188,7 @@
       },
       onMove: (move, meta) => {
         const kind = playMine(move);
-        if (kind) void board.play(move, kind, { ...meta, brief: true });
+        if (kind) void board.play(move, kind, { ...meta, brief: true, lift: hurried() ? 'none' : 'shadow' });
         else showNow();
       },
       // While the opponent thinks, one move can be chosen in advance.
@@ -219,7 +221,7 @@
         if (before) board.setPosition(before.fenBefore, steps.at(-2)?.move, 'good');
       }
       // A move may arrive while another one is still on its way: the new one starts at once.
-      void board.play(event.move, event.kind, { brief: true });
+      void board.play(event.move, event.kind, { brief: true, lift: hurried() ? 'none' : 'shadow' });
     });
     return () => {
       detach();

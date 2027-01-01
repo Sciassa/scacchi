@@ -185,8 +185,9 @@
     const board = stage.board;
     if (!board) return;
     earned = label;
-    void board.play(move, label ?? 'good', meta);
-    if (label) stopLight = playLight(lightCues(label, motion.calm, 'judgement'));
+    // The mate is the short one here: the row moves on when it always did.
+    void board.play(move, label ?? 'good', label === 'mate' ? { ...meta, flight: 'short' } : meta);
+    if (label) stopLight = playLight(lightCues(label, motion.calm, 'judgement', board.impact));
     phase = 'solved';
     if (outcome() === 'right') auto = setTimeout(() => void advance(), label ? unhurried(label === 'brilliant' ? 3600 : 2600) : paced(1300));
   }

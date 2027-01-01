@@ -35,6 +35,7 @@ Un controllo intero non supera mai la mezz'ora. In locale si esegue ciò che si 
 - Registra una traccia delle prestazioni durante Geniale, Scacco matto, avanzamento della coda e trascinamento.
 - Obiettivi: nessuna attività lunga sul thread principale durante gli effetti, lavoro per fotogramma sotto 4 ms, nessun ricalcolo di layout forzato, nessuno spostamento di layout.
 - Premi freccia destra venti volte in fretta: la posizione finale è giusta e non resta nessun velo o etichetta.
+- Il volo dei pezzi (`e2e/run.mjs`, con `?banco`): ogni tipo di pezzo, arrocco, promozione ed en passant, a scacchiera girata; tagliato in sette istanti, con la scacchiera girata e la finestra ridimensionata a metà; il pezzo non esce mai dalla finestra e alla fine non resta nulla di `.cb-air`. Su una macchina senza scheda grafica la fluidità del volo si misura alla misura del portatile (1366×650), e sul monitor vero con `?fps`.
 - Lascia l'app aperta con un'analisi in corso: l'interfaccia resta pronta e la memoria non cresce senza fine. `e2e/motore.mjs` misura fotogrammi e attività lunghe durante Geniale con il motore al lavoro, e conta i worker dopo venti partite: a lavoro finito devono essere zero.
 - In un ambiente senza schermo veloce non puoi certificare i 240 Hz. Dichiaralo, e lascia una vista diagnostica (`?fps`) con cui l'utente li misura sul suo monitor.
 

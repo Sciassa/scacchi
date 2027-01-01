@@ -135,7 +135,7 @@ Il riferimento è `riferimento/nuovo-stile/`. Dove contraddice il vecchio mockup
 - Le sfumature sono ammesse dove sono luce. Non si animano: la luce è fatta di livelli già disegnati di cui cambia solo l'opacità. Niente emoji.
 - Notazione italiana: C, A, T, D, R.
 
-**Ho già scartato queste strade, non riproporle:** personaggi, pixel art, scenografie attorno alla scacchiera, stile fumetto, legno realistico, pezzi 3D, aspetto da giocattolo.
+**Ho già scartato queste strade, non riproporle:** personaggi, pixel art, scenografie attorno alla scacchiera, stile fumetto, legno realistico, modelli 3D dei pezzi, aspetto da giocattolo. (Lo spessore in volo è un'altra cosa ed è ammesso: la sagoma piatta di sempre, a strati, solo mentre il pezzo è staccato dalla scacchiera.)
 
 L'app deve sembrare fatta da un team che la usa ogni giorno. Prima di consegnare una schermata chiediti: potrebbe appartenere a un'app qualunque? Se sì, non è finita.
 

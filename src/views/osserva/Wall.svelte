@@ -93,7 +93,7 @@
       const kind = seen.mate ? 'mate' : 'good';
       const next = drawn && drawn.id === game.id && at === drawn.ply + 1 && board.fen === drawn.fen;
       const move = game.ucis.length > 0 ? seenAt(game.ucis, at).move : undefined;
-      if (next && move && board.position.isLegal(move)) void board.play(move, kind, { brief: true }).catch(() => board.setPosition(seen.fen, seen.move, kind));
+      if (next && move && board.position.isLegal(move)) void board.play(move, kind, { brief: true, lift: 'plain' }).catch(() => board.setPosition(seen.fen, seen.move, kind));
       else board.setPosition(seen.fen, seen.move, kind);
       drawn = { id: game.id, ply: at, fen: seen.fen };
     });

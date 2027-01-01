@@ -71,6 +71,11 @@ export function pieceUrl(set: PieceSetId, code: PieceCode): string {
 }
 
 let sheet: HTMLStyleElement | null = null;
+/** The set the boards are painted with now. */
+let painted: PieceSetId = 'merida';
+
+/** The picture of a piece as the boards show it now: what a piece that leaves the board is made from. */
+export const paintedUrl = (code: PieceCode): string => pieceUrl(painted, code);
 
 /**
  * Writes the pictures of a set where the boards read them: one rule for each
@@ -80,6 +85,7 @@ let sheet: HTMLStyleElement | null = null;
  * a piece is worked out, which while a piece is dragged is every frame.
  */
 export function paintPieces(set: PieceSetId, shades: Partial<Record<PieceCode, string>> = {}): void {
+  painted = set;
   if (typeof document === 'undefined') return;
   if (!sheet) {
     sheet = document.createElement('style');
