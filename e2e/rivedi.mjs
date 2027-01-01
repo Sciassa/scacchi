@@ -614,6 +614,8 @@ await group('A game opens on its last position and goes back to where it turned'
       const opacity = (selector) => Number(getComputedStyle(document.querySelector(selector) ?? document.body).opacity);
       return { rewind: zone.dataset.rewind, shown: Number(zone.dataset.shown), words: opacity('.zone.left.review .words'), beside: opacity('.zone.right.review > *'), here: document.querySelector('.zone.left.review .here')?.innerText.trim() ?? '', leant: document.querySelectorAll('.stage .cb.cb-leant').length, air: document.querySelectorAll('.stage .cb-air').length, cursor: document.querySelectorAll('.strip .cursor, .strip [data-cursor]').length, at: performance.now() };
     });
+    // It may have ended between the question and this look.
+    if (now.rewind === 'no') break;
     seenStates.push(now);
     if (i % 6 === 0) for (const prop of await animatedProps(page)) props.add(prop);
   }
@@ -678,6 +680,27 @@ await group('A game opens on its last position and goes back to where it turned'
   check('back before the first move by hand: the summary over the starting position', (await settles(async () => (await plyOf(page)) === -1)) && (await shownOf(page)) === -1 && (await fenOf()).startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w'), await fenOf());
   await page.keyboard.press('ArrowRight');
   check('and from there the first move is played', (await settles(async () => (await plyOf(page)) === 0)) && sameBoard(await fenOf(), fens[0]), await fenOf());
+
+  // Left while it goes back: the screen fades for a moment before it is gone, and in that moment
+  // nothing of it moves the board any more. The list finds its own board, upright.
+  await page.goto('about:blank');
+  await page.goto(`${BASE}?demo&banco#/rivedi`);
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  await sleep(600);
+  const listed = await fenOf();
+  for (const state of ['back', 'fly']) {
+    await page.goto('about:blank');
+    await page.goto(`${BASE}?demo&banco#/rivedi`);
+    await settles(async () => (await rows(page).count()) > 5, 8000);
+    await openGame(page, id, undefined, { rewind: true });
+    await settles(async () => (await rewindOf(page)) === state, 8000);
+    if (state === 'back') await settles(async () => (await shownOf(page)) < last - 3, 3000);
+    const during = await rewindOf(page);
+    await page.evaluate(() => (location.hash = '#/rivedi'));
+    await settles(async () => (await rows(page).count()) > 5 && (await review(page, id).count()) === 0, 4000);
+    await sleep(1200);
+    check(`left while the game goes back (${state}): the list has its own board, upright, with nothing left on it`, during === state && (await fenOf()) === listed && (await temporary()) === 0, `${during} ${await fenOf()} ${await temporary()}`);
+  }
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
   await context.close();
 

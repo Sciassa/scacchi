@@ -390,6 +390,8 @@
       shownAt = stop.ply;
       return;
     }
+    // Read while the screen is on its way out: the last position stays, and nothing is set going.
+    if (left) return;
     rewind = 'wait';
     later(STANDS, () => goBack(found.id, stop));
   }
@@ -530,7 +532,7 @@
     touched = false;
     reached = at;
     const wait = at >= 0 ? EFFECT[kindAt(at)] : undefined;
-    if (wait === undefined || motion.calm) return;
+    if (wait === undefined || motion.calm || left) return;
     centre = 'effect';
     centreTimer = setTimeout(
       () => {
@@ -623,6 +625,21 @@
     clearTimeout(playTimer);
     playing = false;
   }
+  /**
+   * The screen starts to leave. It stays in the document while it fades, and
+   * its effects are torn down only afterwards: whatever moves the board by
+   * itself stops now, because the board is already someone else's.
+   */
+  function leaving(): void {
+    left = true;
+    endRewind(false);
+    stopScene();
+    stopPlay();
+  }
+  // Not a reactive value: it is read by what runs while the screen is no longer followed.
+  let left = false;
+  // And when the screen is gone for good, whatever was still waiting is called off, whether or not the game had been read.
+  $effect(() => leaving);
   function schedule(): void {
     clearTimeout(playTimer);
     // A judged move takes the time of its effect before the next one, at any pace.
@@ -1108,6 +1125,8 @@
   data-centre={centre}
   in:zoneIn
   out:zoneOut
+  onoutrostart={leaving}
+  onintrostart={() => (left = false)}
 >
   {#if rewind === 'here' && aim}
     <!-- The move the game turned on has just fallen on its square. -->
