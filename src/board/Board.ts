@@ -52,6 +52,11 @@ export interface PlayOptions {
    */
   flight?: Cut;
   /**
+   * The colour its square takes when it lands, when that is not the colour of the move itself:
+   * the moves that show why an error is one land in the colour of the error. No label comes with it.
+   */
+  tint?: MoveKind;
+  /**
    * How a move without a flight leaves the board on its way: `shadow`, a
    * small lift with its shadow coming away (every big board); `plain`, the
    * slide as it always was; `none`, it stays down, for when there is no time.
@@ -146,6 +151,9 @@ export class Board {
   #shapesOf = '';
   #memory: Map<string, Shape[]> | null = null;
   readonly #rights = new Set<RightClick>();
+
+  /** True while moves are being taken back one after another (`back`): their hops are not cut by the next. */
+  #rewinding = false;
 
   constructor(host: HTMLElement, options: BoardOptions = {}) {
     this.host = host;
@@ -554,6 +562,7 @@ export class Board {
     // The epoch tells a running effect that its next step is no longer wanted.
     const epoch = ++this.#stage.epoch;
     this.#stage.rate = 1;
+    this.#rewinding = false;
     for (const listener of this.#onStop) listener();
     // Cancelled from our own list: asking the document would force a layout.
     for (const animation of this.#stage.running) animation.cancel();
@@ -654,10 +663,85 @@ export class Board {
   destroy(): void {
     this.stop();
     this.host.replaceChildren();
-    this.host.classList.remove('cb', 'cb-mini');
+    this.host.classList.remove('cb', 'cb-mini', 'cb-leant');
   }
 
   /* ---------- moves ---------- */
+
+  /**
+   * Takes a move back: the position before it is there at once, and the piece
+   * hops home from where it stood (with the rook, after castling; a piece that
+   * was taken is there again). `last` is the move that led to that position,
+   * to mark it. A game that is rewound is this, move after move: one hop does
+   * not cut the one before, so at speed several pieces are in the air.
+   */
+  back(fenBefore: string, move: NormalMove, last?: { from: Square; to: Square }, ms = 180): void {
+    const before = Chess.fromSetup(parseFen(fenBefore).unwrap()).unwrap();
+    const plan = planMove(before, move);
+    const piece = before.board.get(move.from);
+    const mover = this.#at.get(plan.dest);
+    // Animations are off, or the board does not show the position this move led to: shown as it is.
+    if (motion.calm || !piece || !mover) return this.setPosition(fenBefore, last, 'good');
+    // Whatever else was going on ends here; the hops of the moves taken back before this one go on.
+    if (!this.#rewinding) this.stop();
+    this.#rewinding = true;
+    const stage = this.#stage;
+    const hop = (el: HTMLElement, from: Square, to: Square): void => {
+      const a = this.cellOf(from);
+      const b = this.cellOf(to);
+      const dx = a.col - b.col;
+      const dy = a.row - b.row;
+      fx.cancelOn(stage, el);
+      this.#place(el, to);
+      el.classList.add('cb-moving');
+      fx.run(
+        stage,
+        el,
+        [{ transform: `translate(${dx * 100}%,${dy * 100}%)` }, { transform: `translate(${dx * 46}%,${dy * 46 - amp(18)}%) scale(${scaleBy(1.08)})`, offset: 0.55 }, { transform: 'none' }],
+        { duration: ms, easing: 'cubic-bezier(.3,.6,.35,1)' },
+      ).finished.then(
+        () => el.classList.remove('cb-moving'),
+        () => {},
+      );
+    };
+    const rook = plan.rook ? this.#at.get(plan.rook.to) : undefined;
+    this.#at.delete(plan.dest);
+    if (plan.rook && rook) {
+      this.#at.delete(plan.rook.to);
+      this.#at.set(plan.rook.from, rook);
+      hop(rook.el, plan.rook.to, plan.rook.from);
+    }
+    this.#at.set(move.from, mover);
+    if (move.promotion) {
+      mover.piece = piece;
+      mover.el.className = pieceClass(piece);
+    }
+    hop(mover.el, plan.dest, move.from);
+    const taken = plan.capture === undefined ? undefined : before.board.get(plan.capture);
+    if (taken && plan.capture !== undefined) {
+      const el = document.createElement('b');
+      el.className = pieceClass(taken);
+      this.#place(el, plan.capture);
+      this.#at.set(plan.capture, { el, piece: taken });
+      this.#piecesLayer.prepend(el);
+      fx.run(stage, el, [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: ms });
+    }
+    this.#pos = before;
+    this.#last = last ? { from: last.from, to: last.to, kind: 'good' } : null;
+    this.#restoreMarks();
+    this.#positionChanged();
+  }
+
+  /**
+   * Leans the whole board back a little, or stands it up again: a class, and
+   * a transition of its `transform`. It is the board as a thing in the room,
+   * not the effect of a move: `stop()` leaves it as it is, and whoever leant
+   * the board stands it up.
+   */
+  lean(on: boolean): void {
+    this.host.style.setProperty('--lean', `${amp(12)}deg`);
+    this.host.classList.toggle('cb-leant', on && !motion.calm);
+  }
 
   /**
    * Plays a legal move with the effect of its kind. Resolves when the effect
@@ -718,7 +802,8 @@ export class Board {
 
     // 2. Everything below is presentation and may be cut short at any await.
     // The moves that leave the board: never on a small one.
-    const cut: Cut | null = this.mini ? null : (options.flight ?? (kind === 'brilliant' || kind === 'mate' ? 'full' : kind === 'great' ? 'short' : null));
+    // A small board flies only when it is asked to: it has no effects of its own.
+    const cut: Cut | null = options.flight ?? (this.mini ? null : kind === 'brilliant' || kind === 'mate' ? 'full' : kind === 'great' ? 'short' : null);
     if (cut) this.impact = impactTime(piece.role, cutAt(cut, motion.force), kind === 'mate');
     victim?.el.classList.add('cb-ghost');
     this.#place(mover.el, plan.dest);
@@ -768,7 +853,7 @@ export class Board {
       // A piece that was carried to its square leaves from there. A pawn that promotes flies as a pawn.
       const path = { from: dropped ? to : from, to, origin: from, dest: plan.dest, victim: plan.capture === undefined ? undefined : this.cellOf(plan.capture) };
       if (kind === 'mate') await this.#mated(cut, piece, mover, victim, path, alive);
-      else await this.#fly(cut, kind, piece, mover, victim, path, alive);
+      else await this.#fly(cut, kind, piece, mover, victim, path, alive, options.tint);
       return;
     }
 
@@ -962,9 +1047,9 @@ export class Board {
   }
 
   /** What the square a piece lands on shows: its colour, a flash, a ring that widens, and the pieces around that start. */
-  #hit(cell: Cell, dest: Square, kind: MoveKind, weight: number, ...still: HTMLElement[]): void {
+  #hit(cell: Cell, dest: Square, kind: MoveKind, weight: number, tint: MoveKind | undefined, ...still: HTMLElement[]): void {
     const stage = this.#stage;
-    const color = kindColor(kind);
+    const color = kindColor(tint ?? kind);
     if (this.#last) this.#markMove(this.#last.from, dest, kind);
     // White over a piece would wash it out: the mate has its ring and its line.
     if (kind !== 'mate') fx.flash(stage, cell, color, amp(0.9), 520);
@@ -1001,6 +1086,7 @@ export class Board {
     victim: PieceNode | undefined,
     path: { from: Cell; to: Cell; origin: Cell; dest: Square; victim: Cell | undefined },
     alive: () => boolean,
+    tint?: MoveKind,
   ): Promise<void> {
     const stage = this.#stage;
     const frame = this.#frame();
@@ -1029,7 +1115,7 @@ export class Board {
     victim?.el.remove();
     playSound('slam');
     if (victim) playSound('cap');
-    this.#hit(path.to, path.dest, kind, f.weight, mover.el);
+    this.#hit(path.to, path.dest, kind, f.weight, tint, mover.el);
     if (kind === 'blunder') fx.crack(stage, path.to);
     await fx.wait(30);
     if (!alive()) return;
@@ -1128,7 +1214,7 @@ export class Board {
     if (!alive()) return;
     victim?.el.remove();
     playSound('slam');
-    this.#hit(path.to, path.dest, 'mate', m.weight, mover.el, king.el);
+    this.#hit(path.to, path.dest, 'mate', m.weight, undefined, mover.el, king.el);
     for (const checker of checkers) fx.line(stage, checker, kingCell, kindColor('mate'), 560);
     this.#markCheck(true);
     await fx.wait(30);

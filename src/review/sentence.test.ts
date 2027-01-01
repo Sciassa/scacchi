@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import recorded from '../demo/sample/games.json';
 import { readGame } from './game';
 import { consequenceOf, pending, piecesInWords, swingAlong } from './material';
+import { betterTitle } from './why';
 import { betterAt, errorsCount, evalAfter, judgmentAt, standBefore, verdictAt } from './reading';
 import { betweenColours, change, describeMove, gift, openingInWords, praiseSentence, sentenceFor, signed, standing, stays, wordsFor } from './sentence';
 
@@ -154,9 +155,12 @@ describe('the sentence for an error', () => {
           // 1. The label, and whose move it was.
           expect(sentence.label).toBe(mine ? LABEL[judgment.severity] : `${LABEL[judgment.severity]} dell’avversario`);
 
-          // 2. The move is the best move of Lichess for the position before.
-          const said = (mine ? /Meglio (\S+)\.$/ : /La migliore era (\S+)\.$/).exec(sentence.text)![1]!;
+          // 2. The better move is the best move of Lichess for the position before. It has a place of its
+          //    own beside the board (`betterTitle`): the sentence does not say it a second time.
+          const said = (mine ? /^Meglio \d+(?:\. |…)(\S+)$/ : /^Per lui era meglio \d+(?:\. |…)(\S+)$/).exec(betterTitle(judgment, game.me))![1]!;
           expect(bare(english(said))).toBe(bare(makeSan(pos, parseUci(entry.best!)!)));
+          expect(bare(english(sentence.facts.best))).toBe(bare(english(said)));
+          expect(sentence.text).not.toMatch(/Meglio|La migliore era/);
 
           // 3. Every value is the evaluation of Lichess seen from my side, and the words are those of its size.
           const before = called(ply === 0 ? { eval: 15 } : raw.analysis[ply - 1]!, sign);
@@ -196,15 +200,18 @@ describe('the sentence for an error', () => {
   });
 
   it('reads as its player asked', () => {
-    const judgment = { ply: 20, color: 'black' as const, severity: 'blunder' as const, lost: 40, san: 'Qd7', best: 'c8f5', bestSan: 'Bf5', line: ['Bf5'], by: 'Lichess' as const, before: { cp: -350 }, after: { cp: 220 } };
-    expect(sentenceFor(judgment, 'black').text).toBe('Eri in netto vantaggio (+3,5). Ora è in vantaggio l’avversario (−2,2). Meglio Af5.');
-    expect(sentenceFor(judgment, 'white').text).toBe('L’avversario ha sbagliato: ora sei in vantaggio (+2,2). La migliore era Af5.');
-    expect(sentenceFor(judgment, 'black', { loses: 'una torre' }).text).toBe('Eri in netto vantaggio (+3,5). Ora è in vantaggio l’avversario (−2,2). Così perdi una torre. Meglio Af5.');
+    const judgment = { ply: 21, color: 'black' as const, severity: 'blunder' as const, lost: 40, san: 'Qd7', best: 'c8f5', bestSan: 'Bf5', line: ['Bf5'], by: 'Lichess' as const, before: { cp: -350 }, after: { cp: 220 } };
+    expect(sentenceFor(judgment, 'black').text).toBe('Eri in netto vantaggio (+3,5). Ora è in vantaggio l’avversario (−2,2).');
+    expect(sentenceFor(judgment, 'white').text).toBe('L’avversario ha sbagliato: ora sei in vantaggio (+2,2).');
+    expect(sentenceFor(judgment, 'black', { loses: 'una torre' }).text).toBe('Eri in netto vantaggio (+3,5). Ora è in vantaggio l’avversario (−2,2). Così perdi una torre.');
     expect(sentenceFor(judgment, 'white', { loses: 'una torre' }).why).toBe('Così perde una torre.');
-    expect(sentenceFor(judgment, 'black', { gains: 'un cavallo' }).instead).toBe('Meglio Af5: vinceva un cavallo.');
+    // The better move is the title beside the board, with its number.
+    expect(betterTitle(judgment, 'black')).toBe('Meglio 11…Af5');
+    expect(betterTitle(judgment, 'white')).toBe('Per lui era meglio 11…Af5');
+    expect(betterTitle({ ...judgment, ply: 52, color: 'white' }, 'white')).toBe('Meglio 27. Af5');
     // «Così» is said once.
     const deeper = { ...judgment, color: 'white' as const, before: { cp: -380 }, after: { cp: -620 } };
-    expect(sentenceFor(deeper, 'white', { loses: 'una torre' }).text).toBe('Eri già in netto svantaggio (−3,8). Così lo diventi di più (−6,2). Perdi una torre. Meglio Af5.');
+    expect(sentenceFor(deeper, 'white', { loses: 'una torre' }).text).toBe('Eri già in netto svantaggio (−3,8). Così lo diventi di più (−6,2). Perdi una torre.');
   });
 
   it('covers every pair of standings', () => {

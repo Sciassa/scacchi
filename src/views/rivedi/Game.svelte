@@ -1,9 +1,14 @@
 <script lang="ts">
   /*
-   * One game, looked at again. On the left what the analysis says of the
-   * move on the board, in words; in the middle the board; on the right a
-   * second board that plays the line of the analysis; below, as wide as the
-   * window, the whole game on one line.
+   * One game, looked at again. Each place answers one question. On the left,
+   * what happened: what the analysis says of the move on the board, in words.
+   * In the middle, what it costs: the board, which acts out the answer to an
+   * error and then goes back to the move. On the right, what was there to
+   * play: a second board with the better move. Below, as wide as the window,
+   * the whole game on one line.
+   *
+   * A game opens on its last position and goes back by itself to the moment
+   * it turned (`review/why.ts`), once in a visit.
    *
    * The analysis is the one of Lichess when it has made one, and otherwise
    * the one Stockfish makes in this browser: it starts by itself, and the
@@ -37,6 +42,7 @@
   import { sanLine, wholeGame } from '../../engine/record';
   import type { Found } from '../../engine/uci';
   import { whyNot } from '../../lichess/why';
+  import { fade } from 'svelte/transition';
   import { fetchGame, gameById } from '../../review/archive.svelte';
   import { judgeAttempt, type Attempt } from '../../review/find';
   import { mySide, opponentOf, timeLabel, type Entry, type Praise, type StoredGame } from '../../review/game';
@@ -45,6 +51,8 @@
   import { arrange, asideOf, ASIDE_MOVES, asksFor, knownFirst, type Aside, type Looked } from '../../review/beside';
   import { praiseSentence, sentenceFor, SEVERITY_LABEL, signedEval, standing, stays, wordsFor } from '../../review/sentence';
   import { exerciseOf, summaryOf } from '../../review/summary';
+  import { hasActed, hasRewound, markActed, markRewound } from '../../review/visit';
+  import { betterTitle, insteadLine, REWIND_MS, rewindTimes, rewindTo, sceneOf } from '../../review/why';
   import { clockText, thinkText, timelineOf, valueAt } from '../../review/timeline';
   import { phaseErrors, puzzlesDone, wordOf } from '../../train/phases.svelte';
   import { errorsOf } from '../../train/run.svelte';
@@ -96,6 +104,8 @@
         base = found;
         load = 'ready';
         ply = start !== undefined && Number.isInteger(start) ? Math.max(-1, Math.min(found.sans.length - 1, start - 1)) : -1;
+        openSummary(found);
+        if (ply >= 0) arrive(ply, false);
         // No analysis yet: the engine starts at once, here. Nothing to press, nowhere to go. A game
         // Lichess analysed keeps its judgments: the engine only looks for the labels Lichess has not.
         if (needsEngine(found)) analyse(found);
@@ -205,14 +215,23 @@
   const analysing = $derived(base !== null && needsAnalysis(base) && !whole && work !== undefined && (work.stage === 'first' || (work.stage === 'waiting' && allowed('engine'))));
 
   /* ---------- the game, read ---------- */
+  /**
+   * The moves as positions. They change only when the moves do: the game is a
+   * new object every time the engine has something more to say, and the board
+   * must not be put back on its position, cutting what it is showing, for that.
+   */
+  const played = $derived(game ? `${game.id} ${game.sans.join(' ')}` : '');
   const steps = $derived.by((): Step[] => {
-    if (!game) return [];
+    void played;
+    const sans = untrack(() => game?.sans);
+    if (!sans) return [];
     try {
-      return replay(game.sans);
+      return replay(sans);
     } catch {
       return [];
     }
   });
+  const side = $derived(game?.me);
   const last = $derived(steps.length - 1);
   /** The moves that were the only legal ones: nothing else is said of them. */
   const forced = $derived(forcedMoves(steps));
@@ -255,55 +274,347 @@
     const board = stage.board;
     if (!board) return;
     stopLight();
-    const step = steps[at];
-    const shown = kindAt(at);
+    // The summary is not a position of its own: the board stands where the game ended, or where it turned.
+    const on = at < 0 ? shownAt : at;
+    const step = steps[on];
+    const shown = kindAt(on);
     if (!step) {
       board.setPosition(INITIAL_FEN);
       showLight({ type: 'ambient' });
       return;
     }
     board.setPosition(step.fen, step.move, shown);
-    showLight(loud(shown) ? { type: 'judgement', kind: shown, level: 'rest' } : { type: 'ambient' });
+    // An error of the opponent the game was won on: the room is green, as when the game went back to it.
+    if (at < 0 && aim && !aim.mine && on === aim.ply) showLight({ type: 'lead', mine: true });
+    else showLight(loud(shown) ? { type: 'judgement', kind: shown, level: 'rest' } : { type: 'ambient' });
   }
 
   /** `quick`: a key is being held down, and the moves go by without an effect each. */
   function go(target: number, keepPlaying = false, quick = false): void {
     if (!game) return;
     if (!keepPlaying) stopPlay();
+    endRewind(false);
+    stopScene();
+    peek = null;
     find = null;
     trial = null;
     const from = ply;
     const next = Math.max(-1, Math.min(last, target));
+    // Back before the first move by hand: the summary, over the starting position.
+    if (next < 0 && from >= 0) shownAt = -1;
     ply = next;
     remember('rivedi', id, ...(next >= 0 ? [next + 1] : []));
     const board = stage.board;
     const step = steps[next];
+    // From the summary the first move is played from the starting position, whatever the board was showing.
+    if (board && step && !quick && from < 0 && next === 0) board.setPosition(INITIAL_FEN);
     // One move forward from what the board shows is played, with its effect; anything else is shown at once.
-    if (board && step && !quick && next === from + 1 && board.fen === step.fenBefore) {
+    const plays = board !== undefined && step !== undefined && !quick && next === from + 1 && board.fen === step.fenBefore;
+    if (board && step && plays) {
       stopLight();
       const shown = kindAt(next);
       void board.play(step.move, shown);
       if (loud(shown)) stopLight = playLight(lightCues(shown, motion.calm, 'judgement', board.impact));
       else showLight({ type: 'ambient' });
     } else place(next);
+    arrive(next, plays);
   }
 
   // The board is taken when the game is read, and given back in order when the screen is left.
   $effect(() => {
     const board = stage.board;
-    const current = game;
-    if (!board || !current) return;
+    const me = side;
+    if (!board || !me) return;
     void steps;
     untrack(() => {
       board.host.setAttribute('aria-label', 'Scacchiera della partita');
-      board.setOrientation(current.me);
+      board.setOrientation(me);
       place(ply);
     });
     return () => {
       stopLight();
       stopPlay();
+      endRewind(false);
+      stopScene();
     };
   });
+  // The move on the board is judged while it is looked at (the engine got there): its mark follows.
+  let marked: { at: number; kind: MoveKind } = { at: -2, kind: 'good' };
+  $effect(() => {
+    const now = { at: ply, kind };
+    untrack(() => {
+      if (now.at >= 0 && now.at === marked.at && now.kind !== marked.kind && centre === 'quiet' && peek === null && !find && !trial && !playing) place(now.at);
+      marked = now;
+    });
+  });
+
+  /* ---------- the summary: the game goes back to where it turned ---------- */
+  /**
+   * The move the board shows while the summary is open: the last one and,
+   * once the game has gone back, the one it turned on. -1 is the starting position.
+   */
+  let shownAt = $state(-1);
+  /** Where the game turned: my first moment, or the heaviest error of the opponent. Null: nowhere, or nobody knows yet. */
+  let aim = $state.raw<{ ply: number; mine: boolean } | null>(null);
+  /**
+   * The rewind. `wait`: the last position, before anything moves. `back`: the
+   * words at the sides are gone and the moves are taken back. `fly`: the move
+   * the game turned on leaves the board and falls. `here`: «Qui.».
+   */
+  let rewind = $state<'no' | 'wait' | 'back' | 'fly' | 'here'>('no');
+  let rewindTimers: ReturnType<typeof setTimeout>[] = [];
+  const later = (ms: number, run: () => void): void => void rewindTimers.push(setTimeout(run, ms));
+  /** Before the words go, how long the last position stands; and how long the word «Qui.» does. */
+  const STANDS = 700;
+  const HERE = 1250;
+
+  /**
+   * Called when a game is read. The game goes back only when it opens on its
+   * summary and the judgments are there already: if the engine is still at
+   * work the last position stays, and nothing moves by itself when it has
+   * finished. Once in a visit; opened again, the game is found where it turned.
+   */
+  function openSummary(found: StoredGame): void {
+    endRewind(false);
+    stopScene();
+    peek = null;
+    shownAt = found.sans.length - 1;
+    aim = null;
+    if (ply >= 0 || found.sans.length === 0) return;
+    const read = withAnalysis(found);
+    const stop = wholeGame(read) ? rewindTo(read) : null;
+    if (!stop) return;
+    aim = stop;
+    if (hasRewound(found.id) || motion.calm) {
+      markRewound(found.id);
+      shownAt = stop.ply;
+      return;
+    }
+    rewind = 'wait';
+    later(STANDS, () => goBack(found.id, stop));
+  }
+
+  /** The light of who was ahead after the move at `at`: nothing under half a pawn. */
+  function leadLight(at: number): void {
+    const value = game ? seenBy(valueAt(game, at), game.me) : null;
+    const height = value ? chartHeight(value) : 0;
+    const now = value && 'mate' in value ? Math.sign(value.mate) : Math.abs(height) < 0.08 ? 0 : Math.sign(height);
+    showLight(now === 0 ? { type: 'ambient' } : { type: 'lead', mine: now > 0 });
+  }
+
+  function goBack(gameId: string, stop: { ply: number; mine: boolean }): void {
+    const board = stage.board;
+    if (!board || steps.length === 0) return endRewind(true);
+    markRewound(gameId);
+    rewind = 'back';
+    // The words go first; then the board leans back and the moves are taken back, quickly and then slower.
+    later(300, () => {
+      const from = steps.length - 1;
+      const count = from - stop.ply + 1;
+      const total = Math.min(REWIND_MS, Math.max(1500, paced(REWIND_MS)));
+      board.lean(true);
+      leadLight(from);
+      const times = rewindTimes(count, total);
+      times.forEach((at, i) =>
+        later(at, () => {
+          const on = from - i;
+          const step = steps[on]!;
+          board.back(step.fenBefore, step.move, steps[on - 1]?.move, 200);
+          shownAt = on - 1;
+          leadLight(on - 1);
+        }),
+      );
+      // The last move taken back has landed: the board straightens, and the move the game turned on leaves it.
+      later((times.at(-1) ?? 0) + 230, () => {
+        board.lean(false);
+        later(170, () => {
+          const step = steps[stop.ply]!;
+          const shown = kindAt(stop.ply);
+          if (board.fen !== step.fenBefore) board.setPosition(step.fenBefore, steps[stop.ply - 1]?.move, 'good');
+          rewind = 'fly';
+          void board.play(step.move, shown, { flight: 'full' });
+          shownAt = stop.ply;
+          const lands = board.impact;
+          stopLight();
+          if (stop.mine) stopLight = playLight(lightCues(shown, motion.calm, 'judgement', lands));
+          else later(lands, () => showLight({ type: 'lead', mine: true }));
+          later(lands, () => (rewind = 'here'));
+          later(lands + HERE, () => (rewind = 'no'));
+        });
+      });
+    });
+  }
+
+  /**
+   * Ends the rewind wherever it is: the board stands where the game turned.
+   * `show`: put the board there now; otherwise whoever ends it is about to put it elsewhere.
+   */
+  function endRewind(show: boolean): void {
+    for (const timer of rewindTimers) clearTimeout(timer);
+    rewindTimers = [];
+    if (rewind === 'no') return;
+    const begun = rewind !== 'wait';
+    const flown = rewind === 'here';
+    rewind = 'no';
+    stage.board?.lean(false);
+    // Nothing had moved yet: the last position stays, and the game will go back another time.
+    if (!begun) return;
+    if (aim) shownAt = aim.ply;
+    // Landed already: the board is there, and what is left of the effect goes on.
+    if (show && !flown) {
+      stopLight();
+      place(-1);
+    }
+  }
+  // A click or a key takes it to its end; what was pressed then does what it does.
+  $effect(() => {
+    if (rewind === 'no') return;
+    const skip = (): void => endRewind(true);
+    window.addEventListener('pointerdown', skip, true);
+    return () => window.removeEventListener('pointerdown', skip, true);
+  });
+
+  /* ---------- the middle: what an error costs, acted on the board ---------- */
+  /**
+   * `effect`: the move has just been played with its effect. `scene`: the
+   * answer to it is being acted. Meanwhile the second board waits, dimmed:
+   * never two things moving at once.
+   */
+  let centre = $state<'quiet' | 'effect' | 'scene'>('quiet');
+  /** The scene: how many moves of the answer are on the board. */
+  let scene = $state.raw<{ ply: number; on: number } | null>(null);
+  /** A move of the answer shown on the board because it was pressed. */
+  let peek = $state<number | null>(null);
+  let centreTimer: ReturnType<typeof setTimeout> | undefined;
+  let sceneTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Something was pressed since this move was reached: an answer of the engine that comes later does not start the scene. */
+  let touched = false;
+  let reached = -2;
+  /**
+   * The effect is over and the engine has not answered yet: the second board
+   * goes on waiting for a while, so that the scene and its move never move
+   * together. After that the scene is a press away.
+   */
+  let awaited = false;
+  const ANSWER_WITHIN = 2500;
+  /** How long the effect of an error takes, before the scene. */
+  const EFFECT: Readonly<Partial<Record<MoveKind, number>>> = { blunder: 1900, mistake: 1200, inacc: 700 };
+  $effect(() => {
+    const touch = (): void => {
+      touched = true;
+      // Nothing will start by itself now: the second board need not wait.
+      if (awaited) settle();
+    };
+    window.addEventListener('pointerdown', touch, true);
+    window.addEventListener('keydown', touch, true);
+    return () => {
+      window.removeEventListener('pointerdown', touch, true);
+      window.removeEventListener('keydown', touch, true);
+    };
+  });
+
+  /** The scene starts by itself once for each error in a visit, never for an imprecision, and never with animations off. */
+  const actsAlone = (at: number): boolean =>
+    judgment !== null && judgment.ply === at && judgment.severity !== 'inacc' && !motion.calm && !playing && !find && !trial && !touched && peek === null && !hasActed(id, at);
+
+  /** The middle has nothing more to say: the second board is lit. */
+  function settle(): void {
+    clearTimeout(centreTimer);
+    awaited = false;
+    centre = 'quiet';
+  }
+
+  /** A move has been reached: `withEffect`, played with its effect. */
+  function arrive(at: number, withEffect: boolean): void {
+    settle();
+    touched = false;
+    reached = at;
+    const wait = at >= 0 ? EFFECT[kindAt(at)] : undefined;
+    if (wait === undefined || motion.calm) return;
+    centre = 'effect';
+    centreTimer = setTimeout(
+      () => {
+        if (ply !== at) return;
+        if (!actsAlone(at)) return settle();
+        if (punish) return playScene();
+        // The engine is still looking at the answer: a little longer, and then the scene is only a press away.
+        if (silent === at || !allowed('engine')) return settle();
+        awaited = true;
+        centreTimer = setTimeout(settle, ANSWER_WITHIN);
+      },
+      withEffect ? wait : 380,
+    );
+  }
+
+  function stopScene(): void {
+    clearTimeout(sceneTimer);
+    scene = null;
+    settle();
+  }
+
+  /**
+   * Acts the answer to the error on the board: each move leaves the board a
+   * little and falls on its square, in the colour of the error, when what it
+   * costs can be counted; otherwise two moves, moved as any move. Then the
+   * pieces go home. The move the screen is on never changes.
+   */
+  function playScene(): void {
+    const board = stage.board;
+    const acted = punish;
+    const at = ply;
+    const step = steps[at];
+    if (!board || !acted || !step) return;
+    stopPlay();
+    stopScene();
+    stopLight();
+    peek = null;
+    markActed(id, at);
+    place(at);
+    centre = 'scene';
+    scene = { ply: at, on: 0 };
+    const tint = kindAt(at);
+    const alive = (): boolean => scene?.ply === at && ply === at;
+    const home = (left: number): void => {
+      if (!alive()) return;
+      if (left === 0) {
+        place(at);
+        return stopScene();
+      }
+      const move = acted.steps[left - 1]!;
+      board.back(move.fenBefore, move.move, left >= 2 ? acted.steps[left - 2]!.move : step.move, 240);
+      sceneTimer = setTimeout(() => home(left - 1), left === 1 ? 260 : 150);
+    };
+    const next = (k: number): void => {
+      if (!alive()) return;
+      const move = acted.steps[k];
+      if (!move) {
+        // Everything has been shown: it stands a moment, then the pieces go home.
+        scene = { ply: at, on: 0 };
+        return home(acted.steps.length);
+      }
+      void board.play(move.move, 'good', acted.certain ? { flight: 'low', tint } : {});
+      scene = { ply: at, on: k + 1 };
+      sceneTimer = setTimeout(() => next(k + 1), acted.certain && board.impact > 0 ? board.impact + unhurried(650) : unhurried(1000));
+    };
+    sceneTimer = setTimeout(() => next(0), 420);
+  }
+
+  /** A move of the answer, pressed: its position on the board, until it is pressed again. */
+  function showPeek(k: number): void {
+    const board = stage.board;
+    const move = punish?.steps[k];
+    if (!board || !move) return;
+    stopPlay();
+    stopScene();
+    stopLight();
+    if (peek === k) {
+      peek = null;
+      return place(ply);
+    }
+    peek = k;
+    board.setPosition(move.fen, move.move, 'good');
+    showLight({ type: 'ambient' });
+  }
 
   /* ---------- playing the game by itself ---------- */
   let playing = $state(false);
@@ -350,7 +661,9 @@
     const board = stage.board;
     if (!board || !judgment) return;
     stopPlay();
+    stopScene();
     stopLight();
+    peek = null;
     trial = null;
     asked++;
     find = { ply, outcome: null, revealed: false };
@@ -444,7 +757,10 @@
     const board = stage.board;
     if (!board || !game) return;
     stopPlay();
+    endRewind(false);
+    stopScene();
     stopLight();
+    peek = null;
     find = null;
     const fen = steps[ply]?.fen ?? INITIAL_FEN;
     const over = overAt(fen);
@@ -500,7 +816,6 @@
   $effect(() => () => clearTimeout(againTimer));
 
   /* ---------- the second board ---------- */
-  let tour = $state(0);
   /** How the other side answers the judged move on the board, according to the engine. */
   let reply = $state.raw<{ ply: number; sans: readonly string[] } | null>(null);
   /** The move for which the engine was asked and did not answer. */
@@ -613,8 +928,8 @@
       const at = find.ply;
       if (find.outcome === 'better' && find.answer && !find.revealed) list = [{ id: 'answer', name: 'Come risponde Stockfish', fen: find.answer.fen, ply: at + 1, sans: find.answer.sans }];
     } else if (judgment && step && game) {
-      list = [{ id: 'best', name: 'Cosa giocare', by: judgment.by, fen: step.fenBefore, ply, sans: judgment.line }];
-      if (reply?.ply === ply) list.push({ id: 'reply', name: myMove ? 'Come ti punisce' : 'Come punirla', by: 'Stockfish', fen: step.fen, ply: ply + 1, sans: reply.sans });
+      // Beside an error: the better move and its line, nothing else. What the error costs is acted in the middle.
+      list = [{ id: 'best', name: betterTitle(judgment, game.me), by: judgment.by, fen: step.fenBefore, ply, sans: judgment.line }];
     } else if (beside?.ply === ply) {
       list = beside.list.map((aside) => ({ ...aside }));
     }
@@ -637,6 +952,33 @@
     return consequenceOf(step.fenBefore, step.san, reply.sans, judgment.line, judgment.color, (game.sans[ply - 1] ?? '').includes('x'));
   });
   const sentence = $derived(judgment && game ? sentenceFor(judgment, game.me, consequence) : null);
+  /**
+   * What is acted in the middle: the engine's answer to the error, as far as
+   * what it costs is counted (`sceneOf`). Its moves stand under the sentence.
+   */
+  const punish = $derived.by(() => {
+    const step = steps[ply];
+    if (!judgment || !step || reply?.ply !== ply || find || trial) return null;
+    const acted = sceneOf(step.fenBefore, step.san, step.fen, reply.sans, judgment.color, consequence.loses !== undefined);
+    return acted.steps.length > 0 ? acted : null;
+  });
+  // The answer of the engine came while it was awaited: the scene starts. And if the engine says it has none, nobody waits.
+  $effect(() => {
+    const ready = punish !== null;
+    const none = silent === ply;
+    const at = ply;
+    untrack(() => {
+      if (!awaited || reached !== at) return;
+      if (ready && actsAlone(at)) playScene();
+      else if (none) settle();
+    });
+  });
+  /** The better move, as the title of the right side, and the one line under it. */
+  const better = $derived.by(() => {
+    const step = steps[ply];
+    if (!judgment || !game || !step || find || trial) return undefined;
+    return { title: betterTitle(judgment, game.me), note: insteadLine(judgment, game.me, step.fenBefore, reply?.ply === ply ? reply.sans : [], (game.sans[ply - 1] ?? '').includes('x')) };
+  });
   /** What is said of a move that is not an error. */
   const words = $derived.by((): string => {
     if (!game || ply < 0 || judgment) return '';
@@ -658,8 +1000,8 @@
           ? ''
           : told === 'best'
             ? ' La prima scelta è quella di Stockfish.'
-            : reply?.ply === ply
-              ? ` «${myMove ? 'Come ti punisce' : 'Come punirla'}» è di Stockfish.`
+            : punish
+              ? ' Il seguito è di Stockfish.'
               : '';
     // The lines beside a move that is no error are asked to the engine here: said, whoever analysed the game.
     const lines = beside?.ply === ply ? beside.list.filter((aside) => aside.by === 'Stockfish').length : 0;
@@ -672,7 +1014,7 @@
     const spent = timeSpent(game, ply);
     const left = clockAfter(game, ply);
     if (spent !== null && left !== null) list.push(`Pensata ${thinkText(spent)}, restavano ${clockText(left)}`);
-    if (silent === ply && judgment) list.push(`Stockfish non risponde: «${myMove ? 'Come ti punisce' : 'Come punirla'}» adesso non c’è.`);
+    if (silent === ply && judgment) list.push('Stockfish non risponde: il seguito adesso non c’è.');
     return list;
   });
   /** Who is ahead on material in the position shown, in words: counted on the pieces, as in the game. */
@@ -724,6 +1066,21 @@
 
   function onkeydown(e: KeyboardEvent): void {
     if (!game || document.querySelector('dialog[open]')) return;
+    // Any key takes the rewind to its end, and does nothing else; before anything has moved it only calls it off.
+    if (rewind !== 'no') {
+      if (['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) return;
+      const begun = rewind !== 'wait';
+      endRewind(true);
+      if (begun) {
+        if (navKey(e)) e.preventDefault();
+        return;
+      }
+    }
+    if (peek !== null && e.key === 'Escape') return showPeek(peek);
+    if (scene && e.key === 'Escape') {
+      stopScene();
+      return place(ply);
+    }
     if (find) {
       if (e.key === 'Escape') go(find.ply);
       return;
@@ -740,7 +1097,22 @@
 
 <svelte:window {onkeydown} />
 
-<section class="zone left review" aria-label="La mossa" data-review={id} data-ply={ply} data-ready={load === 'ready'} in:zoneIn out:zoneOut>
+<section
+  class={['zone left review', { hush: rewind === 'back' || rewind === 'fly' || rewind === 'here', word: rewind === 'here' }]}
+  aria-label="La mossa"
+  data-review={id}
+  data-ply={ply}
+  data-ready={load === 'ready'}
+  data-rewind={rewind}
+  data-shown={shownAt}
+  data-centre={centre}
+  in:zoneIn
+  out:zoneOut
+>
+  {#if rewind === 'here' && aim}
+    <!-- The move the game turned on has just fallen on its square. -->
+    <p class="here wide" role="status" transition:fade={{ duration: 240 }}><span aria-hidden="true">Qui.</span><span class="sr-only">Qui: {label(aim.ply)}.</span></p>
+  {/if}
   <a class="quiet back" href={hrefFor('rivedi')}><Icon name="arrow-left" />Partite</a>
 
   {#if load === 'missing'}
@@ -843,6 +1215,14 @@
         </p>
         {#if sentence}
           <p class="say" data-verdict={told}>{sentence.text}</p>
+          {#if punish}
+            <!-- The answer that is acted on the board: each move lights up as it is played, and shows its position when pressed. -->
+            <div class="punish narrow" role="group" aria-label={myMove ? 'Come vieni punito, secondo Stockfish' : 'Come si punisce, secondo Stockfish'}>
+              {#each punish.steps as move, k (k)}
+                <button type="button" class={{ on: scene?.on === k + 1 || peek === k }} aria-pressed={peek === k} title="Mostra questa posizione sulla scacchiera" onclick={() => showPeek(k)}>{moveNumber(ply + 2 + k)}{toItalian(move.san)}</button>
+              {/each}
+            </div>
+          {/if}
         {:else if words}
           <p class={['say', { best: told === 'best' }]} data-verdict={told}>{#if told === 'best'}<KindGlyph kind="best" />{/if}<span>{words}</span></p>
         {/if}
@@ -896,7 +1276,7 @@
           {#if judgment || allowed('engine')}
             <div class="more">
               {#if judgment && myMove}<button type="button" class="quiet" data-help="find" aria-describedby="help-find" onclick={startFind}><Icon name="crosshair" />Trova la mossa</button>{/if}
-              {#if judgment}<button type="button" class="quiet" data-help="why" aria-describedby="help-why" onclick={() => tour++}><Icon name="eye" />Mostrami perché</button>{/if}
+              {#if judgment}<button type="button" class="quiet" data-help="why" aria-describedby="help-why" disabled={!punish} onclick={playScene}><Icon name="eye" />Rivedi il perché</button>{/if}
               {#if praise}<button type="button" class="quiet" data-help="again" aria-describedby="help-again" onclick={again}><Icon name="arrow-counter-clockwise" />Rivedila</button>{/if}
               {#if allowed('engine')}<button type="button" class="quiet" data-help="trial" aria-describedby="help-trial" onclick={startTrial}><Icon name="hand-pointing" />Prova qui</button>{/if}
             </div>
@@ -910,7 +1290,7 @@
           -->
           <p class="help soft">
             {#if judgment && myMove}<span id="help-find" data-for="find">Torna a prima dell'errore e cerca tu la mossa giusta.</span>{/if}
-            {#if judgment}<span id="help-why" data-for="why">Accanto: cosa andava giocato, poi come vieni punito.</span>{/if}
+            {#if judgment}<span id="help-why" data-for="why">{myMove ? 'Rifà sulla scacchiera come vieni punito, mossa per mossa.' : 'Rifà sulla scacchiera come si punisce, mossa per mossa.'}</span>{/if}
             {#if praise}<span id="help-again" data-for="again">Rigioca la mossa sulla scacchiera, con il suo effetto.</span>{/if}
             {#if allowed('engine')}<span id="help-trial" data-for="trial">Muovi liberamente: Stockfish valuta ogni posizione.</span>{/if}
           </p>
@@ -924,10 +1304,10 @@
   {/if}
 </section>
 
-<section class="zone right review" aria-label="Il seguito" in:zoneIn out:zoneOut>
+<section class={['zone right review', { hush: rewind === 'back' || rewind === 'fly' || rewind === 'here' }]} aria-label={judgment ? 'Cosa c’era da giocare' : 'Il seguito'} in:zoneIn out:zoneOut>
   {#if game && load === 'ready'}
     {#if segments.length > 0}
-      <Line {segments} orientation={game.me} {tour} />
+      <Line {segments} orientation={game.me} {better} waits={centre !== 'quiet'} />
     {:else if trial}
       <p class="soft hidden-line">{trial.over ? 'La partita qui è finita.' : 'Qui compare la linea di Stockfish per ogni posizione che provi.'}</p>
     {:else if find && !(solved || find.revealed)}
@@ -1013,7 +1393,7 @@
 
 <div class="strip" in:zoneIn out:zoneOut>
   {#if game && line && load === 'ready'}
-    <Timeline {line} {ply} {label} onpick={(at) => go(at)} veiled={find !== null && !(solved || find.revealed)} waiting={analysing} />
+    <Timeline {line} ply={ply >= 0 ? ply : shownAt} {label} onpick={(at) => go(at)} veiled={find !== null && !(solved || find.revealed)} waiting={analysing} />
   {/if}
 </div>
 
@@ -1034,6 +1414,59 @@
   .zone.left.review {
     gap: var(--s3);
   }
+  /* While the game goes back the words at the sides are gone: only the board and the line of the game speak. */
+  .review > :global(*) {
+    transition: opacity 300ms ease-out;
+  }
+  .review.hush > :global(*:not(.here)) {
+    opacity: 0;
+    /* What cannot be seen cannot be pressed by mistake: a click only ends the rewind. The main action still answers. */
+    pointer-events: none;
+  }
+  .review.hush :global(.main) {
+    pointer-events: auto;
+  }
+  /* «Qui.»: one word, as large as the zone allows, where the eye already is. */
+  .here {
+    position: absolute;
+    top: 50%;
+    left: clamp(0.7rem, var(--room) * 0.07, 2rem);
+    margin: 0;
+    transform: translateY(-58%);
+    font-size: min(38cqw, 42cqh, 12.5rem);
+    font-weight: 820;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  /* The board comes towards the eye while its move falls: the word stays in front of it. */
+  .review.word {
+    z-index: 6;
+  }
+  /* The answer to the error, small under the sentence: its moves light up while they are acted. */
+  .punish {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.2rem;
+    margin: -0.2rem -0.5rem 0;
+    font-size: 1.12rem;
+  }
+  .punish button {
+    min-height: 2.2rem;
+    padding: 0 0.5rem;
+    border-radius: 0.5rem;
+    color: var(--soft);
+    font-weight: 540;
+  }
+  .punish button:hover {
+    color: var(--ink);
+  }
+  .punish button.on {
+    color: var(--ink);
+    font-weight: 780;
+  }
+
   .back {
     align-self: flex-start;
     margin-top: -0.6rem;
@@ -1446,6 +1879,13 @@
     }
     .spare {
       display: none;
+    }
+    /* The moves of the answer keep their width for the finger, and give their height. */
+    .punish {
+      margin-block: -0.4rem;
+    }
+    .punish button {
+      min-height: 1.7rem;
     }
     .by {
       font-size: 0.875rem;

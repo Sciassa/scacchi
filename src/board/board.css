@@ -7,6 +7,16 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/*
+ * The whole board leant back a little (`Board.lean`), while a game is rewound: a transition
+ * of its transform, which the moves played meanwhile do not touch.
+ */
+.cb:not(.cb-mini) {
+  transition: transform 320ms cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.cb.cb-leant {
+  transform: perspective(1600px) rotateX(var(--lean, 12deg)) scale(0.97);
+}
 .cb-live-input,
 .cb-live-input .cb-pc {
   touch-action: none;

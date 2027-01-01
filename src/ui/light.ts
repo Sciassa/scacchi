@@ -21,7 +21,9 @@ export type Scene =
   /** Nothing: the time columns, or a moment of darkness before an impact. */
   | { readonly type: 'dark' }
   /** The colour of a judgement. `flash` is the brief peak of an effect. */
-  | { readonly type: 'judgement'; readonly kind: MoveKind; readonly level: 'rest' | 'flash' };
+  | { readonly type: 'judgement'; readonly kind: MoveKind; readonly level: 'rest' | 'flash' }
+  /** Who was ahead, while a finished game is rewound: green when it was me, red when it was the opponent. */
+  | { readonly type: 'lead'; readonly mine: boolean };
 
 /**
  * Fair play, enforced here and not left to each screen: while a live game is
@@ -104,6 +106,9 @@ export const KIND_LIGHT: Readonly<Partial<Record<MoveKind, string>>> = {
   mate: '#ffffff',
 };
 
+/** The light of who was ahead: the green and the red the app has already (`--tb-win`, `--tb-loss`). */
+export const LEAD_LIGHT = { mine: '#7fcf8a', theirs: '#cf4046' } as const;
+
 /** What the two lamps are asked to do: a colour (a CSS value) and an opacity. */
 export interface Lamp {
   readonly color: string;
@@ -117,6 +122,10 @@ export interface Lamp {
  */
 export function lampFor(scene: Scene, boardGlow: number, force = 1): Lamp {
   if (scene.type === 'dark') return { color: 'var(--board-dark)', opacity: 0 };
+  if (scene.type === 'lead') {
+    const tone = scene.mine ? LEAD_LIGHT.mine : LEAD_LIGHT.theirs;
+    return { color: tone, opacity: maxGlow(tone, SOFT, 0.34) };
+  }
   const hex = scene.type === 'judgement' ? KIND_LIGHT[scene.kind] : undefined;
   if (scene.type === 'ambient' || !hex) return { color: 'var(--board-dark)', opacity: boardGlow };
   const rest = maxGlow(hex, SOFT, 0.34);

@@ -82,7 +82,7 @@ Menu verticale a sinistra: **Gioca, Rivedi, Allenati, Aperture, Osserva, Aspetto
 - **Partita intera su una riga** (21:9): vantaggio, momenti e tempo pensato per ogni mossa, su tutta la larghezza.
 - Giudizi: dai **punti di probabilità di vittoria persi** (fino a 2 Ottima, 5 Buona, 10 Imprecisione, 20 Errore, oltre Errore grave), sulle valutazioni di Lichess se ha analizzato la partita, altrimenti di Stockfish. In più Scacco matto, Da manuale (finché la posizione ha un nome tra le aperture) e «Era l'unica mossa possibile». Nessuna mossa resta senza spiegazione; «Come si decide?» spiega la tabella.
 - **Etichette positive**, che Lichess non ha e che dà Stockfish, anche nelle partite analizzate da Lichess: La migliore (detta accanto alla mossa, senza interrompere), Grande mossa, e **Geniale, raro**, con la sua animazione completa. Le regole, contate e con test, stanno nella skill `analisi`.
-- Dopo un errore la seconda scacchiera mostra **«Cosa giocare»** e **«Come ti punisce»**. **«Prova qui»**: da ogni posizione sposto i pezzi e la valutazione di Stockfish si aggiorna; un gesto solo per tornare alla partita.
+- Rivedi si apre sull'ultima posizione e la partita torna indietro da sola fino al primo momento: «Qui.». Dopo un errore ogni posto risponde a una domanda: a sinistra cos'è successo, al centro la scacchiera recita cosa mi costa, a destra cosa dovevo giocare (**«Meglio 27. Af5»**, con la sua scacchiera). **«Prova qui»**: da ogni posizione sposto i pezzi e la valutazione di Stockfish si aggiorna; un gesto solo per tornare alla partita.
 - Una frase per ogni mossa, tutta ricavata dai dati e sempre dal mio lato: «Eri in netto vantaggio (+3,5). Ora è in vantaggio l'avversario (−2,2). Meglio Af5.»
 - **Trova la mossa**: torno a prima dell'errore e la cerco, con la linea nascosta. Una mossa diversa la guarda il motore: entro 2 punti dalla migliore «Va bene anche questa», altrimenti «C'è di meglio» con la risposta avversaria.
 
@@ -212,7 +212,7 @@ Lavora una fase alla volta, su un branch, con commit piccoli. Alla fine di ogni 
 | **4. Aperture** | Le tue aperture, percorso, Esplora, studio delle linee, tre vie | Trovo un'apertura, la studio fino in fondo e vedo a che mossa mi stacco dai maestri |
 | **5. Osserva e corrispondenza** | Parete delle partite, scrivania per corrispondenza (rimandata: dopo la prova della partita dal vivo con un account vero) | Trenta partite si muovono insieme senza scatti |
 | **6. Unione** | Il cerchio gioco, rivedo, mi alleno, rigioco; ricerca; i miei dati | Si percorre senza mai cercare un pulsante |
-| **7. Motore** | Stockfish nel browser a partita finita: giudizi dai punti di probabilità persi, etichette positive, «Va bene anche questa», «Come ti punisce», «Prova qui», partite vecchie in sottofondo | Finisco una partita, premo «Rivedi» e l'analisi è lì; durante una partita il motore non esiste |
+| **7. Motore** | Stockfish nel browser a partita finita: giudizi dai punti di probabilità persi, etichette positive, «Va bene anche questa», la scena di un errore, «Prova qui», partite vecchie in sottofondo | Finisco una partita, premo «Rivedi» e l'analisi è lì; durante una partita il motore non esiste |
 
 Dalla fase 2 in poi si lavora senza fermarsi: una pull request per passo, unita a `main` con la CI verde. Una sezione si accende nella barra solo quando è finita.
 

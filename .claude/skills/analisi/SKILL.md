@@ -157,18 +157,45 @@ Ogni frase deve essere vera e dimostrabile con un dato dell'analisi o con le reg
 
 Mai «sta meglio», mai «pedoni» per dire una valutazione, mai due numeri senza parole. Le mosse dell'avversario usano le stesse frasi viste da me: «L'avversario ha sbagliato: ora sei in vantaggio (+2,4).» La mossa migliore è in notazione italiana (C A T D R), e in «Buona» si nomina solo se qualcuno l'ha data.
 
-**Chi giudica** si vede sempre, in piccolo e una volta sola: «Analisi di Lichess.» o «Analisi di Stockfish, in questo browser.», più ciò che accanto è del motore («La mossa migliore è di Stockfish.», «La prima scelta è quella di Stockfish.», «"Come ti punisce" è di Stockfish.»). Nel riepilogo: «Secondo l'analisi di …».
+**Chi giudica** si vede sempre, in piccolo e una volta sola: «Analisi di Lichess.» o «Analisi di Stockfish, in questo browser.», più ciò che accanto è del motore («La mossa migliore è di Stockfish.», «La prima scelta è quella di Stockfish.», «Il seguito è di Stockfish.»). Nel riepilogo: «Secondo l'analisi di …».
 
 ### Il perché, quando è un fatto
 
 Una conseguenza sola, ricavata dalla linea di risposta del motore (`consequenceOf` in `src/review/material.ts`):
 - «Così perdi la torre», «un cavallo per un pedone»: solo se, seguendo la linea fino a una posizione senza catture in sospeso, il materiale cambia davvero di almeno un punto rispetto a prima della mossa. Si usano gli scambi veri (`exchange`), non la prima cattura. Valori 1, 3, 3, 5, 9;
 - «Permetti matto in N»: lo dice già la valutazione;
-- per la mossa migliore: «Meglio Af5: vinceva un pezzo», con lo stesso controllo.
+- per la mossa migliore, a destra: «L'alfiere è salvo e resti a +3,5.» (`insteadLine`), con lo stesso controllo.
 
 Se il conto non è netto, la frase non c'è (per esempio subito dopo una cattura, a scambio in corso). Meglio niente che una spiegazione sbagliata. **Niente piani o intenzioni**: mai «per attaccare», «perché minaccia», «indebolisce».
 
-**«Mostrami perché»** fa scorrere sulla seconda scacchiera due linee: **«Cosa giocare»** (la `variation` di Lichess, o la linea di Stockfish, dalla posizione prima dell'errore) e **«Come ti punisce»** (la risposta migliore dell'avversario dalla posizione dopo l'errore: sempre di Stockfish, presa dall'analisi in corso o chiesta per quella sola posizione). Per un errore dell'avversario la seconda si chiama «Come punirla». Sotto la scacchiera piccola si descrive solo ciò che accade davvero in quelle mosse, ricavato dalle regole: «l'avversario prende il cavallo», «scacco», «matto in 3», «promuove».
+## Ogni posto risponde a una domanda sola
+
+Su un errore la schermata dice tre cose, una per posto, e **nessuna due volte**.
+
+**A sinistra: cos'è successo.** Il giudizio, la mossa, la frase («Eri in netto vantaggio (+3,5). Ora è in vantaggio l'avversario (−2,2). Così perdi un alfiere per un pedone.»). La mossa migliore **non** sta nella frase: sta a destra. Sotto, piccole, le mosse che puniscono («27…hxg6  28. Dxg6+»): si accendono mentre la scena va, e un clic mostra quella posizione sulla scacchiera grande (un altro clic, o Esc, riporta alla mossa).
+
+**Al centro: cosa mi costa.** La scacchiera grande recita ciò che accade (`sceneOf` in `src/review/why.ts`, con test): la risposta del motore (`reply`) finché la conseguenza di `consequenceOf` è compiuta, al massimo quattro semimosse (`SCENE_MAX`), con un volo basso e il colpo del colore del giudizio; poi i pezzi tornano dov'erano. Se il materiale non cambia in modo certo: solo le prime due semimosse (`SCENE_PLAIN`), con il movimento normale, senza voli e senza frasi in più. La posizione «vera» non cambia mai: indirizzo, linea della partita e mossa restano quelli.
+- Prima l'effetto dell'errore, poi la scena. Parte da sola **una volta per mossa** nella visita (`review/visit.ts`), solo per Errore ed Errore grave: un'imprecisione recita solo con il pulsante.
+- Se la risposta di Stockfish non c'è ancora la destra la aspetta al massimo 2,5 secondi (`ANSWER_WITHIN`); se arriva dopo, o se intanto ho toccato qualcosa, la scena non parte: c'è il pulsante.
+- **«Rivedi il perché»** rifà la scena; Esc o una mossa la fermano e rimettono la posizione vera.
+- Per un errore dell'avversario la scena è come lo punisco io.
+
+**A destra: cosa dovevo giocare.** Titolo **«Meglio 27. Af5»** (`betterTitle`; per l'avversario «Per lui era meglio 11…Af5»), sotto una riga ricavata dagli stessi fatti (`insteadLine`: «L'alfiere è salvo e resti a +3,5.»; se nulla è certo solo il valore, «Resti a −0,8.»). Poi la seconda scacchiera con la mossa giusta già giocata, i comandi e le mosse della linea (la `variation` di Lichess, o la linea di Stockfish).
+- Mentre il centro recita la destra è attenuata e ferma. Finita la scena si accende e **allora** la mossa giusta si gioca, una volta, con un volo basso. **Mai due cose in movimento insieme.** Senza scena è accesa subito.
+- A 21:9 la scacchiera prende l'altezza che c'è (circa 600 px a 2560×1080) e le mosse stanno in colonna alla sua destra; a 16:9 è larga quanto la colonna, con comandi e mosse sotto. In una finestra bassa cede la scacchiera, poi le mosse scorrono: i comandi restano sempre in vista.
+
+Negli altri momenti la destra resta com'è: le fasi nel riepilogo, le linee accanto a una mossa buona o Geniale, coperta in «Trova la mossa», Stockfish in «Prova qui».
+
+## La partita che torna indietro
+
+Rivedi si apre sull'**ultima posizione**. Se i giudizi ci sono già, dopo un momento i testi ai lati sfumano e la partita si riavvolge: i pezzi tornano indietro una mossa dopo l'altra (`Board.back`), la scacchiera un po' inclinata (`Board.lean`), il cursore che corre sulla linea della partita, la luce verde quando ero avanti io e rossa quando lo era l'avversario (`lead` in `ui/light.ts`). Si ferma sulla posizione **prima** del primo momento (`rewindTo`: lo stesso di «Primo momento»), la mossa vola e cade, e a sinistra compare, in grande, **«Qui.»**. Poi tornano i testi del riepilogo e la scacchiera resta su quella mossa.
+
+- Il riavvolgimento dura al massimo 2,4 secondi (`REWIND_MS`; `rewindTimes` rallenta verso la fine), circa 6 in tutto.
+- Un clic o un tasto saltano alla fine; «Primo momento» funziona anche durante. Un tasto premuto prima che qualcosa si muova lo annulla e fa ciò che fa.
+- Una volta sola per partita nella visita: riaprendola si trova lo stato finale.
+- Solo se i giudizi ci sono già quando apro. Se Stockfish sta ancora lavorando resta la posizione finale, e quando finisce **non si muove niente da solo**.
+- Nessun mio errore: si ferma sull'errore più pesante dell'avversario, con la luce verde. Nemmeno quello: resta la posizione finale.
+- Con l'indirizzo di una mossa precisa, o con le animazioni spente: nessun riavvolgimento.
 
 ## Trova la mossa
 
@@ -186,7 +213,7 @@ Da ogni posizione di Rivedi «Prova qui» libera i pezzi, per tutti e due: a ogn
 
 ## Accanto a una mossa che non è un errore
 
-Su una mossa giudicata la zona a destra ha «Cosa giocare» e «Come ti punisce». Su tutte le altre **non c'è il riepilogo della partita** (quello sta solo sulla prima schermata): ci sono le linee di quella mossa, sulla seconda scacchiera, con gli stessi comandi. Le regole stanno in `src/review/beside.ts`, con test.
+Su un errore la zona a destra dice che cosa c'era da giocare (vedi sopra). Su tutte le altre **non c'è il riepilogo della partita** (quello sta solo sulla prima schermata): ci sono le linee di quella mossa, sulla seconda scacchiera, con gli stessi comandi. Le regole stanno in `src/review/beside.ts`, con test.
 
 | Mossa | Linee, in quest'ordine |
 |---|---|
@@ -207,7 +234,7 @@ Su una mossa giudicata la zona a destra ha «Cosa giocare» e «Come ti punisce�
 
 ## La schermata
 
-Sinistra: il giudizio in grande (o la sola frase, per Ottima, Buona, Da manuale, Unica mossa), la mossa, la frase, il tempo pensato, chi giudica e «Come si decide?». Centro: la scacchiera con una barra del vantaggio sottile sul bordo. Destra: nel riepilogo le fasi, su una mossa la seconda scacchiera che gioca la linea, con le mosse cliccabili sotto. Sotto, a tutta larghezza: la partita su una riga, con vantaggio, giudizi e tempo pensato per ogni mossa. La luce prende il colore del giudizio (`ui/moveLight.ts`).
+Sinistra: il giudizio in grande (o la sola frase, per Ottima, Buona, Da manuale, Unica mossa), la mossa, la frase, il tempo pensato, chi giudica e «Come si decide?». Centro: la scacchiera con una barra del vantaggio sottile sul bordo. Destra: nel riepilogo le fasi; su un errore la mossa migliore, con la sua scacchiera e la sua linea; su ogni altra mossa la seconda scacchiera che gioca le sue linee, con le mosse cliccabili sotto. Sotto, a tutta larghezza: la partita su una riga, con vantaggio, giudizi e tempo pensato per ogni mossa. La luce prende il colore del giudizio (`ui/moveLight.ts`).
 
 **Tutto si legge dal mio lato:** sulla linea della partita io sto sopra e l'avversario sotto («In vantaggio tu», «In vantaggio l'avversario»), e la barra accanto alla scacchiera fa lo stesso. La riga «Vantaggio del Bianco: da … a …» non esiste più.
 

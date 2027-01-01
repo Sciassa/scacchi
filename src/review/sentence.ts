@@ -191,9 +191,7 @@ export interface Sentence {
   readonly change: string;
   /** "Così perdi una torre." ("Perdi una torre." after a sentence that says «così» already), when it can be counted; empty otherwise. */
   readonly why: string;
-  /** "Meglio Af5." for a move of the player, "La migliore era Af5." for one of the opponent. */
-  readonly instead: string;
-  /** All of it, as one paragraph. */
+  /** All of it, as one paragraph. The better move is not part of it: it has a place of its own, beside (`betterTitle`). */
   readonly text: string;
   /** What the sentence states, for whoever wants to check it against the data. */
   readonly facts: { readonly before: Standing | null; readonly after: Standing | null; readonly best: string };
@@ -210,9 +208,7 @@ export function sentenceFor(judgment: Judgment, me: Color, consequence: Conseque
   // «Così lo diventi di più (−6,2). Così perdi una torre.» would say «così» twice: the second time the fact stands alone.
   const loses = consequence.loses ? `${mine ? 'perdi' : 'perde'} ${consequence.loses}.` : '';
   const why = !loses ? '' : changed.includes('Così ') ? loses[0]!.toUpperCase() + loses.slice(1) : `Così ${loses}`;
-  const won = !why && consequence.gains ? `: vinceva ${consequence.gains}` : '';
-  const instead = mine ? `Meglio ${best}${won}.` : `La migliore era ${best}${won}.`;
-  return { label, change: changed, why, instead, text: [changed, why, instead].filter(Boolean).join(' '), facts: { before, after, best } };
+  return { label, change: changed, why, text: [changed, why].filter(Boolean).join(' '), facts: { before, after, best } };
 }
 
 /** "la Difesa Alekhine", "il Gambetto di Donna", "l’Apertura Inglese": a family with its article, or as it is when its first word is not known. */

@@ -51,5 +51,5 @@ Un controllo intero non supera mai la mezz'ora. In locale si esegue ciò che si 
 - I test della skill `fair-play` passano, compreso il gruppo «Fair play» di `e2e/motore.mjs`: durante una partita nessun worker del motore e nessuna richiesta dei suoi file.
 - `npm run verify` passa: comprende `tools/engine-check.mjs` (un solo motore in due edizioni, i suoi quattro file solo nella build e mai nella repo, fuori dal codice dell'app, creato in un solo punto).
 - Se hai toccato `src/engine/`: `EDITION=full node e2e/motore.mjs` ripete tutta la serie del motore con l'edizione completa, e `npm run test:engine` (motore vero, tutte e due le edizioni, circa mezz'ora) conferma l'accordo con Lichess, rilegge Morphy ed elenca Geniali e Grandi mosse di venti partite d'esempio. **Leggi quell'elenco**: se i Geniali crescono o uno non lo è, la regola è peggiorata.
-- Le etichette positive in Rivedi, «Va bene anche questa», «Come ti punisce», «Prova qui» e le partite vecchie hanno i loro gruppi in `e2e/motore.mjs`, con il motore vero.
+- Le etichette positive in Rivedi, «Va bene anche questa», la scena di un errore al centro con la mossa migliore a destra, «Prova qui» e le partite vecchie hanno i loro gruppi in `e2e/motore.mjs`, con il motore vero.
 - Crediti e licenze aggiornati.
