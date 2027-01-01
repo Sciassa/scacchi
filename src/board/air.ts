@@ -126,6 +126,14 @@ function shown(times: readonly number[], ms: number, on: (i: number) => boolean)
   return frames;
 }
 
+/**
+ * The same step for what holds several things in depth: an opacity there would press them flat,
+ * so what is hidden is made nothing instead, and one animation does for all it holds.
+ */
+function held(times: readonly number[], ms: number, on: (i: number) => boolean): Keyframe[] {
+  return shown(times, ms, on).map((frame) => ({ offset: frame.offset ?? null, transform: frame.opacity ? 'none' : 'scale(0)' }));
+}
+
 /** How many layers the thickness is made of. */
 const LAYERS = 4;
 /**
@@ -250,9 +258,14 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): H
 
 /** Starts an animation of the flight: all of them are cancelled together when it ends. */
 type Go = (el: Element, keyframes: Keyframe[]) => void;
+/**
+ * A picture of a piece for this flight: the one kept ready if nothing else is showing it, a copy otherwise.
+ * Dozens of them go up with a piece, and copying each cost more than everything else at take-off.
+ */
+type Lend = (picture: HTMLCanvasElement) => HTMLCanvasElement;
 
 /** What one piece in the air is made of. */
-function build(go: Go, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: number): HTMLElement {
+function build(go: Go, lend: Lend, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: number): HTMLElement {
   const { ms, times, view } = spec;
   const solid = solidNow(paintedUrl(body.code), body.code[0] === 'w');
   const lift = el('div', body.plain ? 'cb-lift cb-hit' : 'cb-lift');
@@ -272,17 +285,18 @@ function build(go: Go, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: 
   if (solid) {
     const rig = el('div', 'cb-rig');
     const slab = el('div', 'cb-slab');
+    const ribs = el('div', 'cb-band');
     for (const x of ribsOf(solid, half)) {
-      const rib = copyOf(solid.section(x));
+      const rib = lend(solid.section(x));
       rib.className = 'cb-rib';
       rib.style.width = `${r(THICK)}cqw`;
       rib.style.left = `calc(50% - ${r(THICK / 2)}cqw)`;
       rib.style.transform = `translateX(${r((x - 0.5) * fill * BOX)}cqw) rotateY(90deg)`;
-      slab.append(rib);
-      // Across the piece, they are seen only when it is well turned. Each on its own:
-      // an opacity that changes on what holds them would press them flat.
-      go(rib, shown(times, ms, (i) => turned[i]! > RIBS_FROM));
+      ribs.append(rib);
     }
+    // Across the piece, they are seen only when it is well turned: all of them together.
+    slab.append(ribs);
+    go(ribs, held(times, ms, (i) => turned[i]! > RIBS_FROM));
     rig.append(slab);
     lift.append(rig);
     go(rig, viewFrames);
@@ -294,17 +308,25 @@ function build(go: Go, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: 
   if (solid) {
     // The thickness: the outline again, layer behind layer, from the back of the piece to just behind its face.
     // Turned, each is as much wider as it takes to reach the next: the edge is one surface, not steps.
+    // Those of one range of angles are shown and hidden together.
+    const bands = new Map<number, HTMLElement>();
     for (const { depth, tone, from, to, by } of layersOf(half)) {
+      let band = bands.get(from);
+      if (!band) {
+        band = el('div', 'cb-band');
+        bands.set(from, band);
+        slab.append(band);
+        go(band, held(times, ms, (i) => turned[i]! >= from && turned[i]! < to));
+      }
       const { canvas, pad } = solid.spread(tone, by);
-      const layer = copyOf(canvas);
+      const layer = lend(canvas);
       layer.className = 'cb-layer';
       if (pad) {
         layer.style.left = `${r(((1 - fill) / 2 - (fill * pad) / SIDE) * 100)}%`;
         layer.style.width = `${r(fill * (1 + (2 * pad) / SIDE) * 100)}%`;
       }
       layer.style.transform = `translateZ(${r((depth * THICK) / 2)}cqw)`;
-      slab.append(layer);
-      go(layer, shown(times, ms, (i) => turned[i]! >= from && turned[i]! < to));
+      band.append(layer);
     }
   }
   const face = el('b', `cb-pc cb-bare ${body.code}`);
@@ -313,13 +335,13 @@ function build(go: Go, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: 
   const turns = body.poses.some((p) => Math.abs(p.yaw) > 1);
   if (solid && !body.plain && turns) {
     // The face darkens as it turns away, and the light crosses it as it turns back.
-    const dark = copyOf(solid.dark);
+    const dark = lend(solid.dark);
     dark.className = 'cb-layer cb-dim';
     dark.style.transform = `translateZ(${r(THICK / 2 + 0.02)}cqw)`;
     slab.append(dark);
     go(dark, sampled(times, ms, (i) => ({ opacity: r((1 - Math.abs(Math.cos((body.poses[i]!.yaw * Math.PI) / 180))) * 0.42) })));
     if (spare < 2) {
-      const gloss = copyOf(solid.gloss);
+      const gloss = lend(solid.gloss);
       gloss.className = 'cb-layer cb-gloss';
       gloss.style.transform = `translateZ(${r(THICK / 2 + 0.04)}cqw)`;
       slab.append(gloss);
@@ -344,7 +366,7 @@ function glint(pose: Pose): number {
 }
 
 /** The two shadows of a piece in the air, on the board. */
-function shadows(go: Go, spec: Takeoff, body: Body, fill: number): HTMLElement[] {
+function shadows(go: Go, lend: Lend, spec: Takeoff, body: Body, fill: number): HTMLElement[] {
   const casts = body.casts;
   if (!casts) return [];
   const { ms, times } = spec;
@@ -357,7 +379,7 @@ function shadows(go: Go, spec: Takeoff, body: Body, fill: number): HTMLElement[]
   go(near, sampled(times, ms, (i) => ({ opacity: r(casts[i]!.near) })));
   const solid = solidNow(paintedUrl(body.code), body.code[0] === 'w');
   if (!solid) return [near];
-  const far = copyOf(solid.far);
+  const far = lend(solid.far);
   far.className = 'cb-far';
   // As wide as the picture it was blurred from, with the room the blur needs, around the same square.
   const side = FAR_ROOM * fill * U;
@@ -458,6 +480,13 @@ export function takeOff(stage: fx.Stage, pieces: HTMLElement, spec: Takeoff): Ai
   const viewFrames = sampled(times, ms, (i) => ({ transform: viewCss(view[i]!) }));
   const fill = pieceFill(stage);
   const lean = Math.min(1, Math.max(...view.map((v) => v.pitch)) / 24);
+  const lent = new Set<HTMLCanvasElement>();
+  const lend: Lend = (picture) => {
+    if (picture.isConnected || lent.has(picture)) return copyOf(picture);
+    lent.add(picture);
+    picture.removeAttribute('style');
+    return picture;
+  };
 
   const air = el('div', 'cb-air');
   air.style.setProperty('--box', `${BOX}cqw`);
@@ -485,8 +514,8 @@ export function takeOff(stage: fx.Stage, pieces: HTMLElement, spec: Takeoff): Ai
   }
 
   const bodies = spec.bodies.map((body) => {
-    plane.append(...shadows(go, spec, body, fill));
-    return build(go, spec, body, viewFrames, fill);
+    plane.append(...shadows(go, lend, spec, body, fill));
+    return build(go, lend, spec, body, viewFrames, fill);
   });
   air.append(...bodies);
   const landed = el('div', 'cb-rig cb-landed');
@@ -511,6 +540,8 @@ export function takeOff(stage: fx.Stage, pieces: HTMLElement, spec: Takeoff): Ai
       pieces.append(...landed.children);
       air.remove();
       for (const animation of started) animation.cancel();
+      // What was lent is kept for the next flight, and holds on to nothing of this one.
+      for (const picture of lent) picture.remove();
       stage.host.classList.remove('cb-aloft');
       // An effect that shook the board while a flight was starting left it on a layer of its own: nothing moves it now.
       if (!fx.isAnimating(stage, stage.tilt)) stage.tilt.style.willChange = '';

@@ -52,6 +52,8 @@ Un solo modulo decide cosa è permesso: `play/assistance.svelte.ts`, con `allowe
 
 Le case di arrivo del pezzo toccato, l'ultima mossa, lo scacco, i pezzi catturati, i tempi, la lista delle mosse. E gli effetti di cattura, scacco, arrocco, promozione e matto.
 
+Il matto è l'unico momento in cui un pezzo vola in partita (skill `animazioni`): parte solo quando la posizione **è** matto, cioè a partita finita secondo le regole, e non dice nulla che la scacchiera non dica già. La mossa è partita verso Lichess prima che il pezzo si stacchi; risultato e pulsanti compaiono subito e un clic o un tasto porta l'effetto alla fine. Nessun'altra mossa in partita vola o prende un colore di giudizio.
+
 Non si può mostrare: giudizi sulle mosse, valutazione, pezzi minacciati o indifesi, nome dell'apertura con le statistiche, avvisi del tipo "attenzione".
 
 **Il profilo di un giocatore** (il mio, o l'avversario: il nome in partita è un pulsante) si può aprire anche in partita. È l'unico scopo che `assistance` lascia sempre aperto (`profile`): tre letture di dati pubblici dell'account (`/api/user/{nome}`, `/api/user/{nome}/rating-history`, `/api/crosstable/{io}/{nome}`), gli stessi che Lichess mostra accanto alla partita. Non portano mai una posizione o una mossa e non dicono nulla di come giocare; non si aggiunge mai lì ciò che parla di scacchi (le aperture che uno gioca, le sue partite, i suoi errori). Una mossa non le aspetta: prende la coda alla lettura in volo. Lo prova `e2e/partita.mjs` («The page of a player»). Uno scopo nuovo da lasciare aperto in partita si aggiunge solo se regge a questa stessa domanda: dice qualcosa della posizione? Se sì, no.

@@ -1041,7 +1041,8 @@ await group('It stays fluid while the engine works', async () => {
   console.log(`      Geniale with the engine at rest: ${JSON.stringify(rest)}`);
   console.log(`      the flight was made lighter by ${await lightened(page)} (0: whole)`);
   check('Geniale at rest: the frames keep coming', rest.p95 <= 34, JSON.stringify(rest));
-  check('Geniale: nothing of the flight is left on the board', (await page.locator('.stage .cb-air, .stage .cb.cb-aloft').count()) === 0);
+  // The board is flat again 0.9 s after the landing: the measure ends about there.
+  check('Geniale: nothing of the flight is left on the board', await settles(async () => (await page.locator('.stage .cb-air, .stage .cb.cb-aloft').count()) === 0, 3000));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 

@@ -455,8 +455,15 @@
   transform-style: preserve-3d;
   will-change: transform;
 }
-.cb-slab > * {
+.cb-slab > *,
+.cb-band > * {
   will-change: transform;
+}
+/* What is shown and hidden together: the layers of one range of angles, the cross-sections. */
+.cb-band {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
 }
 .cb-slab > .cb-pc {
   inset: 0;

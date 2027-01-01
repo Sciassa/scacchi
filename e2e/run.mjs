@@ -476,7 +476,7 @@ try {
 
   /* ---------- effects ---------- */
   // What a flight is made of: none of it may outlive the flight.
-  const AIR = ['air', 'lift', 'rig', 'slab', 'rib', 'layer', 'haze', 'rim', 'near', 'far', 'ring-out', 'glow', 'landed', 'dim', 'gloss'].map((name) => `.stage .cb-${name}`).join(', ');
+  const AIR = ['air', 'lift', 'rig', 'slab', 'rib', 'layer', 'band', 'haze', 'rim', 'near', 'far', 'ring-out', 'glow', 'landed', 'dim', 'gloss'].map((name) => `.stage .cb-${name}`).join(', ');
   const leftInAir = () => page.evaluate((air) => [...document.querySelectorAll(air)].map((el) => el.className).join(' | '), AIR);
   // After 10. Nxb5 five pieces have been captured.
   check('preview shows the demo position', (await readPieces(page)).length === 27);
