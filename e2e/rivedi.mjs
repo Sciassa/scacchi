@@ -572,6 +572,36 @@ await group('Rivedi in the demo, without an account', async () => {
   await context.close();
 });
 
+await group('The name of an opening in the list is never cut, even beside a date with its year', async () => {
+  // The second of January: every game but the two most recent is of another year, and its date says so.
+  for (const [width, height] of [[1366, 768], [1745, 859], [2560, 1080], [1280, 720], [390, 844]]) {
+    const { page, context } = await openPage(browser, { viewport: { width, height } });
+    await page.clock.install({ time: new Date('2031-01-02T10:00:00') });
+    await page.goto(`${BASE}?demo#/rivedi`);
+    await settles(async () => (await rows(page).count()) > 5, 8000);
+    const seen = await page.evaluate(() => {
+      const list = [...document.querySelectorAll('.rows .row')];
+      const cut = [];
+      let twoLines = 0;
+      for (const row of list) {
+        const open = row.querySelector('.open');
+        const box = open.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(open);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (lines.size > 1) twoLines++;
+        const outside = [...range.getClientRects()].some((r) => r.right > box.right + 1 || r.bottom > box.bottom + 1);
+        if (outside || open.scrollWidth > open.clientWidth + 1 || open.scrollHeight > open.clientHeight + 1 || box.bottom > row.getBoundingClientRect().bottom + 1) cut.push(open.textContent.trim());
+      }
+      return { rows: list.length, withYear: list.filter((row) => /\b20\d\d\b/.test(row.querySelector('.meta').textContent)).length, twoLines, cut };
+    });
+    check(`${width}x${height}: the dates carry the year`, seen.withYear > 5, JSON.stringify(seen));
+    check(`${width}x${height}: every opening is read whole`, seen.cut.length === 0, seen.cut.join(' | '));
+    if (width === 1366) check('1366x768: a long name goes on a second line', seen.twoLines > 0, JSON.stringify(seen));
+    await context.close();
+  }
+});
+
 await group('No text is covered in Rivedi, at any size', async () => {
   const { page, seen, context } = await openPage(browser, { reducedMotion: 'reduce' });
   await page.goto(`${BASE}?demo#/rivedi`);
