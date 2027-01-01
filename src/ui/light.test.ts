@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LABELLED_KINDS } from '../board/kinds';
 import { BOARD_THEMES } from '../store/prefs';
 import { blend, contrast } from './color';
-import { allowedScene, AMBER, AMBER_TEXT, FLOOR, glowFor, GRAIN, grained, INK, isLow, KIND_LIGHT, lampFor, lowGlow, maxGlow, SOFT } from './light';
+import { allowedScene, AMBER, AMBER_TEXT, FLOOR, glowFor, GRAIN, grained, INK, isLow, KIND_LIGHT, lampFor, LEAD_LIGHT, lowGlow, maxGlow, SOFT } from './light';
 import grain from './grain.png?inline';
 import tokens from './tokens.css?raw';
 
@@ -17,6 +17,8 @@ describe('fair play', () => {
       }
     }
     expect(allowedScene({ type: 'ambient' }, true)).toEqual({ type: 'dark' });
+    // Who is ahead is an evaluation: never during a game.
+    for (const mine of [true, false]) expect(allowedScene({ type: 'lead', mine }, true)).toEqual({ type: 'dark' });
   });
 
   it('shows it when no live game is on', () => {
@@ -166,6 +168,14 @@ describe('the grain over the light', () => {
       const flash = lampFor({ type: 'judgement', kind, level: 'flash' }, 0.3);
       expect(contrast(grained(blend(FLOOR, rest.color, rest.opacity)), SOFT), kind).toBeGreaterThanOrEqual(4.5);
       expect(contrast(grained(blend(FLOOR, flash.color, flash.opacity)), INK), kind).toBeGreaterThanOrEqual(4.5);
+    }
+    // Who was ahead, while a game is rewound: the tokens of the app, and secondary text still reads on them.
+    expect(LEAD_LIGHT.mine).toBe(token('tb-win'));
+    expect(LEAD_LIGHT.theirs).toBe(token('tb-loss'));
+    for (const mine of [true, false]) {
+      const lamp = lampFor({ type: 'lead', mine }, 0.3);
+      expect(lamp.opacity).toBeGreaterThan(0.05);
+      expect(contrast(grained(blend(FLOOR, lamp.color, lamp.opacity)), SOFT), String(mine)).toBeGreaterThanOrEqual(4.5);
     }
     const low = lowGlow();
     expect(contrast(grained(blend(FLOOR, AMBER, low.active)), INK)).toBeGreaterThanOrEqual(4.5);

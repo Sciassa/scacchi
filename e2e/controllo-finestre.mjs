@@ -151,12 +151,15 @@ async function calm(page, most = 4000) {
       const moving = document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).length;
       // Una zona che esce resta nel documento finché quella che entra non l'ha sostituita: due insieme non è una schermata ferma.
       const leaving = ['left', 'right'].filter((side) => document.querySelectorAll(`.zone.${side}`).length > 1).length;
-      return `${moving + leaving}:${document.body.innerText.length}:${document.querySelectorAll('*').length}`;
+      // In Rivedi la partita che torna indietro da sola e la scena al centro hanno pause tra una mossa e l'altra: finché durano, la schermata non è ferma.
+      const acting = document.querySelectorAll('[data-rewind]:not([data-rewind="no"]), [data-centre]:not([data-centre="quiet"])').length;
+      return `${moving + leaving + acting}:${document.body.innerText.length}:${document.querySelectorAll('*').length}:${acting}`;
     });
   const until = Date.now() + most;
   let last = '';
   await sleep(350);
-  while (Date.now() < until) {
+  // Una scena di Rivedi dura fino a otto secondi: la si lascia finire.
+  while (Date.now() < until || (last.endsWith(':1') && Date.now() < until + 9000)) {
     const now = await state();
     if (now === last && now.startsWith('0:')) return;
     last = now;
@@ -267,9 +270,9 @@ scene('finestre', async () => {
   await context.close();
 });
 
-/** Rivedi oltre la mossa: «Trova la mossa», «Mostrami perché» e «Prova qui». */
+/** Rivedi oltre la mossa: «Trova la mossa», «Rivedi il perché» e «Prova qui». */
 scene('rivedi-', async () => {
-  for (const [name, button] of [['rivedi-trova', 'Trova la mossa'], ['rivedi-perche', 'Mostrami perché'], ['rivedi-prova', 'Prova qui']]) {
+  for (const [name, button] of [['rivedi-trova', 'Trova la mossa'], ['rivedi-perche', 'Rivedi il perché'], ['rivedi-prova', 'Prova qui']]) {
     const { page, context } = await openPage(browser, { viewport: FIRST });
     await page.goto(`${app.base}?demo#/rivedi/demo0002/53`);
     await calm(page, 6000);

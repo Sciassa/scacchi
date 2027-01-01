@@ -5,7 +5,7 @@
    * The main board of the app is never one of these.
    */
   import type { Color, NormalMove } from 'chessops/types';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
 
   import { Board } from '../board/Board';
 
@@ -17,9 +17,11 @@
     before?: string | undefined;
     orientation?: Color;
     label: string;
+    /** The move, when it is played, leaves the board a little and falls on its square (the low flight): for the one move that is the point of this board. */
+    flight?: boolean;
   }
 
-  let { fen, move, before, orientation = 'white', label }: Props = $props();
+  let { fen, move, before, orientation = 'white', label, flight = false }: Props = $props();
   let host: HTMLDivElement;
   let board: Board | undefined;
   let ready = $state(false);
@@ -37,7 +39,7 @@
   $effect(() => {
     if (!ready || !board) return;
     if (board.fen === fen) return;
-    if (move && before !== undefined && board.fen === before) void board.play(move, 'good');
+    if (move && before !== undefined && board.fen === before) void board.play(move, 'good', untrack(() => flight) ? { flight: 'low' } : {});
     else board.setPosition(fen, move, 'good');
   });
 </script>

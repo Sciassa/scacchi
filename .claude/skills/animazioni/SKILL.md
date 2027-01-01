@@ -128,6 +128,19 @@ Nei momenti importanti il pezzo si stacca dalla scacchiera: prende spessore, vie
 
 Durante le partite dal vivo valgono solo scacco, matto, mosse normali, cattura, arrocco e promozione, in versione breve: massimo 400 ms, tranne il matto. Nessun effetto di giudizio.
 
+### Il riavvolgimento e la scena di Rivedi
+
+Due momenti in cui la scacchiera grande si muove da sola, fatti degli stessi pezzi: mosse riprese (`Board.back`), l'inclinazione (`Board.lean`, una classe con la transizione del solo `transform`) e il volo.
+
+| Momento | Tempi |
+|---|---|
+| La partita torna indietro | l'ultima posizione resta 0,7 s; i testi sfumano in 300 ms; le mosse tornano indietro in al massimo 2,4 s (`REWIND_MS`), ogni salto 200 ms, accavallati, più radi verso la fine (`rewindTimes`); 230 ms dopo l'ultimo la scacchiera si raddrizza, 170 ms dopo la mossa del momento vola intera; all'impatto «Qui.», che resta 1,25 s. Circa 6 s in tutto |
+| La scena di un errore | dopo l'effetto dell'errore (1,9 s Errore grave, 1,2 s Errore; 380 ms se ci arrivo senza giocare la mossa); ogni semimossa con il volo basso (`low`), poi una pausa di 650 ms (`unhurried`); i pezzi tornano a casa in 240 ms l'uno |
+
+- Il ritmo scelto (`paced`) allunga o accorcia riavvolgimento e pause entro limiti: il riavvolgimento sta tra 1,5 e 2,4 s, una pausa non scende sotto la durata dell'effetto che copre.
+- **Mai due cose in movimento insieme:** mentre il centro recita, la seconda scacchiera aspetta attenuata; la sua mossa si gioca dopo.
+- Tutto si interrompe: un clic o un tasto portano il riavvolgimento alla fine, Esc o una mossa fermano la scena, e la posizione vera torna con `setPosition`. Con le animazioni spente non c'è né l'uno né l'altra: la scacchiera si trova già sul momento, e la scena resta sul pulsante, senza voli.
+
 ## Suoni
 
 Sintetizzati o brevi campioni propri. Legno per le mosse, colpo grave per l'impatto di un volo seguito da un accordo. Volume separato e suoni spenti finché l'utente non interagisce.

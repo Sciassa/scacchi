@@ -6,6 +6,7 @@
  *   npm run build && node e2e/rivedi.mjs [filter]
  */
 import { Chess } from 'chessops/chess';
+import { makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { makeSquare, parseUci } from 'chessops/util';
 
@@ -54,10 +55,26 @@ async function start(options = {}) {
   return opened;
 }
 
-/** Opens a game from its address and waits for it. */
-async function openGame(page, id, ply) {
+/** Where the rewind of a game is (`wait`, `back`, `fly`, `here`, and `no` when nothing goes back by itself), and the move its board shows. */
+const rewindOf = (page) => page.locator('.zone.left.review').getAttribute('data-rewind');
+const shownOf = (page) => page.locator('.zone.left.review').getAttribute('data-shown').then(Number);
+const rewound = (page, ms = 14_000) => settles(async () => (await rewindOf(page)) === 'no', ms);
+/** The n-th move of a game as it is written: «27. Af5», «27…Af5». */
+const numbered = (ply, san) => `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '. ' : '…'}${san}`;
+
+/**
+ * Opens a game from its address and waits for it. A game that opens on its
+ * summary goes back by itself to where it turned: a key ends that at once,
+ * as it does for a person (`{ rewind: true }` lets it go).
+ */
+async function openGame(page, id, ply, { rewind = false } = {}) {
   await page.evaluate((to) => (location.hash = to), `#/rivedi/${id}${ply === undefined ? '' : `/${ply}`}`);
-  return settles(() => review(page, id).isVisible(), 8000);
+  const open = await settles(() => review(page, id).isVisible(), 8000);
+  if (open && !rewind && (await rewindOf(page)) !== 'no') {
+    await page.keyboard.press('F9');
+    await rewound(page, 3000);
+  }
+  return open;
 }
 
 const analysedIds = () => fake.sample.games.ids.filter((id) => !fake.sample.state.unanalysed.includes(id) && raw(id).analysis);
@@ -127,6 +144,10 @@ await group('A game with the analysis of Lichess', async () => {
   const points = await page.locator('section.phase[data-phase]').evaluateAll((list) => list.map((el) => ({ good: el.querySelectorAll('.good li').length, bad: el.querySelectorAll('.bad li').length, exercises: el.querySelectorAll('[data-exercise]').length })));
   check('summary: three phases; two good points at most, three errors at most, one exercise at most', points.length === 3 && points.every((phase) => phase.good <= 2 && phase.bad <= 3 && phase.exercises <= 1), JSON.stringify(points));
   check('summary: who judges is said once, and small', (columns.match(/Secondo l’analisi di Lichess\./g) ?? []).length === 1 && !/Lichess|Stockfish/.test(summary.replace(game.opening.name, '')), columns.replace(/\n/g, ' | '));
+  // Opened from the list, with its judgments already there: it went back by itself to where it turned, and the words are back.
+  check('summary: the game went back by itself, and stopped', await rewound(page), await rewindOf(page));
+  const turnedOn = await shownOf(page);
+  check('summary: after it the words are there again, and the address is the one of the summary', (await settles(async () => Number(await page.locator('.zone.left.review .words').evaluate((el) => getComputedStyle(el).opacity)) > 0.99)) && (await plyOf(page)) === -1 && (await hash(page)) === `#/rivedi/${id}`, await hash(page));
   await page.screenshot({ path: `${SHOTS}/rivedi-riassunto.png` });
 
   // The moments: my judged moves, three at most, walked with one button.
@@ -146,6 +167,7 @@ await group('A game with the analysis of Lichess', async () => {
     await settles(async () => (await plyOf(page)) !== before);
     visited.push(await plyOf(page));
   }
+  check('moments: the game had gone back to the first of them', turnedOn === visited[0], `${turnedOn} / ${visited[0]}`);
   check('moments: three at most, each one an error of mine by the scale of the app, in the order of the game', visited.length > 0 && visited.length <= 3 && visited.every((ply) => mine(ply) && grade(ply)) && visited.every((ply, i) => i === 0 || ply > visited[i - 1]), visited.join(' '));
   const top = Math.max(...myErrors.map((error) => RANK[grade(error.ply)]));
   check('moments: the heaviest errors are among them', visited.some((ply) => RANK[grade(ply)] === top), `${visited.map(grade).join(' ')} / ${top}`);
@@ -198,7 +220,11 @@ await group('A game with the analysis of Lichess', async () => {
       judged++;
       const best = italian(entry.variation.split(' ')[0]);
       if (label !== wanted) wrong.push(`${ply}: ${label} / ${wanted} (${lost.toFixed(1)})`);
-      if (!text.includes(mine(ply) ? `Meglio ${best}` : `La migliore era ${best}`)) wrong.push(`${ply}: best ${best} not in «${text}»`);
+      // The better move is the title of the right side, and only there: the sentence says what happened.
+      const title = `${mine(ply) ? 'Meglio' : 'Per lui era meglio'} ${numbered(ply, best)}`;
+      const shownTitle = await page.locator('.zone.right.review [data-better]').innerText().catch(() => '');
+      if (shownTitle.trim() !== title) wrong.push(`${ply}: «${title}» is not the title of the right side «${shownTitle}»`);
+      if (/Meglio|La migliore era/.test(text)) wrong.push(`${ply}: the better move is said twice «${text}»`);
       if (!/Analisi di Lichess\./.test(text)) wrong.push(`${ply}: not said whose «${text}»`);
     } else if (negative) {
       // No better move from Lichess: only Stockfish can have named one, and then it is said.
@@ -216,17 +242,18 @@ await group('A game with the analysis of Lichess', async () => {
   check('animations: they ran, and touched only transform and opacity', props.size > 0 && [...props].every((prop) => prop === 'transform' || prop === 'opacity'), [...props].join(', '));
   check(`judgments: the praise of Stockfish is rare, and never on an error (${praised} seen while walking)`, praised <= 6);
 
-  // The line of Lichess plays on the second board; its moves can be clicked.
+  // The line of Lichess stands beside its board, at the right; its moves can be clicked.
   const error = myErrors[0];
   await openGame(page, id, error.ply + 1);
   check('address: the number of a move opens that move', await settles(async () => (await plyOf(page)) === error.ply), String(await plyOf(page)));
   const line = error.entry.variation.split(' ').map(italian);
-  const lineText = await settles(async () => (await page.locator('.zone.right.review .moves').innerText()).includes(line[0]));
-  const allMoves = (await page.locator('.zone.right.review .moves').innerText()).replace(/\d+[.…]+\s*/g, '').split(/\s+/).filter(Boolean);
+  const lineText = await settles(async () => (await page.locator('.zone.right.review .sheet').innerText()).includes(line[0]));
+  // A line that begins with Black has its first row half empty: the dots are not a move.
+  const allMoves = (await page.locator('.zone.right.review .sheet').innerText()).replace(/\d+[.…]+\s*/g, '').split(/\s+/).filter((move) => move && move !== '…');
   check('line: the moves written are the variation of Lichess, from its first move', lineText && allMoves.every((move, i) => move === line[i]), `${allMoves.join(' ')} / ${line.join(' ')}`);
   check('line: a second board shows it', (await page.locator('.zone.right.review .cb').count()) === 1);
-  await page.locator('.zone.right.review .moves button').nth(Math.min(2, allMoves.length - 1)).click();
-  check('line: a move of the line can be chosen', await settles(async () => (await page.locator('.zone.right.review .moves [aria-current="step"]').innerText()).includes(allMoves[Math.min(2, allMoves.length - 1)])));
+  await page.locator('.zone.right.review .sheet button').nth(Math.min(2, allMoves.length - 1)).click();
+  check('line: a move of the line can be chosen', await settles(async () => (await page.locator('.zone.right.review .sheet [aria-current="step"]').innerText()).includes(allMoves[Math.min(2, allMoves.length - 1)])));
   const facts = await words(page);
   check('move: what changed, from my side, and the time spent are there', /^(Eri|La partita era|Resti|Avevi)/m.test(facts) && /[+−]\d+,\d|pari|matto in/.test(facts) && !/Vantaggio del/.test(facts) && (!game.clocks || /Pensata/.test(facts)), facts.replace(/\n/g, ' | '));
   check('move: who judges is said once, and small', (facts.match(/Analisi di Lichess\./g) ?? []).length === 1, facts.replace(/\n/g, ' | '));
@@ -244,7 +271,7 @@ await group('A game with the analysis of Lichess', async () => {
   const helpSeen = () => page.evaluate(() => [...document.querySelectorAll('.help span')].filter((el) => getComputedStyle(el).visibility === 'visible' && Number(getComputedStyle(el).opacity) > 0.9).map((el) => el.textContent.trim()));
   const HELP = [
     ['Trova la mossa', "Torna a prima dell'errore e cerca tu la mossa giusta."],
-    ['Mostrami perché', 'Accanto: cosa andava giocato, poi come vieni punito.'],
+    ['Rivedi il perché', 'Rifà sulla scacchiera come vieni punito, mossa per mossa.'],
     ['Prova qui', 'Muovi liberamente: Stockfish valuta ogni posizione.'],
   ];
   check('help: at rest the line is empty', (await helpSeen()).length === 0, JSON.stringify(await helpSeen()));
@@ -304,7 +331,7 @@ await group('A game with the analysis of Lichess', async () => {
   check('find: the move of Lichess is «La migliore»', await settles(async () => (await page.locator('.zone.left.review .judged h2').innerText()).trim() === 'La migliore'), await words(page));
   await page.screenshot({ path: `${SHOTS}/rivedi-trovata.png` });
   await page.keyboard.press('Escape');
-  check('find: Esc goes back to the game', await settles(async () => (await page.locator('.zone.right.review .moves').count()) === 1));
+  check('find: Esc goes back to the game, with the better move at the right', await settles(async () => (await page.locator('.zone.right.review .sheet').count()) === 1 && (await page.locator('.zone.right.review [data-better]').count()) === 1));
 
   // The line of the whole game: every move can be reached from it.
   const track = page.locator('.strip .track');
@@ -388,6 +415,8 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   const columns = await beside(page);
   check('first pass over: accuracy and one sentence; the phases by Stockfish', /La tua precisione/.test(summary) && /Stockfish/.test(columns) && !/Lichess/.test((summary + columns).replace(game.opening.name, '')), `${summary} ${columns}`.replace(/\n/g, ' | '));
   check('first pass over: the main action leads to the first moment, or through the game', /momento|Scorri la partita/.test(await main(page).innerText()), await main(page).innerText());
+  // The judgments came while the game was open: nothing moves by itself, the board stays on the last position.
+  check('the judgments came while I was looking: nothing went back by itself', (await rewindOf(page)) === 'no' && (await shownOf(page)) === plies - 1, `${await rewindOf(page)} ${await shownOf(page)} / ${plies - 1}`);
   check('the line covers the whole game', (await lineEnd(page)) > 1000 * (1 - 1.6 / plies), String(await lineEnd(page)));
   const marks = await page.locator('.strip .mark').count();
   check('the judged moves are on the line', marks > 0, String(marks));
@@ -395,8 +424,8 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   // A judged move says whose judgment it is.
   if (/momento/.test(await main(page).innerText())) {
     await main(page).click();
-    check('a moment: a better move, in the name of Stockfish and never of Lichess', (await settles(async () => /Meglio [A-Za-z0-9+#=-]+[.:]/.test(await words(page)) && /Analisi di Stockfish, in questo browser\./.test(await words(page)))) && !/Lichess/.test(await words(page)), await words(page));
-    check('a moment: the second board plays the line of Stockfish', await settles(async () => (await page.locator('.zone.right.review').innerText()).includes('Cosa giocare')), await page.locator('.zone.right.review').innerText());
+    check('a moment: whose judgment it is, Stockfish and never Lichess', (await settles(async () => /Analisi di Stockfish, in questo browser\./.test(await words(page)))) && !/Lichess/.test(await words(page)) && !/Meglio/.test(await words(page)), await words(page));
+    check('a moment: the better move of Stockfish is the title of the right side, over its board', await settles(async () => /^Meglio \d+(\. |…)\S+$/.test((await page.locator('.zone.right.review [data-better]').innerText().catch(() => '')).trim()) && (await page.locator('.zone.right.review .line .cb').count()) === 1), await page.locator('.zone.right.review').innerText());
   }
 
   // The second pass and the labels end in silence, and then no engine is left. Between two passes there is
@@ -444,6 +473,8 @@ await group('Import of 300 games', async () => {
   await settles(async () => (await page.locator(`.row[data-id="${target}"]`).count()) === 1, 8000);
   await page.locator(`.row[data-id="${target}"]`).click();
   const opened = await settles(() => review(page, target).isVisible(), 6000);
+  // It may be going back to where it turned: the first key ends that, the next one moves.
+  if ((await rewindOf(page)) !== 'no') await page.keyboard.press('F9');
   await page.keyboard.press('ArrowRight');
   check('import: a game opens and moves while the others arrive', opened && (await settles(async () => (await plyOf(page)) === 0)));
   await page.keyboard.press('2');
@@ -545,6 +576,140 @@ await group('429 and no network in Rivedi', async () => {
   check('one request at a time', fake.overlaps === 0 && fake.together <= 1);
   check('no errors of the app in the console', problems(seen).length === 0, problems(seen).join(' | '));
   await context.close();
+});
+
+await group('A game opens on its last position and goes back to where it turned', async () => {
+  // In the demo, with the board in reach (`?banco`): the position it shows is read from the board itself.
+  const { page, seen, context } = await openPage(browser);
+  const fenOf = () => page.evaluate(() => window.banco.fen);
+  const temporary = () => page.evaluate(() => document.querySelectorAll('.stage .cb-air').length + document.querySelectorAll('.stage .cb.cb-leant').length + document.querySelectorAll('.zone.left.review .here').length);
+  const positions = (id) => {
+    const pos = Chess.default();
+    return raw(id)
+      .moves.split(' ')
+      .map((san) => (pos.play(parseSan(pos, san)), makeFen(pos.toSetup())));
+  };
+  const sameBoard = (a, b) => a.split(' ').slice(0, 2).join(' ') === b.split(' ').slice(0, 2).join(' ');
+  // A visit from its start: an address that differs only after the # would not load the page again.
+  const fresh = async (id, ply) => {
+    await page.goto('about:blank');
+    await page.goto(`${BASE}?demo&banco#/rivedi`);
+    await settles(async () => (await rows(page).count()) > 5, 8000);
+    await openGame(page, id, ply, { rewind: true });
+  };
+
+  const id = 'demo0002';
+  const fens = positions(id);
+  const last = fens.length - 1;
+  await fresh(id);
+  check('it opens on the last position, and for a moment nothing moves', (await rewindOf(page)) === 'wait' && (await plyOf(page)) === -1 && (await shownOf(page)) === last && sameBoard(await fenOf(), fens[last]), `${await rewindOf(page)} ${await shownOf(page)} ${await fenOf()}`);
+
+  // What happens, looked at many times a second until it is over.
+  const seenStates = [];
+  const props = new Set();
+  const began = Date.now();
+  for (let i = 0; (await rewindOf(page)) !== 'no' && Date.now() - began < 14_000; i++) {
+    const now = await page.evaluate(() => {
+      const zone = document.querySelector('.zone.left.review');
+      const opacity = (selector) => Number(getComputedStyle(document.querySelector(selector) ?? document.body).opacity);
+      return { rewind: zone.dataset.rewind, shown: Number(zone.dataset.shown), words: opacity('.zone.left.review .words'), beside: opacity('.zone.right.review > *'), here: document.querySelector('.zone.left.review .here')?.innerText.trim() ?? '', leant: document.querySelectorAll('.stage .cb.cb-leant').length, air: document.querySelectorAll('.stage .cb-air').length, cursor: document.querySelectorAll('.strip .cursor, .strip [data-cursor]').length, at: performance.now() };
+    });
+    // It may have ended between the question and this look.
+    if (now.rewind === 'no') break;
+    seenStates.push(now);
+    if (i % 6 === 0) for (const prop of await animatedProps(page)) props.add(prop);
+  }
+  const took = Date.now() - began;
+  const order = seenStates.map((state) => state.rewind).filter((state, i, all) => state !== all[i - 1]);
+  check('then: the words go, the moves are taken back, the move it turned on flies and falls, «Qui.»', order.join(' ') === 'wait back fly here' || order.join(' ') === 'back fly here', order.join(' '));
+  const back = seenStates.filter((state) => state.rewind === 'back');
+  const stop = await shownOf(page);
+  check('the moves are taken back one by one, from the last to the move before the one it turned on', back.length > 8 && back.every((state, i) => i === 0 || state.shown <= back[i - 1].shown) && back[0].shown === last && back.at(-1).shown === stop - 1, `${back[0]?.shown} … ${back.at(-1)?.shown} / ${stop}`);
+  const backFor = back.find((state) => state.shown === stop - 1).at - back.find((state) => state.shown < last).at;
+  check(`taking them back takes 2,4 seconds at most (${Math.round(backFor)} ms), and all of it about six (${took} ms)`, backFor <= 2400 + 250 && took < 9000, `${Math.round(backFor)} ${took}`);
+  check('meanwhile the words at the two sides are gone, and the board leans back', back.some((state) => state.words < 0.05 && state.beside < 0.05) && back.some((state) => state.leant === 1), JSON.stringify(back.at(-3)));
+  const fly = seenStates.filter((state) => state.rewind === 'fly');
+  check('the move it turned on leaves the board: a flight, on that move', fly.length > 0 && fly.every((state) => state.shown === stop) && fly.some((state) => state.air === 1), JSON.stringify(fly[0]));
+  const here = seenStates.filter((state) => state.rewind === 'here');
+  check('when it lands, one word at the left: «Qui.»', here.length > 0 && here.some((state) => state.here.startsWith('Qui.')) && here.every((state) => state.words < 0.5), JSON.stringify(here[0]));
+  check('only transform and opacity moved', props.size > 0 && [...props].every((prop) => prop === 'transform' || prop === 'opacity'), [...props].join(', '));
+  check('after it: the board is on that move, the summary is back, and the address has not changed', sameBoard(await fenOf(), fens[stop]) && (await plyOf(page)) === -1 && (await hash(page)) === `#/rivedi/${id}` && (await settles(async () => Number(await page.locator('.zone.left.review .words').evaluate((el) => getComputedStyle(el).opacity)) > 0.99)), `${await fenOf()} / ${fens[stop]}`);
+  check('the line of the game points at that move', (await page.locator('.strip').innerText()).includes(numbered(stop, italian(raw(id).moves.split(' ')[stop]))), (await page.locator('.strip').innerText()).replace(/\n/g, ' ').slice(-80));
+  check('nothing temporary is left', await settles(async () => (await temporary()) === 0, 4000), String(await temporary()));
+  await main(page).click();
+  check('it had stopped where «Primo momento» leads', await settles(async () => (await plyOf(page)) === stop), `${await plyOf(page)} / ${stop}`);
+
+  // Once in a visit: opened again, it is found where it turned.
+  await page.evaluate(() => (location.hash = '#/rivedi'));
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  await openGame(page, id, undefined, { rewind: true });
+  check('opened again in the same visit: nothing goes back, the board is where the game turned', (await rewindOf(page)) === 'no' && (await shownOf(page)) === stop && sameBoard(await fenOf(), fens[stop]) && (await sleep(1500), (await rewindOf(page)) === 'no'), `${await rewindOf(page)} ${await shownOf(page)}`);
+
+  // Before anything has moved a key only calls it off, and does what it does.
+  await fresh(id);
+  const early = await rewindOf(page);
+  await page.keyboard.press('ArrowRight');
+  check('a key before anything has moved: nothing goes back, and the key does what it does', early === 'wait' && (await settles(async () => (await plyOf(page)) === 0 && (await rewindOf(page)) === 'no', 1500)) && sameBoard(await fenOf(), fens[0]), `${early} ${await plyOf(page)} ${await fenOf()}`);
+
+  // A key ends it where it is.
+  const halfWay = () => settles(async () => (await rewindOf(page)) === 'back' && (await shownOf(page)) < last - 3, 6000);
+  await fresh(id);
+  check('in a new visit it goes back again', await halfWay(), await rewindOf(page));
+  await page.keyboard.press('a');
+  check('a key takes it to its end at once', (await settles(async () => (await rewindOf(page)) === 'no', 600)) && (await shownOf(page)) === stop && sameBoard(await fenOf(), fens[stop]) && (await plyOf(page)) === -1, `${await rewindOf(page)} ${await shownOf(page)}`);
+  check('and nothing temporary is left', await settles(async () => (await temporary()) === 0, 2000), String(await temporary()));
+
+  // A click does the same, and nothing that could not be seen is pressed by it.
+  await fresh(id);
+  check('(it goes back)', await halfWay(), await rewindOf(page));
+  const quiet = await page.getByRole('button', { name: 'Prova qui' }).boundingBox();
+  await page.mouse.click(quiet.x + quiet.width / 2, quiet.y + quiet.height / 2);
+  check('a click takes it to its end, and presses nothing it could not see', (await settles(async () => (await rewindOf(page)) === 'no', 600)) && (await plyOf(page)) === -1 && sameBoard(await fenOf(), fens[stop]) && (await page.locator('.words .value').count()) === 0, `${await rewindOf(page)} ${await plyOf(page)}`);
+
+  // «Primo momento» answers while the game goes back.
+  await fresh(id);
+  check('(it goes back)', await halfWay(), await rewindOf(page));
+  await main(page).click();
+  check('«Primo momento» works while it goes back', (await settles(async () => (await plyOf(page)) === stop && (await rewindOf(page)) === 'no', 1500)) && sameBoard(await fenOf(), fens[stop]), `${await plyOf(page)} ${await rewindOf(page)}`);
+  check('and the board is not left leaning', await settles(async () => (await temporary()) === 0, 2000), String(await temporary()));
+
+  // The address of a move: that move, and nothing goes back.
+  await fresh(id, 12);
+  check('with the address of a move nothing goes back', (await rewindOf(page)) === 'no' && (await plyOf(page)) === 11 && (await sleep(1200), (await rewindOf(page)) === 'no') && sameBoard(await fenOf(), fens[11]), `${await rewindOf(page)} ${await plyOf(page)}`);
+  await page.keyboard.press('Home');
+  check('back before the first move by hand: the summary over the starting position', (await settles(async () => (await plyOf(page)) === -1)) && (await shownOf(page)) === -1 && (await fenOf()).startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w'), await fenOf());
+  await page.keyboard.press('ArrowRight');
+  check('and from there the first move is played', (await settles(async () => (await plyOf(page)) === 0)) && sameBoard(await fenOf(), fens[0]), await fenOf());
+
+  // Left while it goes back: the screen fades for a moment before it is gone, and in that moment
+  // nothing of it moves the board any more. The list finds its own board, upright.
+  await page.goto('about:blank');
+  await page.goto(`${BASE}?demo&banco#/rivedi`);
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  await sleep(600);
+  const listed = await fenOf();
+  for (const state of ['back', 'fly']) {
+    await page.goto('about:blank');
+    await page.goto(`${BASE}?demo&banco#/rivedi`);
+    await settles(async () => (await rows(page).count()) > 5, 8000);
+    await openGame(page, id, undefined, { rewind: true });
+    await settles(async () => (await rewindOf(page)) === state, 8000);
+    if (state === 'back') await settles(async () => (await shownOf(page)) < last - 3, 3000);
+    const during = await rewindOf(page);
+    await page.evaluate(() => (location.hash = '#/rivedi'));
+    await settles(async () => (await rows(page).count()) > 5 && (await review(page, id).count()) === 0, 4000);
+    await sleep(1200);
+    check(`left while the game goes back (${state}): the list has its own board, upright, with nothing left on it`, during === state && (await fenOf()) === listed && (await temporary()) === 0, `${during} ${await fenOf()} ${await temporary()}`);
+  }
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+
+  // With the animations off nothing goes back: the game is found where it turned.
+  const calm = await openPage(browser, { reducedMotion: 'reduce' });
+  await calm.page.goto(`${BASE}?demo&banco#/rivedi/${id}`);
+  await settles(() => review(calm.page, id).isVisible(), 8000);
+  check('animations off: nothing goes back, the board is where the game turned', (await rewindOf(calm.page)) === 'no' && (await shownOf(calm.page)) === stop && sameBoard(await calm.page.evaluate(() => window.banco.fen), fens[stop]), `${await rewindOf(calm.page)} ${await shownOf(calm.page)}`);
+  await calm.context.close();
 });
 
 await group('Rivedi in the demo, without an account', async () => {

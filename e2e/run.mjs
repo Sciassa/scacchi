@@ -1311,6 +1311,44 @@ try {
     await air.setViewportSize({ width: 1366, height: 650 });
     const small = await resized;
     check('flight: the window resized in mid-air, and the piece lands on a clean board', small.left === 0 && has(await readPieces(air), 'wq', 'f7') && (await air.locator(whole).count()) === 0, JSON.stringify(small));
+
+    // Moves taken back one by one (Rivedi goes back through a game this way): every kind of move, and the same pieces a new position would draw.
+    await air.setViewportSize({ width: 2560, height: 1080 });
+    const taken = await air.evaluate(async () => {
+      const board = window.banco;
+      const sq = (name) => 'abcdefgh'.indexOf(name[0]) + 8 * (Number(name[1]) - 1);
+      const pieces = () => [...document.querySelectorAll('.stage .cb .cb-pc')].map((el) => `${[...el.classList].find((c) => /^[wb][pnbrqk]$/.test(c))}@${el.style.transform}`).sort().join(' ');
+      // En passant, castling on both sides (the king takes its own rook), a capture, a promotion.
+      const start = 'r3k2r/1P4pp/8/3pP3/8/2n5/1B4PP/R3K2R w KQkq d6 0 1';
+      const moves = [{ from: sq('e5'), to: sq('d6') }, { from: sq('e8'), to: sq('h8') }, { from: sq('b2'), to: sq('c3') }, { from: sq('g7'), to: sq('g6') }, { from: sq('e1'), to: sq('a1') }, { from: sq('a8'), to: sq('d8') }, { from: sq('b7'), to: sq('b8'), promotion: 'queen' }];
+      board.setPosition(start);
+      const fens = [board.fen];
+      const drawn = [pieces()];
+      for (const move of moves) {
+        board.setPosition(fens.at(-1));
+        void board.play(move, 'good');
+        fens.push(board.fen);
+        board.setPosition(board.fen);
+        drawn.push(pieces());
+      }
+      // Back, each move before the one before it has finished moving.
+      const wrong = [];
+      const props = new Set();
+      for (let i = moves.length; i > 0; i--) {
+        board.back(fens[i - 1], moves[i - 1], moves[i - 2], 200);
+        if (board.fen !== fens[i - 1]) wrong.push(`fen after taking back move ${i}`);
+        for (const a of document.querySelector('.stage .cb').getAnimations({ subtree: true })) for (const frame of a.effect.getKeyframes()) for (const key of Object.keys(frame)) if (!['offset', 'easing', 'composite', 'computedOffset'].includes(key)) props.add(key);
+        await new Promise((done) => setTimeout(done, 70));
+      }
+      await new Promise((done) => setTimeout(done, 500));
+      const end = pieces();
+      board.lean(true);
+      const leant = document.querySelector('.stage .cb').classList.contains('cb-leant');
+      board.setPosition(start);
+      return { wrong, same: end === drawn[0], count: end.split(' ').length, props: [...props], leant, upright: !document.querySelector('.stage .cb').classList.contains('cb-leant') || (board.lean(false), !document.querySelector('.stage .cb').classList.contains('cb-leant')), left: document.querySelectorAll('.stage .cb-ghost, .stage .cb-moving').length };
+    });
+    check('moves taken back: a capture, en passant, castling and a promotion come back as they were', taken.wrong.length === 0 && taken.same && taken.left === 0, JSON.stringify(taken));
+    check('moves taken back: only transform and opacity move, and the board leans and straightens with a class', taken.props.length > 0 && taken.props.every((prop) => prop === 'transform' || prop === 'opacity') && taken.leant && taken.upright, JSON.stringify(taken.props));
     await bench.close();
   }
 
