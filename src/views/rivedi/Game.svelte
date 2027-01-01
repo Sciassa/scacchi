@@ -283,7 +283,7 @@
       stopLight();
       const shown = kindAt(next);
       void board.play(step.move, shown);
-      if (loud(shown)) stopLight = playLight(lightCues(shown, motion.calm, 'judgement'));
+      if (loud(shown)) stopLight = playLight(lightCues(shown, motion.calm, 'judgement', board.impact));
       else showLight({ type: 'ambient' });
     } else place(next);
   }
@@ -373,7 +373,7 @@
       // Earned here, where it has a certain meaning: it is the move that was given as best.
       const earned: MoveKind = outcome === 'mate' ? 'mate' : 'best';
       void board.play(move, earned, meta);
-      stopLight = playLight(lightCues(earned, motion.calm, 'judgement'));
+      stopLight = playLight(lightCues(earned, motion.calm, 'judgement', board.impact));
     } else if (outcome === 'other' && allowed('engine')) {
       // Another move: the engine looks at it, here, while it stays on the board.
       const mine = ++asked;

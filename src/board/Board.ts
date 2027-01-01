@@ -13,15 +13,18 @@ import { makeSan } from 'chessops/san';
 import type { Color, NormalMove, Piece, Square } from 'chessops/types';
 import { makeSquare, makeUci, roleToChar } from 'chessops/util';
 
+import { ring, takeOff, type Air, type Body, type Standing } from './air';
 import { arrowPath, FADE_FROM, fadeOf, RING_RADIUS, RING_WIDTH, HAIRLINE } from './arrows';
 import { briefRate, slideTime } from './brief';
 import { BASE, drop, GLIDE_EASING, heldScale, landing, landingTime, lifting, PIVOTS, type Release } from './drop';
 import * as fx from './effects';
+import { cutAt, flight, flung, impactTime, jolt, mate, SETTLE, type Cut, type Frame } from './flight';
 import { cellIndex, cellOf, isDarkCell, ringDistances, type Cell } from './geometry';
 import { hasLabel, KINDS, kindColor, type MoveKind } from './kinds';
 import { planMove, targetsFrom, type Target } from './legal';
 import { amp, motion, scaleBy } from './motion';
 import { speakSan } from './notation';
+import type { PieceCode } from './pieces';
 import { playSound } from './sound';
 
 export interface BoardOptions {
@@ -42,6 +45,18 @@ export interface PlayOptions {
    * within 400 ms. Checkmate keeps its full length.
    */
   brief?: boolean;
+  /**
+   * The piece leaves the board and flies to its square, whatever the kind of
+   * the move: the move a review stops on, the moves that show why. Geniale,
+   * Grande mossa and Scacco matto fly by themselves.
+   */
+  flight?: Cut;
+  /**
+   * How a move without a flight leaves the board on its way: `shadow`, a
+   * small lift with its shadow coming away (every big board); `plain`, the
+   * slide as it always was; `none`, it stays down, for when there is no time.
+   */
+  lift?: 'shadow' | 'plain' | 'none';
 }
 
 interface PieceNode {
@@ -76,10 +91,14 @@ const WRONG = '#cf4046';
 const HINT = '#d9c27a';
 const COLOR_NAME: Readonly<Record<Color, string>> = { white: 'Bianco', black: 'Nero' };
 
-const pieceClass = (p: Piece): string => `cb-pc ${p.color[0]}${roleToChar(p.role)}`;
+const codeOf = (p: Piece): PieceCode => `${p.color[0]}${roleToChar(p.role)}` as PieceCode;
+const pieceClass = (p: Piece): string => `cb-pc ${codeOf(p)}`;
 
 /** How long the badge of a checkmate stays when nothing is animated: as long as its name would. */
 const MATE_SAYS = 2100;
+const SLIDE = 'cubic-bezier(.35,.05,.2,1)';
+/** The square a piece has left, until it lands: the plain colour of a move. */
+const LEFT = 'var(--last)';
 /** The shadow of a piece in the hand: how much wider than the piece it gets, how far it falls (in squares), how light. */
 const CAST_GROWTH = 0.07;
 const CAST_FALL = 0.075;
@@ -103,7 +122,15 @@ export class Board {
   readonly #stage: fx.Stage;
   readonly #marks: HTMLElement[];
   readonly #piecesLayer: HTMLElement;
-  readonly #shadow: HTMLElement;
+  /** What is in the air, and what a flight listens to: both taken away when it ends or is stopped. */
+  /**
+   * How long after the last `play()` its piece lands, in milliseconds: 0 if it
+   * does not leave the board. Known as soon as `play()` has been called: the
+   * lamps of the room wait for it.
+   */
+  impact = 0;
+  #air: Air | null = null;
+  #offs: (() => void)[] = [];
   readonly #live: HTMLElement | null;
   #verdict: ((target: Target) => 'win' | 'draw' | 'loss' | null) | null = null;
   #premove: { from: Square; to: Square } | null = null;
@@ -130,7 +157,7 @@ export class Board {
     host.setAttribute('role', 'group');
     if (options.label) host.setAttribute('aria-label', options.label);
     host.innerHTML =
-      '<div class="cb-tilt"><div class="cb-squares"></div><div class="cb-under"></div><div class="cb-shadow"></div>' +
+      '<div class="cb-tilt"><div class="cb-squares"></div><div class="cb-under"></div>' +
       '<div class="cb-pieces"></div>' +
       (this.mini ? '' : `<svg class="cb-draw" viewBox="0 0 8 8" aria-hidden="true"></svg>`) +
       '<div class="cb-fx"></div><div class="cb-top"></div>' +
@@ -147,7 +174,6 @@ export class Board {
     fxLayer.innerHTML = '<i></i>'.repeat(64);
 
     this.#piecesLayer = q('cb-pieces');
-    this.#shadow = q('cb-shadow');
     this.#live = this.mini ? null : q('cb-live');
     this.#draw = host.querySelector<SVGSVGElement>('.cb-draw');
     this.#stage = {
@@ -532,13 +558,17 @@ export class Board {
     // Cancelled from our own list: asking the document would force a layout.
     for (const animation of this.#stage.running) animation.cancel();
     this.#stage.running.clear();
+    // Whatever was in the air is taken away, and a piece that waited above the others goes back among them.
+    this.#air?.clear();
+    this.#air = null;
+    for (const off of this.#offs.splice(0)) off();
     for (const el of this.host.querySelectorAll('.cb-veil, .cb-ghost')) el.remove();
     this.#stage.overLayer.replaceChildren();
     this.#stage.underLayer.replaceChildren();
     // Pieces lifted above the veil go back to their layer.
     this.#piecesLayer.append(...this.#stage.topLayer.children);
-    for (const el of this.#piecesLayer.querySelectorAll<HTMLElement>('.cb-moving, .cb-high, .cb-pivot, .cb-land-press, .cb-land-rock, .cb-land-bounce, .cb-true, .cb-bare')) {
-      el.classList.remove('cb-moving', 'cb-high', 'cb-pivot', ...PIVOTS, ...UP);
+    for (const el of this.#piecesLayer.querySelectorAll<HTMLElement>('.cb-moving, .cb-high, .cb-pivot, .cb-land-press, .cb-land-rock, .cb-land-bounce, .cb-true, .cb-bare, .cb-away')) {
+      el.classList.remove('cb-moving', 'cb-high', 'cb-pivot', 'cb-away', ...PIVOTS, ...UP);
       el.style.removeProperty('--held');
     }
     // The shadows of the pieces that were up went with the layer under the pieces.
@@ -638,6 +668,7 @@ export class Board {
     const piece = this.#pos.board.get(move.from);
     if (!piece || !this.#pos.isLegal(move)) throw new Error(`Illegal move: ${makeUci(move)}`);
 
+    this.impact = 0;
     // Chosen with a click and still in the hand: its journey starts from up there.
     const up = this.#chosen?.square === move.from && this.#at.get(move.from)?.el.classList.contains('cb-held') === true;
     const me = this.stop();
@@ -686,9 +717,14 @@ export class Board {
     }
 
     // 2. Everything below is presentation and may be cut short at any await.
+    // The moves that leave the board: never on a small one.
+    const cut: Cut | null = this.mini ? null : (options.flight ?? (kind === 'brilliant' || kind === 'mate' ? 'full' : kind === 'great' ? 'short' : null));
+    if (cut) this.impact = impactTime(piece.role, cutAt(cut, motion.force), kind === 'mate');
     victim?.el.classList.add('cb-ghost');
     this.#place(mover.el, plan.dest);
-    this.#markMove(move.from, plan.dest, kind);
+    // A piece in the air has not reached its square yet, and its colour is not known: both come when it lands.
+    if (cut) this.#paint(move.from, LEFT, '.62');
+    else this.#markMove(move.from, plan.dest, kind);
 
     const dx = to.col - from.col;
     const dy = to.row - from.row;
@@ -698,7 +734,7 @@ export class Board {
     // A move with an effect of its own keeps it: the two do not add up.
     const lands = dropped && release !== undefined && kind === 'good';
     const rate =
-      options.brief && kind !== 'mate'
+      options.brief && !cut
         ? briefRate({ distance: Math.hypot(dx, dy), capture: !!victim, promotion: !!move.promotion, castle: !!plan.rook, dropped, landing: lands ? landingTime(drop.style) : 0 })
         : 1;
     this.#stage.rate = rate;
@@ -728,8 +764,11 @@ export class Board {
         .finished.then(settled, () => {});
     }
 
-    if (kind === 'brilliant') {
-      await this.#brilliant(el, victim?.el, from, to, origin, alive);
+    if (cut) {
+      // A piece that was carried to its square leaves from there. A pawn that promotes flies as a pawn.
+      const path = { from: dropped ? to : from, to, origin: from, dest: plan.dest, victim: plan.capture === undefined ? undefined : this.cellOf(plan.capture) };
+      if (kind === 'mate') await this.#mated(cut, piece, mover, victim, path, alive);
+      else await this.#fly(cut, kind, piece, mover, victim, path, alive);
       return;
     }
 
@@ -749,14 +788,17 @@ export class Board {
       const slide = slideTime(Math.hypot(dx, dy));
       const slider = pawn ?? el;
       slider.classList.add('cb-moving');
-      if (kind === 'great') fx.line(this.#stage, from, to, kindColor(kind), slide + 430);
+      // On its way it leaves the board a little, and its shadow comes away from it.
+      const lift = this.mini ? 'plain' : (options.lift ?? 'shadow');
+      const rise = lift === 'shadow' ? amp(9) : 0;
+      if (lift === 'shadow') this.#hop(slider, dx, dy, slide, up);
       fx.run(this.#stage, slider, 
         [
           { transform: start },
-          { transform: `translate(${-dx * 48}%,${-dy * 48}%) scale(${scaleBy(1.09)})`, offset: 0.5 },
+          { transform: `translate(${-dx * 48}%,${-dy * 48 - rise}%) scale(${lift === 'none' ? 1 : scaleBy(1.09)})`, offset: 0.5 },
           { transform: 'none' },
         ],
-        { duration: slide, easing: 'cubic-bezier(.35,.05,.2,1)' },
+        { duration: slide, easing: SLIDE },
       );
       await fx.wait((slide * 0.78) / rate);
       if (!alive()) return;
@@ -775,14 +817,6 @@ export class Board {
     }
 
     switch (kind) {
-      case 'great':
-        fx.wave(this.#stage, to, this.#hoppers(), { color: kindColor(kind), max: 3, gap: 70, hop: 0.07, tile: 0.9, peak: 0.8 });
-        fx.tilt(this.#stage, to, 1.6);
-        this.#label(to, kind);
-        playSound('good');
-        this.#markCheck(true);
-        await fx.wait(900);
-        break;
       case 'best':
         fx.wave(this.#stage, to, this.#hoppers(), { color: kindColor(kind), max: 1, gap: 60, hop: 0, tile: 0.92, peak: 0.6 });
         this.#label(to, kind);
@@ -808,9 +842,6 @@ export class Board {
         break;
       case 'blunder':
         await this.#blunder(from, to, alive);
-        break;
-      case 'mate':
-        await this.#mate(plan.dest, alive);
         break;
       default:
         this.#markCheck(true);
@@ -862,82 +893,273 @@ export class Board {
 
   /* ---------- effects that need the piece map ---------- */
 
-  /** The board goes dark, the piece rises above its square, hangs, and lands. */
-  async #brilliant(
-    el: HTMLElement,
-    victim: HTMLElement | undefined,
-    from: Cell,
-    to: Cell,
-    origin: string,
-    alive: () => boolean,
-  ): Promise<void> {
-    const stage = this.#stage;
-    const dx = to.col - from.col;
-    const dy = to.row - from.row;
-    const curtain = fx.veil(stage, [from, to], 0.74, 150);
-    stage.topLayer.append(el);
-    el.classList.add('cb-moving');
-    playSound('rise');
-    // On the top rank the piece rises less, so it never leaves the board by much.
-    const up = amp(to.row === 0 ? 46 : 92);
-    this.#shadow.style.left = el.style.left;
-    this.#shadow.style.top = el.style.top;
-    fx.run(this.#stage, this.#shadow, 
-      [
-        { transform: `${origin === 'none' ? '' : origin} scale(.8)`, opacity: amp(0.3) },
-        { transform: `translateY(${amp(18)}%) scale(${scaleBy(1.35)})`, opacity: amp(0.75), offset: 0.5 },
-        { transform: `translateY(${amp(18)}%) scale(${scaleBy(1.4)})`, opacity: amp(0.75), offset: 0.86 },
-        { transform: 'scale(.8)', opacity: 0 },
-      ],
-      { duration: 900, easing: 'ease-out' },
-    );
-    // While it hangs the piece is drawn at the size it has up there, and scaled down on the way:
-    // a picture stretched to one and a half times its size would lose its edges.
-    const big = scaleBy(1.46);
-    el.style.setProperty('--held', String(big));
-    el.classList.add('cb-true', 'cb-bare');
-    const start = origin === 'none' ? '' : `translate(${(-dx * 100) / big}%,${(-dy * 100) / big}%) `;
-    const rise = fx.run(this.#stage, el, 
-      [
-        { transform: `${start}scale(${1 / big})`, easing: 'cubic-bezier(.3,0,.1,1)' },
-        { transform: `translateY(${-up / big}%) scale(${scaleBy(1.42) / big})`, offset: 0.5, easing: 'ease-in-out' },
-        { transform: `translateY(${(-up - amp(7)) / big}%)`, offset: 0.87, easing: 'cubic-bezier(.7,0,1,.6)' },
-        { transform: `scale(${1 / big})` },
-      ],
-      { duration: 900, fill: 'forwards' },
-    );
-    await fx.wait(900);
-    if (!alive()) return;
-    rise.cancel();
-    el.classList.remove('cb-true', 'cb-bare');
-    el.style.removeProperty('--held');
+  /** Where the board is in the window: read once, before a piece takes off. */
+  #frame(): Frame {
+    const rect = this.host.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, size: rect.width, width: window.innerWidth, height: window.innerHeight };
+  }
 
-    playSound('slam');
-    if (victim) fx.flyOut(stage, victim, dx, dy, 1.7);
-    fx.tilt(stage, to, 3.6);
-    fx.run(this.#stage, el, 
+  /** The pieces on the board, but these. */
+  #standing(...except: (HTMLElement | undefined)[]): Standing[] {
+    const list: Standing[] = [];
+    for (const [square, node] of this.#at) {
+      if (!except.includes(node.el)) list.push({ code: codeOf(node.piece), cell: this.cellOf(square) });
+    }
+    return list;
+  }
+
+  /** A colour as a canvas wants it: the value of a token, not its name. */
+  #ink(color: string): string {
+    const name = /^var\((--[\w-]+)\)$/.exec(color)?.[1];
+    return name ? getComputedStyle(this.host).getPropertyValue(name).trim() || '#f6efb0' : color;
+  }
+
+  /** The shadow of a piece that slides: it comes away as the piece leaves the board a little, and meets it again. */
+  #hop(slider: HTMLElement, dx: number, dy: number, duration: number, up: boolean): void {
+    const cast = document.createElement('b');
+    cast.className = `cb-cast cb-hop ${slider.classList.item(1) ?? ''}`;
+    cast.style.left = slider.style.left;
+    cast.style.top = slider.style.top;
+    this.#stage.underLayer.append(cast);
+    slider.classList.add('cb-bare');
+    const met = (): void => {
+      cast.remove();
+      slider.classList.remove('cb-bare');
+    };
+    const away = `translate(${-dx * 48 + amp(2.5)}%,${-dy * 48 + amp(8)}%) scale(${scaleBy(1.06)})`;
+    fx.run(
+      this.#stage,
+      cast,
       [
-        { transform: `scale(${scaleBy(1.07)},${scaleBy(0.92)})` },
-        { transform: `scale(${scaleBy(0.985)},${scaleBy(1.03)})`, offset: 0.45 },
+        // A piece that was in the hand is up already.
+        up ? { transform: `translate(${-dx * 100 + amp(2.5)}%,${-dy * 100 + amp(8)}%) scale(${scaleBy(1.06)})`, opacity: CAST_LIGHT } : { transform: `translate(${-dx * 100}%,${-dy * 100}%)`, opacity: 1 },
+        { transform: away, opacity: CAST_LIGHT, offset: 0.5 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration, easing: SLIDE },
+    ).finished.then(met, met);
+  }
+
+  /** The pieces around a blow start, the nearest first. `except` stays still. */
+  #jolt(origin: Cell, weight: number, ...except: HTMLElement[]): void {
+    for (const [square, node] of this.#at) {
+      if (except.includes(node.el)) continue;
+      const cell = this.cellOf(square);
+      const { delay, height } = jolt(Math.hypot(cell.col - origin.col, cell.row - origin.row), weight * motion.force);
+      if (height < 0.012) continue;
+      fx.run(
+        this.#stage,
+        node.el,
+        [
+          { transform: 'none', easing: 'ease-out' },
+          { transform: `translateY(${-height * 100}%)`, offset: 0.34, easing: 'ease-in' },
+          { transform: `scale(${1 + height * 0.5},${1 - height * 0.6})`, offset: 0.74 },
+          { transform: 'none' },
+        ],
+        { duration: 360, delay },
+      );
+    }
+  }
+
+  /** What the square a piece lands on shows: its colour, a flash, a ring that widens, and the pieces around that start. */
+  #hit(cell: Cell, dest: Square, kind: MoveKind, weight: number, ...still: HTMLElement[]): void {
+    const stage = this.#stage;
+    const color = kindColor(kind);
+    if (this.#last) this.#markMove(this.#last.from, dest, kind);
+    // White over a piece would wash it out: the mate has its ring and its line.
+    if (kind !== 'mate') fx.flash(stage, cell, color, amp(0.9), 520);
+    ring(stage, cell, color, weight * motion.force);
+    this.#jolt(cell, weight, ...still);
+  }
+
+  /** A piece that has landed takes the blow itself. */
+  #squash(el: HTMLElement, weight: number): void {
+    const by = Math.min(1.6, weight) * motion.force;
+    fx.run(
+      this.#stage,
+      el,
+      [
+        { transform: `scale(${1 + 0.07 * by},${1 - 0.08 * by})` },
+        { transform: `scale(${1 - 0.015 * by},${1 + 0.03 * by})`, offset: 0.45 },
         { transform: 'none' },
       ],
       { duration: 320, easing: 'ease-out' },
     );
-    fx.unveil(stage, curtain, to);
-    fx.wave(stage, to, this.#hoppers(), { color: kindColor('brilliant'), hop: 0.14, tile: 0.84 });
-    await fx.wait(90);
+  }
+
+  /**
+   * The piece leaves the board, comes towards whoever watches, turns on
+   * itself and falls on its square, while the board leans and the view
+   * follows it (`flight.ts`, `air.ts`). The position has changed already:
+   * nothing here is waited for by whoever plays.
+   */
+  async #fly(
+    cut: Cut,
+    kind: MoveKind,
+    flyer: Piece,
+    mover: PieceNode,
+    victim: PieceNode | undefined,
+    path: { from: Cell; to: Cell; origin: Cell; dest: Square; victim: Cell | undefined },
+    alive: () => boolean,
+  ): Promise<void> {
+    const stage = this.#stage;
+    const frame = this.#frame();
+    const f = flight({ role: flyer.role, from: path.from, to: path.to, cut: cutAt(cut, motion.force), frame });
+    const dx = path.to.col - path.from.col;
+    const dy = path.to.row - path.from.row;
+    const others = this.#standing(mover.el);
+    const hit = victim && path.victim ? { code: codeOf(victim.piece), cell: path.victim } : undefined;
+    const bodies: Body[] = [];
+    // The piece that is taken first: it leaves from under the one that arrives.
+    if (hit) bodies.push({ code: hit.code, poses: flung(f.times, f.impact, f.view, hit.cell, dx, dy, Math.min(1.3, 0.6 + f.weight * 0.5)), plain: true });
+    bodies.push({ code: codeOf(flyer), poses: f.pose, casts: f.cast });
+    const air = takeOff(stage, this.#piecesLayer, {
+      ms: f.ms,
+      times: f.times,
+      view: f.view,
+      bodies,
+      haze: [{ amount: f.blur, standing: hit ? [...others, hit] : others, lit: [{ cell: path.origin, color: this.#ink(LEFT), alpha: 0.62 }] }],
+    });
+    this.#air = air;
+    mover.el.classList.add('cb-away');
+    playSound('rise');
+    await fx.wait(f.impact);
     if (!alive()) return;
-    playSound('shine');
-    await fx.wait(20);
+
+    victim?.el.remove();
+    playSound('slam');
+    if (victim) playSound('cap');
+    this.#hit(path.to, path.dest, kind, f.weight, mover.el);
+    if (kind === 'blunder') fx.crack(stage, path.to);
+    await fx.wait(30);
     if (!alive()) return;
-    this.#label(to, 'brilliant');
-    await fx.wait(420);
+    // Flat again: the piece itself is back, above whatever is still in the air.
+    air.bodies.at(-1)?.remove();
+    mover.el.classList.remove('cb-away');
+    if (hit) air.landed.append(mover.el);
+    this.#squash(mover.el, f.weight);
+    await fx.wait(60);
     if (!alive()) return;
-    this.#piecesLayer.append(el);
-    el.classList.remove('cb-moving');
+    if (kind === 'brilliant' || kind === 'great') playSound(kind === 'brilliant' ? 'shine' : 'good');
+    else if (kind === 'inacc' || kind === 'mistake' || kind === 'blunder') playSound('bad');
+    // The label comes when the board is almost still.
+    await fx.wait(SETTLE * 0.6);
+    if (!alive()) return;
+    if (hasLabel(kind)) this.#label(path.to, kind);
     this.#markCheck(true);
-    // The effect lasts about 2.2 s; the label closes on its own after that.
-    await fx.wait(770);
+    await fx.wait(f.ms - f.impact - 90 - SETTLE * 0.6 + 34);
+    if (!alive()) return;
+    air.clear();
+    this.#air = null;
+    await fx.wait(hasLabel(kind) ? 420 : 0);
+  }
+
+  /** A king that has fallen stays down until the position changes. */
+  #lay(king: HTMLElement, degrees: number): void {
+    const down = { transform: `rotate(${degrees}deg)` };
+    fx.run(this.#stage, king, [down, down], { duration: 1, fill: 'forwards' });
+  }
+
+  /**
+   * Checkmate. The piece that gives it flies and lands; a light runs from
+   * whoever gives check to the king; the king rises, turns once and falls
+   * flat. A click or a key takes it to the end at once: whatever is beside
+   * the board can be used from the first instant.
+   */
+  async #mated(
+    cut: Cut,
+    flyer: Piece,
+    mover: PieceNode,
+    victim: PieceNode | undefined,
+    path: { from: Cell; to: Cell; origin: Cell; dest: Square; victim: Cell | undefined },
+    alive: () => boolean,
+  ): Promise<void> {
+    const stage = this.#stage;
+    const kingSquare = this.#pos.board.kingOf(this.#pos.turn);
+    const king = kingSquare === undefined ? undefined : this.#at.get(kingSquare);
+    if (kingSquare === undefined || !king) return this.#fly(cut, 'mate', flyer, mover, victim, path, alive);
+    const kingCell = this.cellOf(kingSquare);
+    // The light starts from whoever gives check: the piece that moved, the one it uncovered, or both.
+    const checkers = [...this.#pos.ctx().checkers].map((square) => this.cellOf(square));
+    const frame = this.#frame();
+    const m = mate({ role: flyer.role, from: path.from, to: path.to, king: kingCell, cut: cutAt(cut, motion.force), frame });
+    const dx = path.to.col - path.from.col;
+    const dy = path.to.row - path.from.row;
+    const others = this.#standing(mover.el, king.el);
+    const hit = victim && path.victim ? { code: codeOf(victim.piece), cell: path.victim } : undefined;
+    const kingStands = { code: codeOf(king.piece), cell: kingCell };
+    const moverStands = { code: codeOf(mover.piece), cell: path.to };
+    const bodies: Body[] = [];
+    if (hit) bodies.push({ code: hit.code, poses: flung(m.times, m.impact, m.view, hit.cell, dx, dy, 1), plain: true });
+    bodies.push({ code: codeOf(flyer), poses: m.pose, casts: m.cast });
+    bodies.push({ code: kingStands.code, poses: m.king, casts: m.kingCast });
+    const colour = this.#ink(LEFT);
+    const air = takeOff(stage, this.#piecesLayer, {
+      ms: m.ms,
+      times: m.times,
+      view: m.view,
+      bodies,
+      haze: [
+        { amount: m.blur, standing: [...others, kingStands, ...(hit ? [hit] : [])], lit: [{ cell: path.origin, color: colour, alpha: 0.62 }] },
+        { amount: m.blurAgain, standing: [...others, moverStands], lit: [path.origin, path.to].map((cell) => ({ cell, color: colour, alpha: 0.62 })) },
+      ],
+    });
+    this.#air = air;
+    mover.el.classList.add('cb-away');
+    playSound('rise');
+
+    const lies = m.lies;
+    const end = (event: Event): void => {
+      if (event instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      if (!alive()) return;
+      // Straight to how it ends: the king down, the squares coloured.
+      this.stop();
+      this.#restoreMarks();
+      this.#lay(king.el, lies);
+    };
+    window.addEventListener('pointerdown', end, true);
+    window.addEventListener('keydown', end, true);
+    this.#offs.push(() => {
+      window.removeEventListener('pointerdown', end, true);
+      window.removeEventListener('keydown', end, true);
+    });
+
+    await fx.wait(m.impact);
+    if (!alive()) return;
+    victim?.el.remove();
+    playSound('slam');
+    this.#hit(path.to, path.dest, 'mate', m.weight, mover.el, king.el);
+    for (const checker of checkers) fx.line(stage, checker, kingCell, kindColor('mate'), 560);
+    this.#markCheck(true);
+    await fx.wait(30);
+    if (!alive()) return;
+    air.bodies.at(-2)?.remove();
+    mover.el.classList.remove('cb-away');
+    if (hit) air.landed.append(mover.el);
+    this.#squash(mover.el, m.weight);
+    await fx.wait(m.rises - m.impact - 30);
+    if (!alive()) return;
+    king.el.classList.add('cb-away');
+    playSound('rise');
+    await fx.wait(m.falls - m.rises);
+    if (!alive()) return;
+    king.el.classList.remove('cb-away');
+    this.#lay(king.el, lies);
+    playSound('slam');
+    playSound('mate');
+    fx.flash(stage, kingCell, '#fff', amp(0.8), 520);
+    ring(stage, kingCell, '#fff', motion.force);
+    this.#jolt(kingCell, 1.2, king.el);
+    await fx.wait(160);
+    if (!alive()) return;
+    this.#label(path.to, 'mate');
+    await fx.wait(m.ms - m.falls - 160 + 34);
+    if (!alive()) return;
+    air.clear();
+    this.#air = null;
+    for (const off of this.#offs.splice(0)) off();
+    // The name stays a moment, and goes with its badge.
+    await fx.wait(700);
   }
 
   /** The squares around the move give way under it. */
@@ -984,72 +1206,6 @@ export class Board {
     fx.unveil(stage, curtain, to, 42, true);
     this.#markCheck(true);
     await fx.wait(600);
-  }
-
-  /**
-   * A line runs from the piece that gives mate to the king, the board goes
-   * dark around them, the king falls over, then the winning side celebrates.
-   */
-  async #mate(dest: Square, alive: () => boolean): Promise<void> {
-    const stage = this.#stage;
-    const loser = this.#pos.turn;
-    const kingSquare = this.#pos.board.kingOf(loser);
-    const king = kingSquare === undefined ? undefined : this.#at.get(kingSquare)?.el;
-    if (kingSquare === undefined || !king) return;
-    const kingCell = this.cellOf(kingSquare);
-    // Whoever gives check stays lit. The line starts from the piece that moved
-    // when it is one of them, otherwise from the piece it uncovered.
-    const checkers = [...this.#pos.ctx().checkers];
-    const striker = checkers.includes(dest) ? dest : (checkers[0] ?? dest);
-    const strikers = checkers.flatMap((square) => this.#at.get(square)?.el ?? []);
-
-    this.#markCheck(true);
-    fx.line(stage, this.cellOf(striker), kingCell, kindColor('mate'), 620);
-    await fx.wait(260);
-    if (!alive()) return;
-    const curtain = fx.veil(stage, [kingCell, ...checkers.map((square) => this.cellOf(square))], 0.8, 260);
-    stage.topLayer.append(king, ...strikers);
-    await fx.wait(420);
-    if (!alive()) return;
-
-    king.classList.add('cb-pivot');
-    const side = kingCell.col > 4 ? -1 : 1;
-    fx.run(this.#stage, king, 
-      [
-        { transform: 'none' },
-        { transform: `rotate(${amp(-7) * side}deg)`, offset: 0.28, easing: 'cubic-bezier(.6,0,1,.7)' },
-        { transform: `rotate(${(90 + amp(2)) * side}deg)`, offset: 0.68 },
-        { transform: `rotate(${(90 - amp(10)) * side}deg)`, offset: 0.82 },
-        { transform: `rotate(${90 * side}deg)` },
-      ],
-      { duration: 760, fill: 'forwards' },
-    );
-    await fx.wait(520);
-    if (!alive()) return;
-
-    playSound('slam');
-    fx.tilt(stage, kingCell, 3);
-    fx.unveil(stage, curtain, kingCell, 70);
-    fx.wave(stage, kingCell, this.#hoppers(king), { color: '#fff', gap: 74, hop: 0.16, tile: 0.84, peak: 0.8 });
-    playSound('mate');
-    await fx.wait(160);
-    if (!alive()) return;
-    this.#label(this.cellOf(dest), 'mate');
-    await fx.wait(900);
-    if (!alive()) return;
-    this.#piecesLayer.append(...strikers);
-
-    for (let round = 0; round < 2 && alive(); round++) {
-      let i = 0;
-      for (const node of this.#at.values()) {
-        if (node.piece.color === loser) continue;
-        fx.run(this.#stage, node.el, 
-          [{ transform: 'none' }, { transform: `translateY(${-amp(10)}%)`, offset: 0.45 }, { transform: 'none' }],
-          { duration: 380, delay: i++ * 45, easing: 'ease-in-out' },
-        );
-      }
-      await fx.wait(760);
-    }
   }
 
   /* ---------- drawing ---------- */

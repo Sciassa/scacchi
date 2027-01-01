@@ -144,7 +144,7 @@
     board.setPosition(step.fenBefore, steps[i - 1]?.move);
     void board.play(step.move, kind);
     // The room follows the move: dark while a brilliant piece hangs, lit when it lands.
-    stopLight = playLight(lightCues(kind, motion.calm, 'ambient'));
+    stopLight = playLight(lightCues(kind, motion.calm, 'ambient', board.impact));
   }
 
   /** The first legal move of the position on the board: enough to show a refusal or a hint. */

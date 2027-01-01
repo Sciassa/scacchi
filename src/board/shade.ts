@@ -8,6 +8,7 @@
  * background costs, and moves with its piece on the compositor.
  */
 import { paintPieces, PIECE_CODES, pieceUrl, type PieceCode, type PieceSetId } from './pieces';
+import { picture } from './solid';
 
 /** The picture of a shadow is this much wider than the piece, so that the blur is never cut. */
 export const SHADE_ROOM = 1.2;
@@ -18,9 +19,8 @@ const DARK = 0.5;
 const SIDE = 192;
 
 async function shadeOf(url: string): Promise<string> {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
+  // Decoded once and kept: a piece that flies is made from the same picture (`solid.ts`).
+  const image = await picture(url);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIDE;
   const g = canvas.getContext('2d');
