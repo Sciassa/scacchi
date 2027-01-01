@@ -8,6 +8,7 @@ import { tablebase } from './endings';
 import { SampleGames } from './games';
 import { SampleOpenings } from './openings';
 import { SamplePuzzles } from './puzzles';
+import { SampleUsers } from './users';
 import { json, type SampleAnswer, type SampleMe, type SampleRequest, type SampleState } from './types';
 
 export type { SampleAnswer, SampleHost, SampleMe, SampleRequest, SampleState } from './types';
@@ -47,6 +48,7 @@ export class SampleLichess {
   readonly puzzles: SamplePuzzles;
   readonly openings: SampleOpenings;
   readonly broadcast: SampleBroadcast;
+  readonly users: SampleUsers;
   private readonly now: () => number;
   private readonly changed: () => void;
 
@@ -59,6 +61,7 @@ export class SampleLichess {
     this.puzzles = new SamplePuzzles(this.state);
     this.openings = new SampleOpenings(this.me, () => this.games.all());
     this.broadcast = new SampleBroadcast(this.now);
+    this.users = new SampleUsers(this.me, () => this.games.all(), () => this.account(), this.now);
   }
 
   /** `GET /api/account`: who the sample player is. */
@@ -96,6 +99,9 @@ export class SampleLichess {
       if ((m = /^\/api\/games\/user\/([\w-]+)$/.exec(path))) return this.games.ofUser(m[1]!, query);
       if ((m = /^\/api\/puzzle\/batch\/(\w+)$/.exec(path))) return this.puzzles.select(m[1]!, query);
       if ((m = /^\/api\/puzzle\/dashboard\/(\d+)$/.exec(path))) return this.puzzles.dashboard(Number(m[1]), this.now());
+      if ((m = /^\/api\/user\/([\w-]+)$/.exec(path))) return this.users.user(m[1]!);
+      if ((m = /^\/api\/user\/([\w-]+)\/rating-history$/.exec(path))) return this.users.history(m[1]!);
+      if ((m = /^\/api\/crosstable\/([\w-]+)\/([\w-]+)$/.exec(path))) return this.users.crosstable(m[1]!, m[2]!);
       if (path === '/api/cloud-eval') return this.openings.cloudEval(query);
       if (path === '/api/broadcast/top') return this.broadcast.top();
       if ((m = /^\/api\/broadcast\/round\/(\w+)\.pgn$/.exec(path))) return this.broadcast.roundPgn(m[1]!);

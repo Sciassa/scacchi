@@ -60,6 +60,27 @@ export const PROPOSED: Readonly<Record<Exclude<Speed, 'Bullet'>, { readonly main
   Classical: { main: [time(30, 0), time(30, 20)], faster: [] },
 };
 
+/**
+ * What each way of playing is, in a line for who has never seen «10+5». The limits are those of
+ * `speedOf`; a Blitz says at once whom it can be played against from here (`refusal`).
+ */
+export const MODES: Readonly<Record<Exclude<Speed, 'Bullet'>, { readonly icon: 'lightning' | 'timer' | 'hourglass'; readonly about: string }>> = {
+  Blitz: { icon: 'lightning', about: 'Veloce: meno di 8 minuti a testa. Solo contro un amico o il computer.' },
+  Rapid: { icon: 'timer', about: 'Il tempo di pensare: tra 8 e 25 minuti a testa.' },
+  Classical: { icon: 'hourglass', about: 'Lunga: 25 minuti a testa, o più.' },
+};
+
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** A clock in words: what «15+10» means, for who is reading it for the first time. */
+export function inWords(control: TimeControl): string {
+  const minutes = count(control.minutes, 'minuto', 'minuti');
+  const seconds = count(control.increment, 'secondo', 'secondi');
+  if (control.increment === 0) return `${minutes} a testa per tutta la partita.`;
+  if (control.minutes === 0) return `Nessun minuto di partenza: ${seconds} in più a ogni mossa.`;
+  return `${minutes} a testa, più ${seconds} a ogni mossa.`;
+}
+
 export const DEFAULT_TIME_CONTROL = '10+0';
 
 export const controlById = (id: string): TimeControl => parseControl(id) ?? time(10, 0);

@@ -6,7 +6,7 @@
  *   npm run build && npm run e2e
  */
 import { BASE_SCOPES, startFakeLichess } from './fake-lichess.mjs';
-import { check, failed, launch, openPage, problems, says, settles, sleep, startApp } from './harness.mjs';
+import { check, failed, launch, openPage, problems, says, settles, sleep, startApp, leaveButton, leaveLichess } from './harness.mjs';
 
 const fake = await startFakeLichess();
 const app = await startApp(4175);
@@ -85,9 +85,11 @@ await group('Login, refusal, logout, expired token', async () => {
   check('reload: the account is read again', await settles(() => fake.calls(/GET \/api\/account$/).length === before + 1));
 
   // Logout revokes the token on Lichess.
-  await page.locator('nav .account').click();
-  check('logout: the first press only asks', await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?'));
-  await page.locator('nav .account').click();
+  const exit = await leaveButton(page);
+  check('my name in the bar opens my page, with the way out', (await page.locator('dialog.profile [data-profile]').getAttribute('data-profile')) === 'Tester' && (await exit.innerText()).trim() === 'Esci da Lichess');
+  await exit.click();
+  check('logout: the first press only asks', (await settles(async () => (await exit.innerText()).trim() === 'Esci davvero?')) && (await stored(page)) !== null);
+  await exit.click();
   check('logout: back to the login', await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess'));
   check('logout: the token was revoked on Lichess', fake.calls(/DELETE \/api\/token/).length === 1 && !fake.tokens.has(saved.token));
   check('logout: nothing is left in the browser', (await stored(page)) === null);
@@ -96,8 +98,7 @@ await group('Login, refusal, logout, expired token', async () => {
   await login(page);
   const second = JSON.parse(await stored(page)).token;
   fake.once(/DELETE \/api\/token/, 'drop');
-  await page.locator('nav .account').click();
-  await page.locator('nav .account').click();
+  await leaveLichess(page);
   check('logout offline: logged out here all the same', await settles(async () => (await stored(page)) === null && (await mainButton(page).innerText()) === 'Accedi con Lichess'));
 
   // The token stops working: no refresh exists, so everything is forgotten.
@@ -189,8 +190,7 @@ await group('The stream of events: one tab, reconnection, silence', async () => 
   check('silent stream: not before 15 seconds of silence', Date.now() - at >= 15_000, `${Date.now() - at} ms`);
 
   // Logging out closes the stream.
-  await first.page.locator('nav .account').click();
-  await first.page.locator('nav .account').click();
+  await leaveLichess(first.page);
   check('logout: the stream is closed', await settles(() => fake.open('event').length === 0));
   check('no errors in the console', problems(first.seen).length === 0, problems(first.seen).join(' | '));
   await first.context.close();

@@ -3,12 +3,12 @@
    * The bar: narrow, icon above and name below. The highlight slides from one
    * section to the next. Sections not built yet stay in their place, switched off.
    */
-  import { auth, logout } from '../lichess/auth.svelte';
+  import { auth } from '../lichess/auth.svelte';
+  import { card, openProfile } from '../profile/card.svelte';
   import { allowed } from '../play/assistance.svelte';
   import { play } from '../play/session.svelte';
   import { toggleFullscreen } from './actions';
   import Icon from './Icon.svelte';
-  import { notify } from './notice.svelte';
   import { hrefFor } from './route';
   import { route } from './router.svelte';
   import { SECTIONS } from './sections';
@@ -21,23 +21,6 @@
 
   let fullscreen = $state(false);
 
-  // Leaving takes two presses, like resigning: the first one only asks.
-  let leaving = $state(false);
-  let leavingTimer: ReturnType<typeof setTimeout> | undefined;
-  function askLogout(): void {
-    clearTimeout(leavingTimer);
-    if (leaving) {
-      leaving = false;
-      void logout().then((unsaid) => {
-        // Out of this browser in any case; whether Lichess knows is another matter, and it is said.
-        if (unsaid) notify('Sei uscito da questo browser. Lichess però non l’ha confermato: là l’accesso resta valido finché non lo togli dalle sue impostazioni, alla voce «Sicurezza».', 9000);
-      });
-      return;
-    }
-    leaving = true;
-    leavingTimer = setTimeout(() => (leaving = false), 4000);
-  }
-  $effect(() => () => clearTimeout(leavingTimer));
   const view = $derived(route.current.view);
   /** A game is going on: the bar says so from every section, and when it is our turn. */
   const game = $derived(play.game && !play.game.ending ? play.game : null);
@@ -115,9 +98,9 @@
       Schermo intero
     </button>
     {#if auth.me}
-      <button type="button" class="account" data-name disabled={auth.leaving} onclick={askLogout} aria-live="polite" title="{auth.me.username}: esci da Lichess">
-        <Icon name="user-circle" active={leaving || auth.leaving} />
-        <span>{auth.leaving ? 'Esco…' : leaving ? 'Esci?' : auth.me.username}</span>
+      <button type="button" class="account" data-name disabled={auth.leaving} onclick={() => auth.me && openProfile(auth.me.username)} aria-live="polite" title="{auth.me.username}: il tuo profilo, e l’uscita da Lichess">
+        <Icon name="user-circle" active={auth.leaving || card.name !== null} />
+        <span>{auth.leaving ? 'Esco…' : auth.me.username}</span>
       </button>
     {/if}
   </div>
@@ -223,7 +206,7 @@
    * A low window (a laptop with the bars of the browser): the bar keeps every entry and its
    * label, and the air between them gives way. Lower still, it scrolls rather than cut the last one.
    */
-  @media (max-height: 640px) {
+  @media (max-height: 700px) {
     nav {
       padding-block: 0.6rem;
       overflow-y: auto;
@@ -235,7 +218,7 @@
       padding: 0.48rem 0 0.4rem;
     }
   }
-  @media (max-height: 540px) {
+  @media (max-height: 600px) {
     nav {
       padding-block: 0.3rem;
     }
@@ -270,6 +253,11 @@
   }
   :global(.narrow-layout) li {
     flex: 1 1 0;
+  }
+  /* Seven sections across a phone: the names are set narrow, so that each keeps air at its sides. */
+  :global(.narrow-layout) a,
+  :global(.narrow-layout) .off {
+    font-stretch: 80%;
   }
   :global(.narrow-layout) .marker,
   :global(.narrow-layout) .foot {

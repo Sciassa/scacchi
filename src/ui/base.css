@@ -244,6 +244,25 @@ dialog.sheet[open] {
   animation: none;
 }
 
+/* The name of a player opens their page: it looks like the name, and says it can be pressed when pointed at. */
+button.who {
+  max-width: 100%;
+  border-radius: 0.3rem;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+}
+button.who.strong {
+  font-weight: 700;
+}
+button.who:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
 /* One typeface, three widths. */
 .wide {
   font-stretch: 125%;

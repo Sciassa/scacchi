@@ -9,7 +9,7 @@ export interface Section {
   readonly ready: boolean;
 }
 
-export const SECTION_IDS = ['gioca', 'rivedi', 'allenati', 'aperture', 'osserva', 'aspetto'] as const;
+export const SECTION_IDS = ['gioca', 'rivedi', 'allenati', 'aperture', 'osserva', 'analisi', 'aspetto'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 /** Pages reachable by address but not listed in the menu. */
@@ -24,6 +24,7 @@ export const SECTIONS: readonly Section[] = [
   { id: 'allenati', label: 'Allenati', icon: 'barbell', ready: true },
   { id: 'aperture', label: 'Aperture', icon: 'tree-structure', ready: true },
   { id: 'osserva', label: 'Osserva', icon: 'broadcast', ready: true },
+  { id: 'analisi', label: 'Analisi', icon: 'strategy', ready: true },
   { id: 'aspetto', label: 'Aspetto', icon: 'palette', ready: true },
 ];
 

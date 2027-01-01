@@ -5,6 +5,8 @@
    * light as tall as the time left. During a live game nothing here judges a
    * move: the light shows time, and only time (see the fair-play skill).
    */
+  import { openProfile } from '../../profile/card.svelte';
+  import { who } from '../../lichess/who.svelte';
   import { more } from '../../ui/more';
   import type { Color } from 'chessops/types';
   import { opposite } from 'chessops/util';
@@ -18,6 +20,7 @@
   import { opponentFor, parseControl, refusal } from '../../play/options';
   import { verdict } from '../../play/outcome';
   import {
+    CHAT_MAX,
     abortGame,
     answerDraw,
     answerTakeback,
@@ -31,6 +34,7 @@
     proposeTakeback,
     readChat,
     resign,
+    sayInChat,
     setPremove,
     telling,
     type Game,
@@ -267,6 +271,9 @@
     void serial;
     sure = false;
     chatOpen = false;
+    draft = '';
+    sending = false;
+    unsent = '';
   });
 
   let chatOpen = $state(false);
@@ -274,6 +281,30 @@
     chatOpen = !chatOpen;
     readChat();
   }
+  /** What I am writing to the opponent, and what became of the last message. */
+  let draft = $state('');
+  let sending = $state(false);
+  let unsent = $state('');
+  let chatList: HTMLUListElement | undefined = $state();
+  async function sendChat(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || sending) return;
+    sending = true;
+    unsent = '';
+    const of = serial;
+    const why = await sayInChat(text);
+    if (of !== serial) return;
+    sending = false;
+    unsent = why;
+    // Taken by Lichess: the field is empty again. Refused: the words stay, to be sent again.
+    if (!why) draft = '';
+  }
+  // The last message is the one in view, mine or theirs.
+  $effect(() => {
+    void game.chat.length;
+    if (chatOpen) chatList?.scrollTo({ top: chatList.scrollHeight });
+  });
   $effect(() => {
     if (chatOpen && game.unread) readChat();
   });
@@ -335,7 +366,9 @@
 <svelte:window {onkeydown} />
 
 <section class={['zone left them', { go: toMove === them }]} aria-label="Avversario" in:zoneIn out:zoneOut>
-  <p class="ask name" style:--n={Math.max(9, game.players[them].name.length)}>{game.players[them].name}</p>
+  <p class="ask name" style:--n={Math.max(9, game.players[them].name.length)}>
+    {#if game.players[them].ai}{game.players[them].name}{:else}<button type="button" class="who" title="Il profilo di {game.players[them].name}" onclick={() => openProfile(game.players[them].name, game.speed ?? 'rapid')}>{game.players[them].name}</button>{/if}
+  </p>
   <p class="soft">{game.players[them].rating ?? ''}{game.players[them].provisional ? '?' : ''}</p>
   <Captured color={me} roles={material.lost[me]} lead={aheadBy(material, them)} said={leadInWords(material, me)} />
   <div class="end">
@@ -366,7 +399,9 @@
   </div>
   <div class="self">
     <Captured color={them} roles={material.lost[them]} lead={aheadBy(material, me)} said={leadInWords(material, me)} />
-    <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>{game.players[me].name}</p>
+    <p class="ask name" style:--n={Math.max(9, game.players[me].name.length)}>
+      <button type="button" class="who" title="Il tuo profilo" onclick={() => openProfile(who().username, game.speed ?? 'rapid')}>{game.players[me].name}</button>
+    </p>
     <p class="soft">
       {game.players[me].rating ?? ''}{game.players[me].provisional ? '?' : ''}{#if real}{game.players[me].rating ? ' · ' : ''}{game.control.label}
         {game.rated ? 'classificata' : 'amichevole'}{/if}
@@ -487,13 +522,18 @@
       {/if}
     </div>
     {#if chatOpen}
-      <ul class="chat" aria-label="Messaggi dell’avversario" {@attach more}>
+      <ul class="chat" aria-label="Chat con l’avversario" bind:this={chatList} {@attach more}>
         {#each game.chat as message, i (i)}
-          <li><b>{message.from}</b> {message.text}</li>
+          <li class={{ own: message.mine }}><b>{message.mine ? 'tu' : message.from}</b> {message.text}</li>
         {:else}
           <li class="soft">Nessun messaggio</li>
         {/each}
       </ul>
+      <form class="write" onsubmit={sendChat}>
+        <input type="text" bind:value={draft} maxlength={CHAT_MAX} autocomplete="off" enterkeyhint="send" placeholder="Scrivi all’avversario" aria-label="Messaggio per l’avversario" aria-describedby={unsent ? 'chat-unsent' : undefined} />
+        <button type="submit" class="b" disabled={sending || draft.trim() === ''}><Icon name="paper-plane-right" />{sending ? 'Invio…' : 'Invia'}</button>
+      </form>
+      {#if unsent}<p class="soft unsent" id="chat-unsent" role="status">{unsent}</p>{/if}
     {/if}
     </div>
   {/if}
@@ -618,6 +658,26 @@
     overflow-y: auto;
     font-size: 1rem;
     overflow-wrap: anywhere;
+  }
+  .chat .own b {
+    color: var(--soft);
+  }
+  /* The field takes the room, «Invia» keeps its own width. */
+  .write {
+    display: flex;
+    gap: var(--s2);
+    margin-top: var(--s2);
+  }
+  .write input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .write .b {
+    flex: none;
+  }
+  .unsent {
+    margin-top: var(--s1);
+    font-size: 0.95rem;
   }
   .points {
     font-weight: 640;

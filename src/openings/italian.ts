@@ -1,3 +1,5 @@
+import { toItalian } from '../board/notation';
+
 /**
  * The Italian names of the openings. Every family (the part of a Lichess
  * name before the colon) has one; a variation has one only when Italian
@@ -275,5 +277,19 @@ export const italianVariation = (variation: string): string =>
   variation
     .split(',')
     .map((part) => part.trim())
-    .map((part) => VARIATIONS[part] ?? part)
+    .map((part) => VARIATIONS[part] ?? movesInItalian(part))
     .join(', ');
+
+/** A move inside a name Lichess gives: a piece letter before a square, never a letter inside a word. */
+const MOVE_IN_NAME = /(?<![A-Za-zÀ-ÿ])[NBRQK][a-h]?[1-8]?x?[a-h][1-8](?![A-Za-z])/g;
+
+/**
+ * A part that stays in English may still carry a move ("with Nc3", "Modern Bc4 Variation",
+ * "Anti-Qxd4 Move Order"): the move is written as everywhere else, C A T D R, and «with … and …»
+ * around moves is said in Italian. Nothing else of the name is touched.
+ */
+export const movesInItalian = (part: string): string =>
+  part
+    .replace(/^with(?=\s+(?:\.\.\s*)?[a-hNBRQK])/, 'con')
+    .replace(/(?<=[a-h][1-8]\+?) and (?=[a-hNBRQK])/g, ' e ')
+    .replace(MOVE_IN_NAME, (move) => toItalian(move));

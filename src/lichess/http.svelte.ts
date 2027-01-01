@@ -70,7 +70,7 @@ type Fields = Readonly<Record<string, string | number | boolean | undefined>>;
  * What a request is for. Everything that is not playing says so, and the
  * fair-play gate decides, before it waits and again before it leaves.
  */
-export type Purpose = 'play' | 'review' | 'openings' | 'tablebase' | 'eval' | 'puzzles' | 'watch';
+export type Purpose = 'play' | 'review' | 'openings' | 'tablebase' | 'eval' | 'puzzles' | 'watch' | 'profile';
 
 let gate: (purpose: Purpose) => boolean = () => true;
 /** Who decides what may be asked during a game: `play/assistance`. */

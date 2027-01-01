@@ -384,7 +384,7 @@ await group('Interruptions: a reload, another section, another game', async () =
 
   // Another section, and back.
   const there = found(await recordOf(page, id));
-  await page.keyboard.press('6');
+  await page.keyboard.press('7');
   await settles(async () => (await hash(page)) === '#/aspetto');
   check('in another section it goes on', await settles(async () => found(await recordOf(page, id)) > there || (await recordOf(page, id)).done, 30_000), `${found(await recordOf(page, id))} ${there}`);
   await page.keyboard.press('2');
@@ -532,12 +532,24 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   check('stepping onto it plays the effect: animations run on the board', await settles(() => page.evaluate(() => document.querySelector('.stage .cb').getAnimations({ subtree: true }).length > 0), 2000));
   await page.screenshot({ path: `${SHOTS}/motore-geniale.png` });
 
+  // Beside a move that is no error: not the summary of the game, but what follows it, asked to the engine here.
+  const names = () => page.locator('.zone.right.review [role=radiogroup]').first().locator('[role=radio]').allInnerTexts();
+  check('Geniale: beside it, what happens if the offer is accepted, and how the game goes on', await settles(async () => (await names()).join('|') === 'Se accetta l’offerta|Come continua', 40_000), (await names()).join('|'));
+  check('…the line takes the bishop, in Italian notation', /25…hxg6/.test(await right(page)) && !/[NBQ][a-h]?x?[a-h][1-8]/.test(await right(page)), await right(page));
+  check('…with the count of the pieces along that line, and nothing more', (await page.locator('.zone.right.review [data-note]').innerText()).trim() === 'Dai un alfiere e prendi un alfiere e due pedoni.', await right(page));
+  check('…the summary of the game is not there', !/Com’è andata/.test(await right(page)));
+  check('…and whose those lines are is said: the analysis is of Lichess, the lines of Stockfish', (await words(page)).replace(/\s+/g, ' ').includes('Analisi di Lichess. Le linee accanto sono di Stockfish.'), await words(page));
+  await page.screenshot({ path: `${SHOTS}/motore-geniale-accanto.png` });
+  await page.getByRole('button', { name: 'Rivedila' }).click();
+  check('«Rivedila» plays the move again, with its effect, and stays on it', (await settles(() => page.evaluate(() => document.querySelector('.stage .cb').getAnimations({ subtree: true }).length > 0), 3000)) && (await settles(async () => (await page.locator('.zone.left.review').getAttribute('data-ply')) === '48', 4000)));
+
   // La migliore is said beside its move, without the large word.
   // (Inside the opening the same move is «Da manuale»: the first after it is looked for.)
   const best = Object.entries(kept.labels).find(([ply, praise]) => praise.kind === 'best' && Number(ply) % 2 === 0 && Number(ply) >= kept.opening.ply);
   if (best) {
     await to(page, `#/rivedi/${LABELS}/${Number(best[0]) + 1}`);
     check('La migliore: a quiet line, no large word, and whose first choice it is', (await settles(async () => /La migliore\./.test(await words(page)) && (await words(page)).includes('La prima scelta è quella di Stockfish.'))) && (await page.locator('.judged').count()) === 0, await words(page));
+    check('La migliore: beside it, how the game goes on', await settles(async () => /^Come continua/.test((await right(page)).trim()) && (await page.locator('.zone.right.review [data-line]').count()) === 1, 40_000), await right(page));
   }
 
   // Found once: a reload shows them without any engine.
@@ -1005,7 +1017,7 @@ await group('It stays fluid while the engine works', async () => {
   check('Rivedi: no long work on the page while the engine goes', drawing.long.every((ms) => ms < 120), drawing.long.join(' '));
 
   // Geniale, the heaviest effect, in Aspetto, while the engine works.
-  await page.keyboard.press('6');
+  await page.keyboard.press('7');
   await settles(async () => (await hash(page)) === '#/aspetto');
   await sleep(900);
   const busy = engines(page);

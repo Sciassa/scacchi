@@ -4,7 +4,7 @@
  * Segnala i testi coperti, tagliati, accorciati con i puntini o attaccati al bordo.
  * **Fallisce se c'è anche una sola segnalazione.**
  *
- *   npm run build && node e2e/controllo-finestre.mjs [larghezza x altezza …] [parte del nome di una schermata]
+ *   npm run build && node e2e/controllo-finestre.mjs [larghezza x altezza …] [2/4] [parte del nome di una schermata]
  *
  * Non sostituisce l'occhio: le fotografie in e2e/shots/finestre vanno guardate.
  *
@@ -21,20 +21,24 @@ const OUT = 'e2e/shots/finestre';
 mkdirSync(OUT, { recursive: true });
 const ARGS = process.argv.slice(2);
 const ASKED = ARGS.filter((arg) => /^\d+x\d+$/.test(arg));
+/** «2/4»: la seconda di quattro parti delle misure. Così la CI le fotografa in quattro lavori insieme. */
+const PART = ARGS.find((arg) => /^\d+\/\d+$/.test(arg))?.split('/').map(Number);
 /** Solo le schermate il cui nome contiene questo testo. */
-const ONLY = ARGS.find((arg) => !/^\d+x\d+$/.test(arg)) ?? '';
+const ONLY = ARGS.find((arg) => !/^\d+x\d+$/.test(arg) && !/^\d+\/\d+$/.test(arg)) ?? '';
 /**
  * Il monitor per cui l'app è fatta; poi ogni portatile 16:9, intero e con le barre del browser;
  * poi lo zoom del browser, che per una pagina è una finestra più piccola o più grande:
  * 1920×945 al 125% (1536×756), al 110% (1745×859) e al 90% (2133×1050), 1366×650 al 110% (1242×591).
  */
-const SIZES = ASKED.length
+const EVERY = ASKED.length
   ? ASKED.map((arg) => arg.split('x').map(Number))
   : [
       [2560, 1080], [3440, 1440],
       [1920, 1080], [1920, 945], [1680, 915], [1536, 864], [1536, 730], [1440, 780], [1366, 768], [1366, 650], [1280, 720], [1280, 585],
       [2133, 1050], [1745, 859], [1536, 756], [1242, 591],
     ];
+/** Una parte prende una misura ogni tante: le grandi e le piccole finiscono in parti diverse. */
+const SIZES = PART ? EVERY.filter((_, i) => i % PART[1] === PART[0] - 1) : EVERY;
 
 const ITALIAN = '#/aperture/impara/bianco/e2e4-e7e5-g1f3-b8c6-f1c4';
 const DEMO = [
@@ -67,8 +71,10 @@ const DEMO = [
 ];
 const wanted = (name) => name.includes(ONLY);
 
+/** Il segno che lo sguardo lascia quando ha trovato due schermate insieme. */
+const BETWEEN = '(tra due schermate)';
 const look = (page) =>
-  page.evaluate(() => {
+  page.evaluate((BETWEEN) => {
     const W = innerWidth;
     const H = innerHeight;
     const found = new Set();
@@ -84,6 +90,10 @@ const look = (page) =>
       const text = node.textContent.trim().replace(/\s+/g, ' ');
       if (!text || !el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       if (el.closest('.cb, .sr-only, .skip, .light, .clock, [aria-hidden="true"]')) continue;
+      // La notazione è italiana ovunque (C A T D R): N, B, Q e K davanti a una casa sono una mossa scritta in inglese.
+      // La R non si può guardare: è il Re in italiano e la torre in inglese.
+      const english = /(?<![A-Za-zÀ-ÿ0-9])(?:[NBQK][a-h]?[1-8]?x?[a-h][1-8]|[a-h](?:x[a-h])?[18]=[NBRQ])(?![A-Za-z])/.exec(text);
+      if (english && !el.closest('[data-name]')) found.add(`notazione inglese: «${english[0]}» in «${text.slice(0, 36)}»`);
       const range = document.createRange();
       range.selectNodeContents(node);
       // Quanto si vede: tagliato da ogni antenato che taglia.
@@ -125,8 +135,10 @@ const look = (page) =>
         if (a.el === b.el || a.text === b.text) continue;
         if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2) found.add(`si coprono: «${a.text.slice(0, 26)}» e «${b.text.slice(0, 26)}»`);
       }
+    // Due schermate insieme nel momento stesso dello sguardo: ciò che si è visto non vale (vedi `shoot`).
+    if (['left', 'right'].some((side) => document.querySelectorAll(`.zone.${side}`).length > 1)) found.add(BETWEEN);
     return [...found];
-  });
+  }, BETWEEN);
 
 
 /**
@@ -170,7 +182,11 @@ const shoot = async (page, name) => {
   for (let attempt = 0; attempt < 4; attempt++) {
     await page.screenshot({ path: `${OUT}/${name}-${size}.png` });
     seen = await look(page);
-    if (!(await between(page))) break;
+    // Lo sguardo stesso dice se in quell'istante c'erano due schermate: chiederlo dopo arriva tardi,
+    // quando quella che usciva è già stata tolta e ciò che si è visto (due titoli uno sull'altro) resterebbe.
+    const moving = seen.includes(BETWEEN) || (await between(page));
+    seen = seen.filter((one) => one !== BETWEEN);
+    if (!moving) break;
     await calm(page, 3000);
   }
   shots++;
@@ -261,6 +277,57 @@ scene('rivedi-', async () => {
     await sweep(page, name);
     await context.close();
   }
+});
+
+/** Rivedi accanto a una mossa che non è un errore: le linee di una Geniale (con il conto dei pezzi) e il seguito di una mossa buona. */
+scene('accanto', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}?demo#/rivedi/demo0002`);
+  await settles(async () => (await page.locator('.phases[data-settled="true"]').count()) === 1, 240_000);
+  await page.evaluate(() => (location.hash = '#/rivedi/demo0002/49'));
+  const there = await settles(async () => (await page.locator('.zone.right.review [data-note]').count()) === 1, 40_000);
+  if (!there) {
+    count++;
+    console.log('accanto-geniale\n   non si apre: le linee accanto alla mossa Geniale non sono arrivate');
+  }
+  await sweep(page, 'accanto-geniale');
+  await page.evaluate(() => (location.hash = '#/rivedi/demo0002/12'));
+  await settles(async () => (await page.locator('.zone.right.review [data-line]').count()) === 1, 40_000);
+  await sweep(page, 'accanto-buona');
+  await context.close();
+});
+
+/** La scacchiera libera: una partita incollata, con le tre righe di Stockfish. */
+scene('analisi', async () => {
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await page.goto(`${app.base}?demo#/analisi`);
+  await page.locator('#free-paste').fill('1. e4 e5 2. Cf3 Cc6 3. Ac4 Ac5 4. c3 Cf6 5. d4 exd4 6. cxd4 Ab4+ 7. Cc3 Cxe4 8. O-O Axc3 9. d5 Af6 10. Te1 Ce7 11. Txe4 d6 12. Ag5 Axg5 13. Cxg5 h6 14. De2 hxg5 15. Te1 Ae6 16. dxe6 f6 17. Te3 c6 18. Th3 Txh3 19. gxh3 g6');
+  await page.getByRole('button', { name: 'Apri' }).click();
+  const there = await settles(async () => (await page.locator('[data-engine]').getAttribute('data-engine').catch(() => '')) === 'done', 60_000);
+  if (!there) {
+    count++;
+    console.log('analisi\n   non si apre: Stockfish non ha finito di guardare la posizione');
+  }
+  await sweep(page, 'analisi');
+  await context.close();
+});
+
+/** Il profilo di un giocatore, sopra tutto: un avversario nella demo, e il mio con l'uscita da Lichess. */
+scene('profilo', async () => {
+  const demo = await openPage(browser, { viewport: FIRST });
+  await demo.page.goto(`${app.base}?demo#/rivedi/demo0002`);
+  await calm(demo.page, 6000);
+  await demo.page.locator('.zone.left.review button.who').first().click();
+  await settles(async () => (await demo.page.locator('dialog.profile [data-state="ready"]').count()) === 1 && !/Arriva il resto/.test(await demo.page.locator('dialog.profile').innerText()), 10_000);
+  await sweep(demo.page, 'profilo');
+  await demo.context.close();
+  fake.reset();
+  const { page, context } = await openPage(browser, { viewport: FIRST });
+  await login(page, fake, app.base);
+  await page.locator('nav .account').click();
+  await settles(async () => (await page.locator('dialog.profile [data-state="ready"]').count()) === 1 && !/Arriva il resto/.test(await page.locator('dialog.profile').innerText()), 10_000);
+  await sweep(page, 'profilo-mio');
+  await context.close();
 });
 
 /** Un esercizio a cui ho risposto con la mossa della partita, e un puzzle mostrato. */

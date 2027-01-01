@@ -7,7 +7,7 @@
   /** Only shortcuts that work today. Each section adds its own when it is built. */
   const SHORTCUTS: readonly { keys: readonly string[]; does: string }[] = [
     { keys: ['Ctrl', 'K'], does: 'Cerca sezioni, partite, avversari e aperture' },
-    { keys: ['1', '…', '6'], does: 'Cambia sezione' },
+    { keys: ['1', '…', '7'], does: 'Cambia sezione' },
     { keys: ['F'], does: 'Schermo intero' },
     { keys: ['?'], does: 'Mostra questo elenco' },
     { keys: ['Esc'], does: 'Chiudi una finestra, annulla, torna alla partita' },

@@ -38,7 +38,12 @@ export type Side = 'mine' | 'theirs';
 export interface ChatLine {
   readonly from: string;
   readonly text: string;
+  /** Written by me, from here. */
+  readonly mine?: boolean;
 }
+
+/** What Lichess lets a message be long. */
+export const CHAT_MAX = 140;
 
 export interface Premove {
   readonly from: Square;
@@ -117,6 +122,11 @@ export interface Driver {
   claimVictory(): void;
   /** Claims the draw the rules allow: three times the same position, or fifty moves. */
   claimDraw(): void;
+  /**
+   * Writes to the opponent. Resolves to nothing when Lichess took the message,
+   * to the reason when it did not. Only a game on Lichess has it.
+   */
+  say?(text: string): Promise<string>;
   /** The game is over and the player goes back to the choices. */
   leave(): void;
 }
@@ -229,6 +239,9 @@ export function leaveGame(): void {
   driver = null;
   play.game = null;
 }
+
+/** Writes to the opponent; resolves to the reason when the message did not leave. */
+export const sayInChat = (text: string): Promise<string> => driver?.say?.(text) ?? Promise.resolve('Qui non c’è nessuno a cui scrivere.');
 
 /** The chat was opened: nothing is unread any more. */
 export function readChat(): void {

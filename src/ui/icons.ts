@@ -29,6 +29,11 @@ import shuffleFill from '@phosphor-icons/core/assets/fill/shuffle-fill.svg?raw';
 import shuffle from '@phosphor-icons/core/assets/regular/shuffle.svg?raw';
 import skipBack from '@phosphor-icons/core/assets/regular/skip-back.svg?raw';
 import swordFill from '@phosphor-icons/core/assets/fill/sword-fill.svg?raw';
+import strategyFill from '@phosphor-icons/core/assets/fill/strategy-fill.svg?raw';
+import strategy from '@phosphor-icons/core/assets/regular/strategy.svg?raw';
+import copy from '@phosphor-icons/core/assets/regular/copy.svg?raw';
+import signOut from '@phosphor-icons/core/assets/regular/sign-out.svg?raw';
+import arrowSquareOut from '@phosphor-icons/core/assets/regular/arrow-square-out.svg?raw';
 import sword from '@phosphor-icons/core/assets/regular/sword.svg?raw';
 import treeStructureFill from '@phosphor-icons/core/assets/fill/tree-structure-fill.svg?raw';
 import treeStructure from '@phosphor-icons/core/assets/regular/tree-structure.svg?raw';
@@ -58,9 +63,25 @@ import trash from '@phosphor-icons/core/assets/regular/trash.svg?raw';
 import uploadSimple from '@phosphor-icons/core/assets/regular/upload-simple.svg?raw';
 import starFill from '@phosphor-icons/core/assets/fill/star-fill.svg?raw';
 import star from '@phosphor-icons/core/assets/regular/star.svg?raw';
+import lightningFill from '@phosphor-icons/core/assets/fill/lightning-fill.svg?raw';
+import lightning from '@phosphor-icons/core/assets/regular/lightning.svg?raw';
+import timerFill from '@phosphor-icons/core/assets/fill/timer-fill.svg?raw';
+import timer from '@phosphor-icons/core/assets/regular/timer.svg?raw';
+import hourglassFill from '@phosphor-icons/core/assets/fill/hourglass-fill.svg?raw';
+import hourglass from '@phosphor-icons/core/assets/regular/hourglass.svg?raw';
+import slidersHorizontal from '@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw';
 import question from '@phosphor-icons/core/assets/regular/question.svg?raw';
+import paperPlaneRight from '@phosphor-icons/core/assets/regular/paper-plane-right.svg?raw';
 
 const SOURCES = {
+  lightning,
+  'lightning-fill': lightningFill,
+  timer,
+  'timer-fill': timerFill,
+  hourglass,
+  'hourglass-fill': hourglassFill,
+  'sliders-horizontal': slidersHorizontal,
+  'paper-plane-right': paperPlaneRight,
   question,
   star,
   'star-fill': starFill,
@@ -109,6 +130,11 @@ const SOURCES = {
   'shuffle-fill': shuffleFill,
   'skip-back': skipBack,
   sword,
+  'sign-out': signOut,
+  strategy,
+  'strategy-fill': strategyFill,
+  copy,
+  'arrow-square-out': arrowSquareOut,
   'sword-fill': swordFill,
   'tree-structure': treeStructure,
   'tree-structure-fill': treeStructureFill,

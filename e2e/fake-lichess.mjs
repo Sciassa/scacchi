@@ -933,7 +933,7 @@ export async function startFakeLichess() {
     {
       const wanted = { method: req.method, host, path, query: url.searchParams, body: '' };
       const scope = scopeFor(wanted);
-      const sampled = /^\/api\/(games\/(user|export\/_ids)|puzzle|cloud-eval|broadcast)\b/.test(path);
+      const sampled = /^\/api\/(games\/(user|export\/_ids)|puzzle|cloud-eval|broadcast|user\/[\w-]+(\/rating-history)?$|crosstable\/)/.test(path);
       if (sampled) {
         if (scope && !may(scope)) return send(res, 403, { error: `Missing scope: ${scope}` });
         if (req.method !== 'GET') for await (const chunk of req) wanted.body += chunk;
@@ -1042,6 +1042,19 @@ export async function startFakeLichess() {
       return;
     }
 
+    // A message in the chat of a game. Like Lichess, it comes back on the stream of the game, to its writer too.
+    if (req.method === 'POST' && (m = /^\/api\/board\/game\/(\w+)\/chat$/.exec(path))) {
+      const game = fake.games.get(m[1]);
+      if (!game) return send(res, 404, { error: 'Not found.' });
+      const form = await readForm(req);
+      const room = form.get('room');
+      const text = (form.get('text') ?? '').trim();
+      if ((room !== 'player' && room !== 'spectator') || !text || text.length > 140) return send(res, 400, { error: 'Invalid chat message' });
+      fake.said.push({ game: game.id, room, text });
+      for (const s of gameStreams(game)) s.send({ type: 'chatLine', room, username: me().name, text });
+      return send(res, 200, { ok: true });
+    }
+
     if (req.method === 'POST' && (m = /^\/api\/board\/game\/(\w+)\/(.+)$/.exec(path))) {
       const game = fake.games.get(m[1]);
       if (!game) return send(res, 404, { error: 'Not found.' });
@@ -1091,8 +1104,11 @@ export async function startFakeLichess() {
   /** Requests of the log matching "METHOD /path". */
   fake.calls = (match) => fake.log.filter((e) => match.test(`${e.method} ${e.path}`));
   /** Forgets games, challenges and logs between two tests. The tokens stay. */
+  /** What the account wrote in the chat of its games. */
+  fake.said = [];
   fake.reset = () => {
     fake.refusedPreflights.length = 0;
+    fake.said.length = 0;
     for (const game of fake.games.values()) {
       clearTimeout(game.flagTimer);
       clearTimeout(game.aiTimer);

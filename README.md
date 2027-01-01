@@ -13,9 +13,9 @@ Non è un sito di Lichess e non ne fa parte: usa le sue [API pubbliche](https://
 Si apre e basta: non c'è niente da installare.
 
 - **Prova subito, senza account.** Parte una partita contro un avversario d'esempio, e ogni sezione si apre con partite d'esempio giocate davvero su Lichess.
-- **Accedi con Lichess.** Serve per giocare e per leggere le tue partite. La password la scrivi solo su lichess.org: l'app riceve un permesso che resta nel tuo browser. Uscendo dall'app (il tuo nome, in basso nella barra) il permesso viene revocato; lo puoi togliere anche dalle impostazioni di sicurezza del tuo account su Lichess.
+- **Accedi con Lichess.** Serve per giocare e per leggere le tue partite. La password la scrivi solo su lichess.org: l'app riceve un permesso che resta nel tuo browser. Uscendo dall'app (il tuo nome, in basso nella barra, apre il tuo profilo: lì c'è «Esci da Lichess») il permesso viene revocato; lo puoi togliere anche dalle impostazioni di sicurezza del tuo account su Lichess.
 
-Le sei sezioni:
+Le sette sezioni:
 
 | Sezione | A cosa serve |
 |---|---|
@@ -24,6 +24,7 @@ Le sei sezioni:
 | **Allenati** | Dieci minuti al giorno: i tuoi errori che tornano nel giorno giusto, i puzzle di Lichess sui temi dove rendi meno, i finali, dove perdi tempo. |
 | **Aperture** | Cosa giochi, come lo impari, cos'altro esiste: tre aperture ti bastano, e ognuna si impara in cinque passi. |
 | **Osserva** | Le trasmissioni dei tornei, con tutte le scacchiere di un turno insieme. |
+| **Analisi** | Una scacchiera libera: muovi i pezzi di tutti e due, incolli una posizione o una partita, e Stockfish la guarda con te. Chiusa durante una partita. |
 | **Aspetto** | Scacchiera, pezzi, effetti, suoni, e i tuoi dati. |
 
 ![Il riepilogo di una partita: com'è andata, fase per fase](docs/immagini/riepilogo.png)

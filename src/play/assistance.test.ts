@@ -11,6 +11,17 @@ const table = (watch: Parameters<typeof allowedWith>[1]): Record<Aid, boolean> =
 const all = (value: boolean): Record<Aid, boolean> => Object.fromEntries(AIDS.map((aid) => [aid, value])) as Record<Aid, boolean>;
 
 describe('fair play: what may help, and when', () => {
+  it('the public page of a player is not help: it is open in every state, as beside a game on Lichess', () => {
+    for (const watch of [
+      { known: true, live: ['abcdefgh'], correspondence: [] },
+      { known: false, live: [], correspondence: [] },
+      { known: true, live: [], correspondence: ['abcdefgh'] },
+      { known: true, live: [], correspondence: [], seeking: true },
+      { known: true, live: [], correspondence: [] },
+    ])
+      expect(allowedWith('profile', watch)).toBe(true);
+  });
+
   it('live game, rated or casual: nothing at all', () => {
     expect(table({ known: true, live: ['abcdefgh'], correspondence: [] })).toEqual(all(false));
   });

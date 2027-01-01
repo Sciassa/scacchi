@@ -13,9 +13,10 @@
   import { demoRequested } from '../../lichess/mode';
   import { acceptChallenge, cancelWait, challengeFriend, declineChallenge, lobby, playComputer, seek } from '../../play/lobby.svelte';
   import { favouritesNow, starClock } from '../../play/favourites.svelte';
-  import { AI_LEVELS, controlById, inQuickPool, MAX_FAVOURITES, MAX_INCREMENT, MAX_MINUTES, NEAREST_RAPID, opponentFor, OPPONENTS, parseControl, PROPOSED, refusal, speedOf, SPEEDS, type Opponent, type TimeControl } from '../../play/options';
+  import { AI_LEVELS, controlById, inQuickPool, inWords, MAX_FAVOURITES, MAX_INCREMENT, MAX_MINUTES, MODES, NEAREST_RAPID, opponentFor, OPPONENTS, parseControl, PROPOSED, refusal, SPEEDS, type Opponent, type TimeControl } from '../../play/options';
   import { ownChoices, play, rememberChoices, startDemoGame } from '../../play/session.svelte';
   import Icon from '../../ui/Icon.svelte';
+  import { more } from '../../ui/more';
   import { light, showLight } from '../../ui/light.svelte';
   import { roveRadio } from '../../ui/radio';
   import Segmented from '../../ui/Segmented.svelte';
@@ -38,11 +39,6 @@
   const noStranger = $derived(refusal(control, 'random'));
   /** Why the main action is off, when it is. */
   const cannot = $derived(refusal(control, opponent.id));
-  /**
-   * How wide a clock is in the wide face, in ems: a 1 is narrow, the other digits are not
-   * («30+20» is a fifth wider than «15+10»). The favourites size themselves on this.
-   */
-  const widthOf = (label: string): number => [...label].reduce((sum, c) => sum + (c === '1' ? 0.47 : c === '+' ? 0.62 : 0.74), 0) * 1.04;
   const waiting = $derived(lobby.phase !== 'idle');
   const kind = $derived(play.rated ? 'classificata' : 'amichevole');
 
@@ -65,11 +61,17 @@
   const favourites = $derived(favouritesNow().map(controlById));
   const starred = (id: string): boolean => favouritesNow().includes(id);
   const full = $derived(favouritesNow().length >= MAX_FAVOURITES);
-  type Category = (typeof SPEEDS)[number];
-  const categoryOf = (c: TimeControl): Category => SPEEDS.find((speed) => speed === speedOf(c.minutes, c.increment)) ?? 'Blitz';
-  let category = $state<Category>(categoryOf(controlById(play.control)));
-  const proposed = $derived(PROPOSED[category]);
-  const listed = $derived([...proposed.main, ...proposed.faster]);
+  /** The three ways of playing, each with what it is and every clock it offers: all in sight, nothing to open. */
+  const modes = $derived(
+    SPEEDS.map((speed) => ({
+      speed,
+      ...MODES[speed],
+      clocks: [...PROPOSED[speed].main, ...PROPOSED[speed].faster],
+      main: PROPOSED[speed].main.length,
+      /** The clock chosen is of this kind: its name and its icon are lit. */
+      here: control.speed === speed,
+    })),
+  );
   /** A clock of mine, neither proposed nor a favourite: it is shown on the row of «Scegli tu». */
   const own = $derived(!Object.values(PROPOSED).some((group) => [...group.main, ...group.faster].some((c) => c.id === control.id)) && !starred(control.id));
   /** The two fields are open: only when I ask for them. A clock of mine already chosen is said on their row. */
@@ -79,12 +81,11 @@
   // svelte-ignore state_referenced_locally
   let seconds = $state(control.increment);
 
-  /** Chooses a clock. The category shown follows it; the fields of «Scegli tu» too. */
+  /** Chooses a clock. The fields of «Scegli tu» follow it. */
   function choose(id: string): void {
     const next = parseControl(id);
     if (!next) return;
     play.control = next.id;
-    if (next.speed !== 'Bullet') category = categoryOf(next);
     minutes = next.minutes;
     seconds = next.increment;
   }
@@ -151,114 +152,91 @@
   }
 </script>
 
-{#snippet starOf(c: TimeControl)}
-  <button type="button" class="star" aria-pressed={starred(c.id)} aria-label={starName(c)} title={starName(c)} disabled={waiting} onclick={() => star(c.id)}>
-    <Icon name="star" active={starred(c.id)} />
-  </button>
-{/snippet}
-
 <section class={['zone left', { waiting }]} aria-labelledby="ask-time" in:zoneIn out:zoneOut>
-  <h2 class="ask" id="ask-time">Quanto tempo hai?</h2>
-  <div class="clocks">
-    {#if favourites.length > 0}
-      <p class="soft over" id="favourites">I tuoi preferiti</p>
-      <div class={['favourites', { many: favourites.length > 2 }]} role="radiogroup" aria-labelledby="favourites">
-        {#each favourites as option, i (option.id)}
-          <div class={['fav', { long: option.label.length > 5 }]} style:--w={widthOf(option.label)}>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={control.id === option.id}
-              tabindex={control.id === option.id || (i === 0 && !favourites.some((f) => f.id === control.id)) ? 0 : -1}
-              disabled={waiting}
-              onclick={() => choose(option.id)}
-              onkeydown={(e) => roveRadio(e, i, favourites.length, (n) => choose(favourites[n]!.id))}
-            >
-              <strong class="wide">{option.label}</strong>
-              <span>{option.speed}{real ? rating(option.speed) : ''}</span>
-            </button>
-            {@render starOf(option)}
-          </div>
-        {/each}
-      </div>
-    {/if}
-    {#if noRoom}<p class="soft room" role="status">Al massimo {MAX_FAVOURITES} preferiti: per aggiungerne un altro togline uno.</p>{/if}
-
-    <Segmented label="Categoria" options={SPEEDS.map((speed) => ({ id: speed, name: speed }))} value={category} onchange={(id) => !waiting && ((category = id), (choosing = false))} />
-
-    {#if !choosing}
-      <div class="list" role="radiogroup" aria-label="Tempi {category}">
-        {#each proposed.main as option, i (option.id)}
-          <div class="row">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={control.id === option.id}
-              tabindex={control.id === option.id || (i === 0 && !listed.some((c) => c.id === control.id)) ? 0 : -1}
-              disabled={waiting}
-              onclick={() => choose(option.id)}
-              onkeydown={(e) => roveRadio(e, i, listed.length, (n) => choose(listed[n]!.id))}
-            >
-              <strong class="wide">{option.label}</strong>
-            </button>
-            {@render starOf(option)}
-          </div>
-        {/each}
-        {#if proposed.faster.length > 0}
-          <div class="faster">
-            <p class="soft">Più veloci</p>
-            <div class="quick">
-            {#each proposed.faster as option, i (option.id)}
-              <div class="row small">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={control.id === option.id}
-                  tabindex={control.id === option.id ? 0 : -1}
-                  disabled={waiting}
-                  onclick={() => choose(option.id)}
-                  onkeydown={(e) => roveRadio(e, proposed.main.length + i, listed.length, (n) => choose(listed[n]!.id))}
-                >
-                  <strong class="wide">{option.label}</strong>
-                </button>
-                {@render starOf(option)}
-              </div>
+  <h2 class="ask" id="ask-time">In che modalità?</h2>
+  <div class="clocks" {@attach more}>
+    <div class="list">
+      {#if favourites.length > 0}
+        <div class="mode favourites here">
+          <Icon name="star" active />
+          <h3 id="favourites">I tuoi preferiti</h3>
+          <div class="times" role="radiogroup" aria-labelledby="favourites">
+            {#each favourites as option, i (option.id)}
+              <button
+                type="button"
+                role="radio"
+                class="fav"
+                aria-checked={control.id === option.id}
+                tabindex={control.id === option.id || (i === 0 && !favourites.some((f) => f.id === control.id)) ? 0 : -1}
+                disabled={waiting}
+                onclick={() => choose(option.id)}
+                onkeydown={(e) => roveRadio(e, i, favourites.length, (n) => choose(favourites[n]!.id))}
+              >
+                <strong class="wide">{option.label}</strong>
+                <span>{option.speed}</span>
+              </button>
             {/each}
-            </div>
           </div>
-        {/if}
-      </div>
-    {/if}
-
-    <div class={['own', { open: choosing }]}>
-      <button type="button" class="more" aria-expanded={choosing} aria-controls="own-clock" disabled={waiting} onclick={() => (choosing = !choosing)}>
-        <strong>Scegli tu minuti e secondi</strong>
-        {#if own && !choosing}
-          <span class="mine"><b class="wide">{control.label}</b> {control.speed}</span>
-        {:else if !choosing}
-          <span class="soft">per esempio 20+10, 45+15</span>
-        {/if}
-      </button>
-      {#if choosing}
-        <div class="fields" id="own-clock">
-          <label>
-            <span>Minuti</span>
-            <input type="number" min="0" max={MAX_MINUTES} step="1" inputmode="numeric" disabled={waiting} bind:value={minutes} oninput={write} />
-          </label>
-          <label>
-            <span>Secondi per mossa</span>
-            <input type="number" min="0" max={MAX_INCREMENT} step="1" inputmode="numeric" disabled={waiting} bind:value={seconds} oninput={write} />
-          </label>
-          {#if written}{@render starOf(written)}{/if}
-          <p class="says" role="status">
-            {#if written}
-              <b class="wide">{written.label}</b> è {written.speed}{real ? rating(written.speed) : ''}.
-            {:else}
-              Serve almeno un minuto, o qualche secondo per mossa.
-            {/if}
-          </p>
         </div>
       {/if}
+      {#each modes as mode (mode.speed)}
+        <div class={['mode', { here: mode.here }]} data-speed={mode.speed}>
+          <Icon name={mode.icon} active={mode.here} />
+          <h3 id="mode-{mode.speed}" title={mode.about}>{mode.speed}{#if real && rating(mode.speed)}<span class="rating"><span class="sr-only">, il tuo punteggio </span>{rating(mode.speed).slice(3)}</span>{/if}</h3>
+          <p class="about">{mode.about}</p>
+          <div class="times" role="radiogroup" aria-labelledby="mode-{mode.speed}">
+            {#each mode.clocks as option, i (option.id)}
+              {#if i === mode.main}<i class="br" aria-hidden="true"></i><span class="faster">Più veloci</span>{/if}
+              <button
+                type="button"
+                role="radio"
+                class={{ small: i >= mode.main }}
+                aria-checked={control.id === option.id}
+                tabindex={control.id === option.id || (i === 0 && !mode.clocks.some((c) => c.id === control.id)) ? 0 : -1}
+                disabled={waiting}
+                onclick={() => choose(option.id)}
+                onkeydown={(e) => roveRadio(e, i, mode.clocks.length, (n) => choose(mode.clocks[n]!.id))}
+              >
+                <strong class="wide">{option.label}</strong>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/each}
+      <div class={['mode own', { here: own || choosing, open: choosing }]}>
+        <Icon name="sliders-horizontal" />
+        <button type="button" class="more" aria-expanded={choosing} aria-controls="own-clock" disabled={waiting} onclick={() => (choosing = !choosing)}>
+          <strong>Scegli tu minuti e secondi</strong>
+          {#if own && !choosing}
+            <span class="mine"><b class="wide">{control.label}</b> {control.speed}</span>
+          {:else if !choosing}
+            <span class="soft">per esempio 20+10, 45+15</span>
+          {/if}
+        </button>
+        {#if choosing}
+          <div class="fields" id="own-clock">
+            <label>
+              <span>Minuti</span>
+              <input type="number" min="0" max={MAX_MINUTES} step="1" inputmode="numeric" disabled={waiting} bind:value={minutes} oninput={write} />
+            </label>
+            <label>
+              <span>Secondi per mossa</span>
+              <input type="number" min="0" max={MAX_INCREMENT} step="1" inputmode="numeric" disabled={waiting} bind:value={seconds} oninput={write} />
+            </label>
+            {#if !written}<p class="says" role="status">Serve almeno un minuto, o qualche secondo per mossa.</p>{/if}
+          </div>
+        {/if}
+      </div>
+    </div>
+
+    <!-- The answer, in large type, level with the action on the other side of the board. -->
+    <div class="chosen">
+      <p class="pick" aria-live="polite"><strong class="wide">{control.label}</strong> <span class="what"><b>{control.speed}</b>{real ? rating(control.speed) : ''}</span></p>
+      <p class="words">{inWords(control)}</p>
+      <button type="button" class="quiet star" aria-pressed={starred(control.id)} aria-label={starName(control)} title={starName(control)} disabled={waiting} onclick={() => star(control.id)}>
+        <Icon name="star" active={starred(control.id)} /><span>{starred(control.id) ? 'Tra i preferiti' : 'Aggiungi ai preferiti'}</span>
+      </button>
+      {#if noRoom}<p class="soft room" role="status">Al massimo {MAX_FAVOURITES} preferiti: per aggiungerne un altro togline uno.</p>{/if}
     </div>
   </div>
 </section>
@@ -426,9 +404,8 @@
     margin: auto 0;
   }
   /*
-   * The clocks: my favourites very large, then the category and its few
-   * clocks, then my own. A column that takes the height there is and gives
-   * it first to the favourites.
+   * The ways of playing, one under the other like the opponents across the board: a name, what
+   * it is, and every clock it offers. What is chosen is said again at the bottom, very large.
    */
   .clocks {
     display: flex;
@@ -437,150 +414,113 @@
     min-height: 0;
     /* The height is known to what is inside: in a low zone the list gives way, air first. */
     container: clocks / size;
+    /* With four favourites and my own clock open in a low window it scrolls, and shows it. */
+    overflow-y: auto;
+    scrollbar-width: none;
+    /* Room for the outline of the focus, which a box that scrolls would cut. */
+    margin-inline: -4px;
+    padding-inline: 4px;
   }
-  .over {
-    margin-top: var(--s5);
-    font-size: 1rem;
+  /* While I write my own clock only the mode it falls in says what it is: the fields take that room. */
+  .list:has(.own.open) .mode:not(.here) .about {
+    display: none;
   }
-  .clocks > :global(.seg) {
-    flex: none;
+  .list {
+    margin: auto 0;
   }
-  .favourites {
+  .mode {
     display: grid;
-    margin: var(--s1) 0 var(--s6);
+    grid-template-columns: clamp(2.5rem, 15cqw, 3.6rem) minmax(0, 1fr);
+    align-items: center;
+    padding: 0.8rem 0 0.7rem;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
   }
-  .favourites.many {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 var(--s5);
+  .mode:last-child {
+    border-bottom: 1px solid var(--line);
   }
-  .fav,
-  .row {
+  .mode > :global(.icon) {
+    width: 2rem;
+    height: 2rem;
+  }
+  .mode.here > :global(.icon) {
+    color: var(--board-light);
+  }
+  .mode h3,
+  .more strong {
+    font-size: clamp(1.05rem, (100cqw - 2.6rem) / 9.4, 1.35rem);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .mode.here h3,
+  .mode.here .more {
+    color: var(--ink);
+  }
+  .rating {
+    margin-left: 0.6em;
+    font-weight: 400;
+    color: var(--soft);
+  }
+  .about {
+    grid-column: 2;
+    font-size: 1rem;
+    text-wrap: balance;
+  }
+  /* The clocks of a mode: large figures in a line, that goes onto a second one where the zone is narrow. */
+  .times {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 2;
+    align-items: center;
+    gap: 0 0.35rem;
+    /* The first figure starts where the name above it starts. */
+    margin: 0.3rem 0 0 -0.7rem;
+  }
+  .times [role='radio'] {
     display: flex;
     align-items: center;
-    min-width: 0;
-  }
-  .fav [role='radio'],
-  .row [role='radio'] {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 1.2rem;
-    min-width: 0;
-    text-align: left;
+    gap: 0.5rem;
+    min-height: var(--hit);
+    padding: 0 0.7rem;
+    border-radius: var(--r-control);
+    color: var(--ink);
     /* Unchosen clocks are the same ink, dimmed: only opacity changes. */
     opacity: 0.56;
     transition: opacity var(--quick);
   }
-  .fav [role='radio'] {
-    padding: 0.2rem 0;
-  }
-  .fav strong {
-    font-size: min(5.1rem, (100cqw - 1rem) / 7.4);
-    font-weight: 760;
-    line-height: 1.08;
-    white-space: nowrap;
-  }
-  /* A wider clock is written smaller, in a line as tall as the others': what is under them stays on one line. */
-  .many .fav strong {
-    font-size: min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / max(3.1, var(--w, 3.1)));
-    line-height: calc(min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1) * 1.08);
-  }
-  /* A clock of my own can be long ("120+30"): it gives up some size, not its place. */
-  .fav.long strong {
-    font-size: min(3.6rem, (100cqw - 1rem) / 10.5);
-  }
-  .many .fav.long strong {
-    font-size: min(2.3rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 4.2);
-    line-height: calc(min(3.1rem, ((100cqw - 1.5rem) / 2 - 2.4rem) / 3.1) * 1.08);
-  }
-  .fav span {
-    font-size: 1.1rem;
-  }
-  .many .fav span {
-    flex-basis: 100%;
-    font-size: 1rem;
-  }
-  [role='radio']:hover,
-  [role='radio']:focus-visible,
-  [role='radio'][aria-checked='true'] {
+  .times [role='radio']:hover,
+  .times [role='radio']:focus-visible {
     opacity: 1;
   }
-  .star {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--hit);
-    height: var(--hit);
-    margin-right: -0.6rem;
-    color: var(--soft);
+  /* The one chosen, as in every choice among a few: the colour of the light squares. */
+  .times [role='radio'][aria-checked='true'] {
+    background: var(--board-light);
+    color: var(--on-light);
+    opacity: 1;
   }
-  .star :global(.icon) {
-    width: 1.35rem;
-    height: 1.35rem;
-  }
-  .star:hover,
-  .star[aria-pressed='true'] {
-    color: var(--ink);
-  }
-  .room {
-    margin-bottom: var(--s3);
-    font-size: var(--small);
-  }
-  .list {
-    margin-top: var(--s4);
-  }
-  .row {
-    border-top: 1px solid var(--line);
-  }
-  .row [role='radio'] {
-    min-height: max(var(--hit), 3.6rem);
-    align-items: center;
-  }
-  .row strong {
+  .times strong {
     font-size: 1.75rem;
     font-weight: 760;
     line-height: 1.1;
   }
-  /*
-   * The quicker clocks, smaller: each with its star right beside it, in columns that end where
-   * the stars above end. In a narrow zone a clock that does not fit goes below, in its column.
-   */
-  .faster {
-    display: flex;
-    align-items: start;
-    gap: 0 var(--s4);
-    border-top: 1px solid var(--line);
-  }
-  .faster p {
-    display: flex;
-    flex: none;
-    align-items: center;
-    min-height: var(--hit);
-    font-size: 1rem;
-  }
-  .quick {
-    display: grid;
-    flex: 1;
-    grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr));
-    min-width: 0;
-  }
-  .row.small {
-    justify-content: flex-end;
-    border-top: 0;
-  }
-  .row.small [role='radio'] {
-    flex: none;
-    min-height: var(--hit);
-  }
-  .row.small strong {
+  .times .small strong {
     font-size: 1.25rem;
   }
-  .own {
-    border-block: 1px solid var(--line);
+  .fav span {
+    /* On the line of the figures beside it, whose letters sit lower than their box. */
+    padding-top: 0.25rem;
+    font-size: 1rem;
   }
-  .own.open {
-    margin-top: var(--s4);
+  /* The quicker ones of a mode: a line of their own, smaller, under the name that says what they are. */
+  .br {
+    flex-basis: 100%;
+  }
+  .faster {
+    margin: 0 0.2rem 0 0.7rem;
+    font-size: 1rem;
+  }
+  .favourites .times {
+    margin-top: 0.1rem;
   }
   .more {
     display: flex;
@@ -588,14 +528,9 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 0 var(--s4);
-    width: 100%;
-    min-height: max(var(--hit), 3.6rem);
+    min-height: var(--hit);
     align-content: center;
     text-align: left;
-  }
-  .more strong {
-    font-size: 1.1rem;
-    font-weight: 600;
   }
   .more span {
     font-size: 1rem;
@@ -606,10 +541,11 @@
   }
   .fields {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: end;
     gap: var(--s2) var(--s4);
-    padding-bottom: var(--s3);
+    padding: var(--s1) 0 var(--s2);
   }
   .fields label {
     display: grid;
@@ -629,10 +565,6 @@
     appearance: none;
     margin: 0;
   }
-  /* In the column of the stars above it. */
-  .fields .star {
-    margin: 0 -0.6rem 0 0;
-  }
   /* A label is one line: on two, «Minuti» and the field beside it would no longer start together. */
   .fields label span {
     white-space: nowrap;
@@ -642,8 +574,47 @@
     font-size: 1.05rem;
     text-wrap: balance;
   }
-  .says b {
+
+  /* What is chosen: the figures as large as the zone allows, then the same thing in words. */
+  .chosen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: start;
+  }
+  .chosen > * {
+    grid-column: 1 / -1;
+  }
+  .pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1.2rem;
+  }
+  .pick strong {
+    font-size: min(5.1rem, (100cqw - 1rem) / 5.6);
     font-weight: 760;
+    line-height: 1.02;
+    white-space: nowrap;
+  }
+  .what {
+    font-size: 1.25rem;
+  }
+  .what b {
+    font-weight: 640;
+  }
+  .words {
+    margin-top: var(--s1);
+    font-size: 1.1rem;
+    text-wrap: balance;
+  }
+  .star {
+    margin-top: var(--s1);
+  }
+  .star[aria-pressed='true'] {
+    color: var(--ink);
+  }
+  .room {
+    font-size: var(--small);
   }
 
   .who [role='radio'] {
@@ -792,79 +763,110 @@
   .who span {
     text-wrap: balance;
   }
-  /* A low zone: first the air between the parts, then the height of the rows, then the favourites side by side. */
-  @container clocks (max-height: 46rem) {
-    .over {
-      margin-top: var(--s3);
+  /*
+   * A low zone: first the air between the parts and the size of the answer; then only the mode I am in
+   * says what it is (the others say it as soon as one of their clocks is chosen), and the answer is a line.
+   */
+  @container clocks (max-height: 52rem) {
+    .mode {
+      padding: 0.5rem 0 0.4rem;
     }
-    .favourites {
-      margin-bottom: var(--s4);
+    .times {
+      margin-top: 0.1rem;
     }
-    .list {
-      margin-top: var(--s3);
-    }
-    .row [role='radio'],
-    .more {
-      min-height: var(--hit);
-    }
-    .row strong {
-      font-size: 1.5rem;
+    .pick strong {
+      font-size: min(3.6rem, (100cqw - 1rem) / 5.6);
     }
   }
-  @container clocks (max-height: 37rem) {
-    .over {
-      margin-top: var(--s2);
+  /* A narrow zone is a low one sooner: its lines are shorter and there are more of them. */
+  @container clocks (max-height: 44rem) or ((max-width: 22rem) and (max-height: 70rem)) {
+    .mode {
+      padding: 0.3rem 0 0.2rem;
     }
-    .favourites {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0 var(--s3);
-      margin-bottom: var(--s2);
+    .mode:not(.here) .about {
+      display: none;
     }
-    .fav [role='radio'] {
-      padding: 0;
+    .times {
+      margin-top: 0;
     }
-    .list {
-      margin-top: var(--s2);
+    .times strong {
+      font-size: 1.45rem;
     }
-    .fav strong {
-      font-size: min(2.6rem, ((100cqw - 0.75rem) / 2 - 2.4rem) / 3.1);
+    .times .small strong {
+      font-size: 1.15rem;
     }
-    .fav.long strong {
-      font-size: min(2rem, ((100cqw - 0.75rem) / 2 - 2.4rem) / 4.2);
+    .pick strong {
+      font-size: min(2.4rem, (100cqw - 1rem) / 5.6);
     }
-    .fav span {
-      flex-basis: 100%;
-      margin-top: -0.15rem;
+    .pick {
+      gap: 0 0.8rem;
+    }
+    .words {
+      margin-top: 0;
       font-size: 1rem;
     }
-    /* The label on a line of its own, the clocks under it in as many columns as fit. */
+    /* The star goes beside the answer; its words stay for who cannot see it (`aria-label`, `title`). */
+    .chosen .pick {
+      grid-column: 1;
+      align-self: center;
+    }
+    .chosen .star {
+      grid-area: 1 / 2;
+      margin: 0;
+      width: var(--hit);
+      justify-content: center;
+    }
+    .chosen .star span {
+      display: none;
+    }
+    .chosen .star :global(.icon) {
+      width: 1.35rem;
+      height: 1.35rem;
+    }
+  }
+  /* Lower still: no mode says what it is, the answer in words stays. */
+  @container clocks (max-height: 36rem) or ((max-width: 22rem) and (max-height: 47rem)) {
+    .about {
+      display: none;
+    }
+    .mode {
+      padding: 0.15rem 0 0.1rem;
+    }
+  }
+  /* A narrow zone: the clocks take the whole width, under the icon too, and stand closer. */
+  @container clocks (max-width: 22rem) {
+    .mode {
+      grid-template-columns: 2.4rem minmax(0, 1fr);
+    }
+    .mode > :global(.icon) {
+      width: 1.6rem;
+      height: 1.6rem;
+    }
+    .times {
+      grid-column: 1 / -1;
+      gap: 0;
+      margin-left: -0.45rem;
+    }
+    .times [role='radio'] {
+      padding: 0 0.45rem;
+    }
     .faster {
-      display: block;
+      margin: 0 0.1rem 0 0.45rem;
     }
-    .faster p {
-      min-height: 0;
-      margin-top: var(--s2);
+    .more span.soft {
+      display: none;
     }
-    .quick {
-      grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr));
-    }
-  }
-
-  /* A very narrow zone (a window beside another): the three categories keep their places in narrower type. */
-  @container (max-width: 16.5rem) {
-    .clocks > :global(.seg) {
-      font-size: max(13px, 0.9rem);
-      font-stretch: 88%;
-    }
-  }
-  /* A narrow zone: the name of each speed goes under its time, on every favourite alike. */
-  @container (max-width: 23rem) {
+    /* A favourite is its figures: its mode lights up below as soon as it is chosen. */
     .fav span {
-      flex-basis: 100%;
-      margin-top: -0.15rem;
+      display: none;
     }
-    .favourites.many {
-      gap: 0 var(--s3);
+    .fields {
+      grid-column: 1 / -1;
+      gap: var(--s2) var(--s3);
+    }
+    /* «Secondi per mossa» takes two lines here: the two fields still stand on one line, at the bottom. */
+    .fields label span {
+      white-space: normal;
     }
   }
 
@@ -873,13 +875,10 @@
     flex: none;
     container-type: inline-size;
   }
-  :global(.narrow-layout) .who {
+  :global(.narrow-layout) .list {
     margin: var(--s4) 0;
   }
-  :global(.narrow-layout) .fav strong {
-    font-size: 2.5rem;
-  }
-  :global(.narrow-layout) .many .fav strong {
-    font-size: 1.9rem;
+  :global(.narrow-layout) .who {
+    margin: var(--s4) 0;
   }
 </style>

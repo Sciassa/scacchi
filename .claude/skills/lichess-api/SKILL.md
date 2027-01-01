@@ -67,6 +67,7 @@ Formato ndjson: un oggetto JSON per riga, righe vuote ogni 7 secondi circa per t
 - **Patta per ripetizione o per le cinquanta mosse:** non è automatica (lo diventa solo alla quinta ripetizione o alle 75 mosse). Va reclamata con `claim-draw`; il client la calcola da `moves` e mostra il pulsante, come fa il sito.
 - **Avversario sparito:** `opponentGone` con `claimWinInSeconds`; dopo quel tempo `claim-victory`.
 - **Variazione del punteggio:** `ratingDiff` dentro `gameFinish`, sullo stream degli eventi. Può mancare o arrivare dopo la fine vista sullo stream della partita.
+- **Chat:** `POST /api/board/game/{id}/chat`, modulo con `room=player` e `text` (al massimo 140 caratteri). Il messaggio torna sullo stream della partita come `chatLine` con il mio nome: si mostra quello, una volta sola, e mai una copia locale. È un'azione di partita come le altre (priorità `game`).
 
 ## Insidie imparate
 
@@ -102,6 +103,11 @@ Le risposte delle aperture si tengono in IndexedDB (`cache`) per qualche giorno:
 Verificato sulla specifica ufficiale (`doc/specs`) per le aperture:
 - Nelle risposte dell'esploratore l'arrocco è scritto come «il re sulla propria torre» (`e1h1`), come in chessops: anche `play` va scritto così.
 - La risposta su una posizione elenca ogni mossa giocata da lì con le sue partite: per contare molte aperture bastano poche richieste (`tools/openings.mjs`, circa 2.450 per tutto il catalogo).
+
+**Il profilo di un giocatore** (`src/profile/`), tre letture pubbliche, con o senza token, scopo `profile`:
+- `GET /api/user/{nome}`: `id`, `username`, `perfs.{rapid,…}` con `rating`, `prog` (la variazione nelle ultime partite), `games`, `prov`; `count.{all,win,draw,loss}`; `createdAt`, `seenAt` (millisecondi); `playTime.total` (secondi); `title`, `patron`, `disabled`, `tosViolation`. Un nome che non esiste dà 404.
+- `GET /api/user/{nome}/rating-history`: un elenco per categoria, `{ name, points: [[anno, mese, giorno, punteggio]] }`, con **il mese che parte da 0**.
+- `GET /api/crosstable/{io}/{lui}`: `{ users: { id: punti }, nbGames }`; i punti sono mezzi punti interi o con `.5`.
 
 **Gli Studi non si usano più.** Il repertorio viveva in uno Studio privato: creato con `shareable: nobody` non lo rileggeva nemmeno il proprietario. Ora ciò che l'utente tiene delle aperture sta in IndexedDB, e l'accesso chiede solo `board:play`, `challenge:read`, `challenge:write`, `puzzle:read`, `puzzle:write`.
 

@@ -13,7 +13,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 
 import { startFakeLichess } from './fake-lichess.mjs';
-import { check, chosenClock, clickMove, dragMove, failed, launch, measureLayout, openPage, pieces, pickClock, piecesOf, point, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp } from './harness.mjs';
+import { check, chosenClock, clickMove, dragMove, failed, launch, measureLayout, openPage, pieces, pickClock, piecesOf, point, problems, reportLayout, says, settles, SHOTS, SIZES, sleep, startApp, leaveLichess } from './harness.mjs';
 
 const only = process.argv[2];
 const fake = await startFakeLichess();
@@ -205,7 +205,7 @@ const sent = (g) => moveCalls().filter((c) => c.path.includes(`/${g.id}/`)).map(
 await group('Rapid 10+0 as White and as Black, from the seek to mate', async () => {
   const { context, page, seen } = await start();
   await page.addInitScript(() => {});
-  check('10+0 is the first time and the chosen one', (await page.locator('.clocks [role=radio]').first().innerText()).startsWith('10+0') && (await page.locator('.clocks .list [aria-checked=true]').innerText()).startsWith('10+0') && (await chosenClock(page)) === '10+0');
+  check('10+0 is the first time and the chosen one', (await page.locator('.clocks [role=radio]').first().innerText()).startsWith('10+0') && (await page.locator('.clocks .mode[data-speed="Rapid"] [aria-checked=true]').innerText()).startsWith('10+0') && (await chosenClock(page)) === '10+0');
   check('no "3 giorni" for now', !(await page.getByText('3 giorni').count()));
   check('rated is the default kind of game', (await page.getByRole('radiogroup', { name: 'Tipo di partita' }).getByRole('radio', { checked: true }).innerText()).trim() === 'Classificata');
   await page.screenshot({ path: `${SHOTS}/lichess-scelta.png` });
@@ -555,7 +555,7 @@ await group('Looking for an opponent: cancelling, expiry, kinds of game, refusal
   await pickClock(page, '15+10');
   await page.reload();
   await settles(() => seekButton(page).isVisible(), 6000);
-  check('the choices are remembered between visits', (await chosenClock(page)) === '15+10' && (await page.locator('.clocks .list [aria-checked=true]').innerText()).startsWith('15+10') && (await page.getByRole('radio', { name: 'Amichevole' }).getAttribute('aria-checked')) === 'true');
+  check('the choices are remembered between visits', (await chosenClock(page)) === '15+10' && (await page.locator('.clocks .mode[data-speed="Rapid"] [aria-checked=true]').innerText()).startsWith('15+10') && (await page.getByRole('radio', { name: 'Amichevole' }).getAttribute('aria-checked')) === 'true');
   await settles(() => fake.open('event').length === 1, 5000);
   await seekButton(page).click();
   await settles(() => fake.seeks.size === 1, 6000);
@@ -759,6 +759,22 @@ await group('Computer and friends', async () => {
   await chat.click();
   check('chat: the message is text, never markup', (await page.locator('.chat li').innerText()).includes('<img src=x onerror=alert(1)><b>ciao</b>') && (await page.locator('.chat img').count()) === 0);
   check('chat: read, the sign goes away', (await chat.locator('.unread').count()) === 0);
+  // I can write too: one request to the room of the players, and the message is there once
+  // although Lichess sends it back on the stream of the game.
+  const chatField = page.getByRole('textbox', { name: 'Messaggio per l’avversario' });
+  check('chat: an empty message cannot be sent', await page.getByRole('button', { name: 'Invia' }).isDisabled());
+  await chatField.fill('Buona partita!');
+  await chatField.press('Enter');
+  check('chat: what I write goes to Lichess, to the room of the players', await settles(() => fake.said.some((said) => said.game === g.id && said.room === 'player' && said.text === 'Buona partita!')));
+  check('chat: my message is shown as mine, and the field is empty again', await settles(async () => (await page.locator('.chat li.own').count()) === 1 && (await chatField.inputValue()) === ''));
+  await sleep(400);
+  check('chat: the copy Lichess sends back is not a second message, nor an unread one', (await page.locator('.chat li').count()) === 2 && (await chat.locator('.unread').count()) === 0 && fake.said.length === 1);
+  // Refused by Lichess: the reason is said and the words stay in the field.
+  fake.once(/POST \/api\/board\/game\/\w+\/chat/, { status: 400, body: { error: 'Invalid chat message' } });
+  await chatField.fill('Ancora io');
+  await page.getByRole('button', { name: 'Invia' }).click();
+  check('chat: a message Lichess refuses says so, and stays to be sent again', (await says(page, 'Lichess non ha accettato il messaggio')) && (await chatField.inputValue()) === 'Ancora io' && (await page.locator('.chat li').count()) === 2);
+  await chatField.fill('');
   await mine(page, 'e2e4', { g });
   await theirs(page, 'e7e5', g);
   fake.opponent(g.id).resign();
@@ -1079,6 +1095,70 @@ await group('A whole game on a slow and irregular network', async () => {
   console.log(`     (21 moves with 150-450 ms of delay each way: ${Math.round((Date.now() - began) / 100) / 10} s)`);
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
   await context.close();
+});
+
+await group('The page of a player: the public numbers of Lichess, also during a game', async () => {
+  const { page, seen } = await start();
+  const sheet = page.locator('dialog.profile [data-profile]');
+  const state = () => sheet.getAttribute('data-state').catch(() => '');
+  const ready = (name, ms = 8000) => settles(async () => (await sheet.getAttribute('data-profile').catch(() => '')) === name && (await state()) === 'ready' && (await sheet.locator('[data-perf]').count()) > 0, ms);
+  const whole = () => settles(async () => !/Arriva il resto/.test(await sheet.innerText()), 8000);
+  const gets = (from) => fake.log.slice(from).filter((entry) => entry.method === 'GET' && !/stream/.test(entry.path)).map((entry) => entry.path);
+  const me = fake.account.id;
+
+  const g = await paired(page, { color: 'white' });
+  const them = (await page.locator('.zone.them .who').innerText()).trim();
+  let from = fake.log.length;
+  await page.locator('.zone.them .who').click();
+  check('the name of the opponent opens their page, in the app', (await ready(them)) && (await whole()), `${await state()} ${await sheet.innerText().catch(() => '')}`);
+  const text = (await sheet.innerText()).replace(/\s+/g, ' ');
+  check('it shows the scores of Lichess, the games played and the score between us', /Punteggi su Lichess/.test(text) && /partit/.test(text) && (await sheet.locator('[data-cross]').count()) === 1, text);
+  check('whose the numbers are is said', /Dati di Lichess\./.test(text), text);
+  const asked = gets(from);
+  check('three requests: the account, how its score went, the score between us', asked.length === 3 && asked[0].toLowerCase() === `/api/user/${them.toLowerCase()}` && asked[1].toLowerCase() === `/api/user/${them.toLowerCase()}/rating-history` && asked[2].toLowerCase() === `/api/crosstable/${me}/${them.toLowerCase()}`, asked.join(' '));
+  check('one at a time, like every other request', fake.together === 1, `${fake.together} ${fake.whichTogether?.join(' ') ?? ''}`);
+  check('no challenge is offered during a game, and no way out of Lichess on the page of another', (await sheet.locator('[data-challenge]').count()) === 0 && (await sheet.locator('[data-leave]').count()) === 0);
+  await page.screenshot({ path: `${SHOTS}/partita-profilo.png` });
+  await page.keyboard.press('Escape');
+  check('Esc closes it, and the game is there as it was', (await settles(async () => (await page.locator('dialog.profile[open]').count()) === 0)) && (await onTable(page, g)));
+
+  // A move never waits for a page being read: it takes the queue from the read in flight.
+  fake.once(/GET \/api\/user\/[\w-]+$/, { wait: 2500 });
+  await page.locator('.zone.them .who').click();
+  await settles(async () => (await state()) === 'asking', 2000);
+  await page.keyboard.press('Escape');
+  const began = Date.now();
+  await clickMove(page, 'e2', 'e4');
+  check('a move made while a page is being read reaches Lichess at once', (await settles(() => moveCalls().length === 1, 1500)) && Date.now() - began < 2000, `${moveCalls().length} after ${Date.now() - began} ms`);
+  check('…and is accepted', await settles(() => fake.games.get(g.id).moves.join(' ') === 'e2e4', 3000), fake.games.get(g.id).moves.join(' '));
+
+  // My own page, from my name on the table.
+  from = fake.log.length;
+  await page.locator('.zone.mine .who').click();
+  check('my name opens my own page', (await ready(fake.account.username)) && (await whole()), await sheet.innerText().catch(() => ''));
+  check('for me there is no score between two, and it is not asked', (await sheet.locator('[data-cross]').count()) === 0 && gets(from).every((path) => !/crosstable/.test(path)), gets(from).join(' '));
+  check('the way out of Lichess is on my page', (await sheet.locator('[data-leave]').count()) === 1);
+  await page.keyboard.press('Escape');
+
+  // Nothing of this is help: whatever was asked is the account, never a position.
+  const all = fake.log.filter((entry) => /user\/|crosstable/.test(entry.path) && !/games\/user/.test(entry.path));
+  check('nothing asked for a page carries a position or a move', all.every((entry) => !/fen|moves|play=/.test(entry.query ?? '')), all.map((entry) => entry.query).join(' '));
+
+  // After the game a challenge can be prepared from the page.
+  fake.opponent(g.id).resign();
+  await settles(() => page.locator('.result').isVisible(), 6000);
+  await page.locator('.zone.them .who').click();
+  check('after the game the page offers «Sfida»', (await ready(them)) && (await sheet.locator('[data-challenge]').count()) === 1);
+  await sheet.locator('[data-challenge]').click();
+  check('«Sfida» prepares the challenge in Gioca, without sending it', (await settles(async () => (await page.locator('dialog.profile[open]').count()) === 0)) && (await settles(async () => (await page.locator('input.friend').inputValue().catch(() => '')).toLowerCase() === them.toLowerCase(), 5000)) && fake.calls(/POST \/api\/challenge\//).length === 0, await page.locator('.zone').first().innerText().catch(() => ''));
+
+  // A name Lichess does not know.
+  fake.once(/GET \/api\/user\/[\w-]+$/, { status: 404, body: { error: 'Not found' } });
+  await page.evaluate(() => document.querySelector('nav .account').click());
+  check('a refusal is said on the page, with a way to try again', (await settles(async () => (await state()) === 'failed', 6000)) && (await sheet.getByRole('button', { name: /^Riprov/ }).count()) === 1, await sheet.innerText().catch(() => ''));
+  await sheet.getByRole('button', { name: /^Riprov/ }).click();
+  check('«Riprova» asks again, and the page arrives', await ready(fake.account.username));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
 await group('Fair play: nothing helps during a game', async () => {
@@ -1546,7 +1626,15 @@ await group('Looking back at the moves already played', async () => {
   await page.getByRole('button', { name: /Chat/ }).click();
   fake.opponent(g.id).chat('Ciao!');
   await says(page, 'Ciao!');
-  check('the chat has no field to write in: it is only read', (await page.locator('.zone input, .zone textarea, .zone [contenteditable]').count()) === 0);
+  // The same in the field of the chat: an arrow moves the cursor in the words, not the game.
+  const writing = page.getByRole('textbox', { name: 'Messaggio per l’avversario' });
+  await writing.fill('ciao a te');
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'Home', 'ArrowUp', ' ']) await writing.press(key);
+  await sleep(300);
+  check('keys while writing in the chat: the game does not move', (await viewing()) === '' && (await shows(12)) && (await writing.inputValue()) === ' ciao a te');
+  await writing.fill('');
+  // Out of the field the keys belong to the moves again.
+  await writing.blur();
 
   // An arrow pressed twenty times in a hurry, and one held down.
   await page.evaluate(() => {
@@ -1599,11 +1687,12 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
   const asked = () => fake.calls(/POST \/api\/(board\/seek|challenge\/)/).length;
   const favs = async () => (await page.locator('.favourites [role=radio] strong').evaluateAll((els) => els.map((el) => el.textContent))).join();
   const flat = async (selector) => (await page.locator(selector).innerText()).replace(/\s+/g, ' ').trim();
-  const star = (id) => page.locator('.clocks .list .row').filter({ hasText: id }).locator('.star');
+  /** The one star of the screen: it is of the clock chosen. */
+  const star = () => page.locator('.clocks .chosen .star');
   const back = () => settles(() => mainButton(page).isVisible(), 6000);
   const me = { ...fake.account };
 
-  check('a favourite says its category and my rating in it', (await flat('.favourites')).includes('10+0 Rapid · 1512'), await flat('.favourites'));
+  check('a favourite says its mode, and the choice says my rating in it', (await flat('.favourites')).includes('10+0 Rapid') && (await flat('.chosen .pick')) === '10+0 Rapid · 1512' && (await flat('.mode[data-speed="Rapid"] h3')).endsWith('1512'), `${await flat('.favourites')} | ${await flat('.chosen .pick')}`);
 
   // Blitz: never a stranger, from an app that is not Lichess.
   await pickClock(page, '3+2');
@@ -1669,8 +1758,8 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
 
   // A clock of my own: any minutes and seconds Lichess takes.
   await pickClock(page, '20+10');
-  check('my own clock: while I write it says the category, with my rating', await settles(async () => /^20\+10 è Classical · 1480\?\.$/.test(await flat('.says'))), await flat('.says').catch(() => ''));
-  check('my own clock: the category shown follows', (await page.getByRole('radiogroup', { name: 'Categoria' }).getByRole('radio', { checked: true }).innerText()).trim() === 'Classical');
+  check('my own clock: while I write it says the mode, with my rating, and what it means', await settles(async () => (await flat('.chosen .pick')) === '20+10 Classical · 1480?' && (await flat('.chosen .words')) === '20 minuti a testa, più 10 secondi a ogni mossa.'), await flat('.chosen').catch(() => ''));
+  check('my own clock: its mode is the one lit', (await page.locator('.clocks .mode.here[data-speed]').getAttribute('data-speed')) === 'Classical');
   check('20+10 is slow enough for a stranger', await settles(async () => (await checked(random)) && (await seekButton(page).isEnabled())));
   await seekButton(page).click();
   await settles(() => fake.seeks.size === 1, 6000);
@@ -1711,11 +1800,11 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
   // Bullet: never. Reached through «Scegli tu», the action is off and says why.
   const before = asked();
   await pickClock(page, '2+1');
-  check('a Bullet: named as I write it', await settles(async () => (await flat('.says')) === '2+1 è Bullet.'), await flat('.says').catch(() => ''));
+  check('a Bullet: named as I write it', await settles(async () => (await flat('.chosen .pick')) === '2+1 Bullet'), await flat('.chosen .pick').catch(() => ''));
   check('a Bullet: the action is off and says why', (await mainButton(page).isDisabled()) && (await says(page, 'Lichess non permette il Bullet dalle altre app: scegli un tempo da 3+0 in su.')));
   await computer.click();
   check('a Bullet: off against the computer too', await mainButton(page).isDisabled());
-  check('Bullet is not among the categories', !(await flat('.clocks .seg')).includes('Bullet'));
+  check('Bullet is not among the modes', !(await flat('.clocks .list')).includes('Bullet') && (await page.locator('.clocks .mode.here[data-speed]').count()) === 0);
   await pickClock(page, '0+0');
   check('0+0 is not a clock, and it is said', await settles(async () => (await flat('.says')) === 'Serve almeno un minuto, o qualche secondo per mossa.'));
   await pickClock(page, '10+90');
@@ -1726,20 +1815,19 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
 
   // Favourites: a star adds and takes away, four at most, kept for each account.
   await pickClock(page, '20+10');
-  await page.locator('.fields .star').click();
+  await star().click();
   check('my own clock becomes a favourite', await settles(async () => (await favs()) === '10+0,20+10'), await favs());
   for (const id of ['15+10', '3+2']) {
     await pickClock(page, id);
-    await star(id).click();
+    await star().click();
   }
   check('four favourites, in the order I added them', await settles(async () => (await favs()) === '10+0,20+10,15+10,3+2'), await favs());
   await pickClock(page, '30+0');
-  await star('30+0').click();
+  await star().click();
   check('a fifth does not fit, and it is said', (await says(page, 'Al massimo 4 preferiti')) && (await favs()) === '10+0,20+10,15+10,3+2');
-  check('the star of the fifth says why', (await star('30+0').getAttribute('aria-label')) === 'Aggiungi 30+0 ai preferiti: ne hai già 4, togline uno prima');
-  await star('15+10').waitFor({ state: 'detached' }).catch(() => {});
+  check('the star of the fifth says why', (await star().getAttribute('aria-label')) === 'Aggiungi 30+0 ai preferiti: ne hai già 4, togline uno prima');
   await pickClock(page, '15+10');
-  await star('15+10').click();
+  await star().click();
   check('the star takes a favourite away', await settles(async () => (await favs()) === '10+0,20+10,3+2'), await favs());
   await page.locator('.favourites').getByRole('radio', { name: /^20\+10/ }).click();
   await page.reload();
@@ -1758,9 +1846,7 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
 
   // Another account in the same browser has its own.
   try {
-    await page.locator('nav .account').click();
-    await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?');
-    await page.locator('nav .account').click();
+    await leaveLichess(page);
     await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess', 6000);
     fake.account.id = 'altra';
     fake.account.username = 'Altra';
@@ -1770,9 +1856,7 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
     await pickClock(page, '10+5');
     await star('10+5').click();
     await settles(async () => (await favs()) === '10+0,10+5');
-    await page.locator('nav .account').click();
-    await settles(async () => (await page.locator('nav .account').innerText()).trim() === 'Esci?');
-    await page.locator('nav .account').click();
+    await leaveLichess(page);
     await settles(async () => (await mainButton(page).innerText()) === 'Accedi con Lichess', 6000);
     Object.assign(fake.account, me);
     await mainButton(page).click();

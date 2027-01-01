@@ -341,11 +341,19 @@
     color: var(--soft);
     font-weight: 540;
   }
+  /*
+   * The name of an opening is ours to show whole: it goes on a second line, never behind three dots.
+   * Half the names of Lichess are longer than 45 letters, and a date of another year («30 dic 2026»)
+   * leaves them even less room. The row is tall enough for two lines in both its forms.
+   */
   .open {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
     font-size: var(--small);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-wrap: balance;
   }
   .meta {
     font-size: var(--small);
