@@ -21,7 +21,7 @@ import * as fx from './effects';
 import { aloft, DISTANCE, DRAWN, type Cast, type Pose, type View } from './flight';
 import type { Cell } from './geometry';
 import { paintedUrl, type PieceCode } from './pieces';
-import { copyOf, FAR_ROOM, SIDE, smallNow, solidNow, TONES } from './solid';
+import { copyOf, FAR_ROOM, picture, SIDE, smallNow, solidNow, TONES } from './solid';
 
 /** Hundredths of the width of the board in a square. */
 const U = 12.5;
@@ -130,16 +130,75 @@ function shown(times: readonly number[], ms: number, on: (i: number) => boolean)
 }
 
 /** How many layers the thickness is made of. */
-const LAYERS = 8;
+const LAYERS = 4;
 /**
  * The angles, in degrees from facing the eye, at which the layers change for
  * wider ones: closer together as the piece nears its profile, where a degree
  * is worth more. Past the last the layers are seen on edge, and the
  * cross-sections are the piece.
  */
-const BANDS = [0, 10, 30, 48, 60, 68, 74, 79, 83, 87];
+const BANDS = [0, 10, 35, 55, 68, 78, 87];
 /** From where the cross-sections are shown too. */
 const RIBS_FROM = 62;
+
+/** Where across the piece its cross-sections are taken. */
+function ribsOf(solid: { left: number; right: number }, half: boolean): number[] {
+  const count = half ? 12 : 24;
+  return Array.from({ length: count }, (_, k) => between(solid.left, solid.right, (k + 0.5) / count));
+}
+
+/** The layers of the thickness: how deep, in which tone, between which angles, and how much wider than the outline. */
+function layersOf(half: boolean): { depth: number; tone: number; from: number; to: number; by: number }[] {
+  const count = half ? LAYERS / 2 : LAYERS;
+  // In pixels of the picture, for a piece that fills its square as on a large board: a little too wide on a small one, which does not show.
+  const gap = (0.14 * SIDE) / 0.94 / count;
+  const layers = [];
+  for (let k = 0; k < count; k++) {
+    const depth = -1 + (2 * k) / count;
+    const tone = Math.round(Math.abs(depth) * (TONES - 1));
+    for (let band = 0; band < BANDS.length - 1; band++) {
+      // Hardly turned, half of them are enough.
+      if (band === 0 && k % 2 === 1) continue;
+      const to = BANDS[band + 1]!;
+      layers.push({ depth, tone, from: BANDS[band]!, to, by: band === 0 ? 0 : gap * Math.tan((to * Math.PI) / 180) });
+    }
+  }
+  return layers;
+}
+
+/**
+ * Works out, while nothing else is going on, the pictures a flight of these
+ * pieces is made of: the first flight then starts as lightly as the others.
+ * One piece at a time, and nothing at all where a flight would not be shown.
+ */
+export function warm(codes: readonly PieceCode[]): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const left = [...new Set(codes)];
+  const later = (work: () => void): void => {
+    if ('requestIdleCallback' in window) window.requestIdleCallback(work, { timeout: 4000 });
+    else setTimeout(work, 300);
+  };
+  const next = (): void => {
+    const code = left.shift();
+    if (!code) return;
+    const url = paintedUrl(code);
+    void picture(url).then(
+      () =>
+        later(() => {
+          const solid = solidNow(url);
+          if (solid) {
+            const half = spare >= 3;
+            for (const layer of layersOf(half)) solid.spread(layer.tone, layer.by);
+            for (const x of ribsOf(solid, half)) solid.section(x);
+          }
+          smallNow(url);
+          next();
+        }),
+      () => next(),
+    );
+  };
+  later(next);
+}
 
 const sampled = (times: readonly number[], ms: number, value: (i: number) => Keyframe): Keyframe[] =>
   times.map((t, i) => ({ offset: t / ms, ...value(i) }));
@@ -210,15 +269,13 @@ function build(go: Go, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: 
     if (!now || !next) return now ? Math.abs(now.angle) : next ? Math.abs(next.angle) : -1;
     return now.back !== next.back ? 90 : Math.max(Math.abs(now.angle), Math.abs(next.angle));
   });
-  const half = spare >= 3 || body.plain;
+  const half = spare >= 3 || !!body.plain;
 
   // Its cross-sections first, in a space of their own: they are never in front of the piece.
   if (solid) {
     const rig = el('div', 'cb-rig');
     const slab = el('div', 'cb-slab');
-    const count = half ? 12 : 24;
-    for (let k = 0; k < count; k++) {
-      const x = between(solid.left, solid.right, (k + 0.5) / count);
+    for (const x of ribsOf(solid, half)) {
       const rib = copyOf(solid.section(x));
       rib.className = 'cb-rib';
       rib.style.width = `${r(THICK)}cqw`;
@@ -240,27 +297,17 @@ function build(go: Go, spec: Takeoff, body: Body, viewFrames: Keyframe[], fill: 
   if (solid) {
     // The thickness: the outline again, layer behind layer, from the back of the piece to just behind its face.
     // Turned, each is as much wider as it takes to reach the next: the edge is one surface, not steps.
-    const count = half ? LAYERS / 2 : LAYERS;
-    const gap = (0.14 * SIDE) / fill / count;
-    for (let k = 0; k < count; k++) {
-      const depth = -1 + (2 * k) / count;
-      const tone = Math.round(Math.abs(depth) * (TONES - 1));
-      for (let band = 0; band < BANDS.length - 1; band++) {
-        // Hardly turned, half of them are enough.
-        if (band === 0 && k % 2 === 1) continue;
-        const from = BANDS[band]!;
-        const to = BANDS[band + 1]!;
-        const { canvas, pad } = solid.spread(tone, band === 0 ? 0 : gap * Math.tan((to * Math.PI) / 180));
-        const layer = copyOf(canvas);
-        layer.className = 'cb-layer';
-        if (pad) {
-          layer.style.left = `${r(((1 - fill) / 2 - (fill * pad) / SIDE) * 100)}%`;
-          layer.style.width = `${r(fill * (1 + (2 * pad) / SIDE) * 100)}%`;
-        }
-        layer.style.transform = `translateZ(${r((depth * THICK) / 2)}cqw)`;
-        slab.append(layer);
-        go(layer, shown(times, ms, (i) => turned[i]! >= from && turned[i]! < to));
+    for (const { depth, tone, from, to, by } of layersOf(half)) {
+      const { canvas, pad } = solid.spread(tone, by);
+      const layer = copyOf(canvas);
+      layer.className = 'cb-layer';
+      if (pad) {
+        layer.style.left = `${r(((1 - fill) / 2 - (fill * pad) / SIDE) * 100)}%`;
+        layer.style.width = `${r(fill * (1 + (2 * pad) / SIDE) * 100)}%`;
       }
+      layer.style.transform = `translateZ(${r((depth * THICK) / 2)}cqw)`;
+      slab.append(layer);
+      go(layer, shown(times, ms, (i) => turned[i]! >= from && turned[i]! < to));
     }
   }
   const face = el('b', `cb-pc cb-bare ${body.code}`);

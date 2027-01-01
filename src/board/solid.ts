@@ -292,6 +292,15 @@ export function solidNow(url: string): Solid | undefined {
 }
 
 /** A copy of a picture worked out here: each place that shows it needs a canvas of its own. */
+/** Forgets what was worked out for every picture but these: a set that is no longer shown takes no room. */
+export function keepOnly(urls: ReadonlySet<string>): void {
+  for (const url of [...solids.keys(), ...smalls.keys()]) {
+    if (urls.has(url)) continue;
+    solids.delete(url);
+    smalls.delete(url);
+  }
+}
+
 export function copyOf(source: HTMLCanvasElement): HTMLCanvasElement {
   const canvas = canvasOf(source.width, source.height);
   canvas.getContext('2d')!.drawImage(source, 0, 0);

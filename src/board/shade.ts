@@ -8,7 +8,8 @@
  * background costs, and moves with its piece on the compositor.
  */
 import { paintPieces, PIECE_CODES, pieceUrl, type PieceCode, type PieceSetId } from './pieces';
-import { picture } from './solid';
+import { warm } from './air';
+import { keepOnly, picture } from './solid';
 
 /** The picture of a shadow is this much wider than the piece, so that the blur is never cut. */
 export const SHADE_ROOM = 1.2;
@@ -53,6 +54,9 @@ export function applyPieceShadows(set: PieceSetId, root: HTMLElement = document.
       if (wanted !== set) return;
       paintPieces(set, Object.fromEntries(shades.filter(([, shade]) => shade)));
       root.dataset.shades = set;
+      // What a flight of these pieces is made of, worked out while nothing else goes on; the set before is forgotten.
+      keepOnly(new Set(PIECE_CODES.map((code) => pieceUrl(set, code))));
+      warm(PIECE_CODES);
     },
     () => {
       // A browser that cannot draw them: the pieces stay without a shadow.
