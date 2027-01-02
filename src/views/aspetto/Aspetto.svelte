@@ -798,11 +798,14 @@
   .row.data {
     margin-top: -0.5rem;
   }
+  /* The three go to the next line together; only where even that line is too short for them do they part. */
   .trio {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     align-items: center;
     column-gap: 1.6rem;
+    min-width: 0;
   }
   /* The last action stands at the far end of the row when there is room for that. */
   .reset {
