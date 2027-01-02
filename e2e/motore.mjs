@@ -535,7 +535,7 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   // Beside a move that is no error: not the summary of the game, but what follows it, asked to the engine here.
   const names = () => page.locator('.zone.right.review [role=radiogroup]').first().locator('[role=radio]').allInnerTexts();
   check('Geniale: beside it, what happens if the offer is accepted, and how the game goes on', await settles(async () => (await names()).join('|') === 'Se accetta l’offerta|Come continua', 40_000), (await names()).join('|'));
-  check('…the line takes the bishop, in Italian notation', /25…hxg6/.test(await right(page)) && !/[NBQ][a-h]?x?[a-h][1-8]/.test(await right(page)), await right(page));
+  check('…the line takes the bishop, in Italian notation', /25… hxg6/.test(await right(page)) && !/[NBQ][a-h]?x?[a-h][1-8]/.test(await right(page)), await right(page));
   check('…with the count of the pieces along that line, and nothing more', (await page.locator('.zone.right.review [data-note]').innerText()).trim() === 'Dai un alfiere e prendi un alfiere e due pedoni.', await right(page));
   check('…the summary of the game is not there', !/Com’è andata/.test(await right(page)));
   check('…and whose those lines are is said: the analysis is of Lichess, the lines of Stockfish', (await words(page)).replace(/\s+/g, ' ').includes('Analisi di Lichess. Le linee accanto sono di Stockfish.'), await words(page));
@@ -632,7 +632,7 @@ await group('After an error: what it costs is acted in the middle, what to play 
   const truth = scene.find((state) => state.centre === 'effect').fen;
   const acted = scene.filter((state) => state.centre === 'scene');
   check('first the effect of the error, then the scene, then nothing', runs(scene, 'centre').join(' ') === 'effect scene quiet' && acted[0].at - scene[0].at > 1500, `${runs(scene, 'centre').join(' ')} ${Math.round(acted[0].at - scene[0].at)}`);
-  check('the scene is the answer of Stockfish, four half-moves at most: each move lights up under the sentence as it is played', runs(acted, 'on').filter(Boolean).join(' | ') === '27…hxg6 | 28. Dxg6+' && (await page.locator('.punish button').allInnerTexts()).join(' | ') === '27…hxg6 | 28. Dxg6+', runs(acted, 'on').join(' | '));
+  check('the scene is the answer of Stockfish, four half-moves at most: each move lights up under the sentence as it is played', runs(acted, 'on').filter(Boolean).join(' | ') === '27… hxg6 | 28. Dxg6+' && (await page.locator('.punish button').allInnerTexts()).join(' | ') === '27… hxg6 | 28. Dxg6+', runs(acted, 'on').join(' | '));
   check('what it costs can be counted: the moves leave the board and fall, and the pieces go home', acted.some((state) => state.air === 1) && new Set(acted.map((state) => state.fen.split(' ')[0])).size === 3 && scene.at(-1).fen === truth && (await fenOf()) === truth, `${new Set(acted.map((state) => state.fen)).size} ${await fenOf()}`);
   check('the move the screen is on never changed', (await hash(page)) === `#/rivedi/${LABELS}/53` && scene.every((state) => state.ply === 52), await hash(page));
   const busy = scene.filter((state) => state.centre !== 'quiet');
@@ -675,7 +675,7 @@ await group('After an error: what it costs is acted in the middle, what to play 
   await settles(() => why.isEnabled(), 30_000);
   await sleep(3500);
   const touched = await recorded();
-  check('something pressed meanwhile: the scene does not start by itself, and the button is there', third > 52 && !touched.some((state) => state.centre === 'scene') && (await why.isEnabled()) && (await line.getAttribute('data-shown')) === '1', `${third} ${runs(touched, 'centre').join(' ')}`);
+  check('something pressed meanwhile: the scene does not start by itself, and the button is there', third !== 52 && !touched.some((state) => state.centre === 'scene') && (await why.isEnabled()) && (await line.getAttribute('data-shown')) === '1', `${third} ${runs(touched, 'centre').join(' ')}`);
   await to(page, `#/rivedi/${LABELS}/53`);
   await settles(async () => /Errore grave/.test(await words(page)));
 
@@ -686,7 +686,7 @@ await group('After an error: what it costs is acted in the middle, what to play 
   check('another move: Stockfish looks at it, with one engine', await settles(async () => /Stockfish guarda la tua mossa\./.test(await words(page)) || /C’è di meglio/.test(await words(page))), await words(page));
   check('it has better, and says by how much', await settles(async () => /C’è di meglio/.test(await words(page)), 40_000) && /perde più di 2 punti di probabilità di vittoria/.test(await words(page)), await words(page));
   check('one engine at most answered', engines(page) <= 1, String(engines(page)));
-  check('the second board shows how Stockfish answers', /Come risponde Stockfish/.test(await right(page)) && /27…hxg6/.test((await right(page)).replace(/\s+/g, ' ')), await right(page));
+  check('the second board shows how Stockfish answers', /Come risponde Stockfish/.test(await right(page)) && /27… hxg6/.test((await right(page)).replace(/\s+/g, ' ')), await right(page));
   check('never "wrong"', !/sbagliat/i.test(await words(page)));
   await clickMove(page, 'g6', 'f5');
   check('the move of Lichess is La migliore', await settles(async () => (await page.locator('.judged h2').innerText().catch(() => '')) === 'La migliore'), await words(page));
@@ -701,7 +701,7 @@ await group('After an error: what it costs is acted in the middle, what to play 
   await clickMove(page, 'g8', 'h8');
   check('a move of the other side is played', await settles(async () => (await value.getAttribute('data-trial')) === '1'));
   check('the evaluation follows it', await settles(async () => !(await value.evaluate((el) => el.classList.contains('dim'))) && (await value.innerText()).trim() !== first && (await value.innerText()).trim() !== '…', 30_000), `${first} -> ${await value.innerText()}`);
-  check('the moves tried are written, and the line of Stockfish is beside', /27…Rh8/.test(await words(page)) && /Stockfish giocherebbe/.test(await right(page)), `${await words(page)} | ${await right(page)}`);
+  check('the moves tried are written, and the line of Stockfish is beside', /27… Rh8/.test(await words(page)) && /Stockfish giocherebbe/.test(await right(page)), `${await words(page)} | ${await right(page)}`);
   await page.screenshot({ path: `${SHOTS}/motore-prova-qui.png` });
   await page.keyboard.press('Escape');
   check('one gesture goes back to the game, on the same move', (await settles(async () => /Errore grave/.test(await words(page)))) && (await hash(page)) === `#/rivedi/${LABELS}/53`, await hash(page));

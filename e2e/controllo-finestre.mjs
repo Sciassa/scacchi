@@ -135,6 +135,14 @@ const look = (page) =>
         if (a.el === b.el || a.text === b.text) continue;
         if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2) found.add(`si coprono: «${a.text.slice(0, 26)}» e «${b.text.slice(0, 26)}»`);
       }
+    // Un riquadro che scorre in altezza non deve scorrere anche di lato: basta un margine negativo che sporge, e sotto
+    // compare una barra. Le prove partono con le barre nascoste, quindi si guardano le misure. Chi deve scorrere di lato lo dice (`data-sideways`).
+    for (const el of (modal ?? document.body).querySelectorAll('*')) {
+      if (el.scrollWidth <= el.clientWidth + 1 || el.closest('.cb, [data-sideways]')) continue;
+      const { overflowX } = getComputedStyle(el);
+      if (!/auto|scroll/.test(overflowX) || !el.checkVisibility()) continue;
+      found.add(`scorre di lato (${el.scrollWidth - el.clientWidth} px): ${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).filter((c) => !c.startsWith('svelte-')).join('.') : ''}`);
+    }
     // Due schermate insieme nel momento stesso dello sguardo: ciò che si è visto non vale (vedi `shoot`).
     if (['left', 'right'].some((side) => document.querySelectorAll(`.zone.${side}`).length > 1)) found.add(BETWEEN);
     return [...found];
@@ -270,13 +278,18 @@ scene('finestre', async () => {
   await context.close();
 });
 
-/** Rivedi oltre la mossa: «Trova la mossa», «Rivedi il perché» e «Prova qui». */
+/** Rivedi oltre la mossa: l'errore dopo la risposta di Stockfish, «Trova la mossa», «Rivedi il perché» e «Prova qui». */
 scene('rivedi-', async () => {
-  for (const [name, button] of [['rivedi-trova', 'Trova la mossa'], ['rivedi-perche', 'Rivedi il perché'], ['rivedi-prova', 'Prova qui']]) {
+  for (const [name, button] of [['rivedi-punito', null], ['rivedi-trova', 'Trova la mossa'], ['rivedi-perche', 'Rivedi il perché'], ['rivedi-prova', 'Prova qui']]) {
     const { page, context } = await openPage(browser, { viewport: FIRST });
     await page.goto(`${app.base}?demo#/rivedi/demo0002/53`);
     await calm(page, 6000);
-    await page.getByRole('button', { name: button }).first().click();
+    // Dopo la risposta di Stockfish: sotto la frase ci sono le mosse che puniscono.
+    if (!button && !(await settles(async () => (await page.locator('.zone.left.review .punish button').count()) > 0, 60_000))) {
+      count++;
+      console.log(`${name}\n   non si apre: le mosse che puniscono non sono arrivate`);
+    }
+    if (button) await page.getByRole('button', { name: button }).first().click();
     await sweep(page, name);
     await context.close();
   }

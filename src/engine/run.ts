@@ -51,6 +51,12 @@ export interface Options {
   readonly judge?: boolean;
   /** Whose moves are looked at for Grande mossa; null for both sides. */
   readonly side?: Color | null;
+  /**
+   * Positions wanted before the others, the most wanted first: the answers to
+   * the moments of a game that is open. Only the order of the runs changes,
+   * never what a run is made of: what is found is the same.
+   */
+  readonly first?: readonly number[];
 }
 
 type Pass = 'first' | 'second' | 'third';
@@ -70,7 +76,7 @@ export const positionKey = (fen: string): string => fen.split(' ').slice(0, 4).j
  * both passes are over. Never throws for an engine that stops answering.
  */
 export async function analyseGame(spots: readonly Spot[], record: EngineRecord, hooks: Hooks, options: Options = {}): Promise<EngineRecord> {
-  const { judge = true, side = null } = options;
+  const { judge = true, side = null, first = [] } = options;
   let current = record;
   const set = (pass: Pass, at: number, found: Found): void => {
     const list = [...(current[pass] ?? spots.map(() => null))];
@@ -126,6 +132,14 @@ export async function analyseGame(spots: readonly Spot[], record: EngineRecord, 
       const last = runs.at(-1);
       if (last && last.length < RUN && last.at(-1) === at - 1) last.push(at);
       else runs.push([at]);
+    }
+    if (first.length > 0) {
+      // The runs are the ones they would be anyway, each from an engine that remembers nothing: taken in another order they find the same.
+      const rank = (run: readonly number[]): number => {
+        const found = first.findIndex((at) => run.includes(at));
+        return found < 0 ? first.length : found;
+      };
+      runs.sort((a, b) => rank(a) - rank(b) || a[0]! - b[0]!);
     }
     await share(runs, (engine, at) => search(engine, 'first', at, FIRST_NODES, 1));
     if (!firstOver(current, spots)) return current;

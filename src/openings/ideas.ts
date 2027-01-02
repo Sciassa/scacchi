@@ -9,7 +9,7 @@
 import type { Color } from './lines';
 
 export interface CitedMove {
-  /** As the sentence writes it: "2. Cf3", "3…Cf6". */
+  /** As the sentence writes it: "2. Cf3", "3… Cf6". */
   readonly say: string;
   /** The moves before it, from the start, in English notation. */
   readonly after: string;
@@ -52,7 +52,7 @@ export interface Idea {
   readonly sources: readonly string[];
 }
 
-/** A course that is not one family of the catalogue: the classical answer 1…e5. */
+/** A course that is not one family of the catalogue: the classical answer 1… e5. */
 export interface Own extends Idea {
   readonly title: string;
   /** Its line, in UCI. */
@@ -90,7 +90,7 @@ export function sourcesText(idea: Pick<Idea, 'sources'>): string {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`;
 }
 
-/** The numbered moves a sentence cites: "2. Cf3", "3…Cf6", "4. Dxf7#". */
+/** The numbered moves a sentence cites: "2. Cf3", "3… Cf6", "4. Dxf7#". */
 export function citedIn(text: string): string[] {
-  return [...text.matchAll(/\d+(?:\. |…)(?:0-0(?:-0)?|[CATDR]?[a-h]?[1-8]?x?[a-h][1-8](?:=[CATD])?)[+#]?/g)].map((match) => match[0]);
+  return [...text.matchAll(/\d+(?:\. |… )(?:0-0(?:-0)?|[CATDR]?[a-h]?[1-8]?x?[a-h][1-8](?:=[CATD])?)[+#]?/g)].map((match) => match[0]);
 }

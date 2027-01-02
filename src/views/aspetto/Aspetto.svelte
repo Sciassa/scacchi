@@ -481,6 +481,8 @@
   <!-- My data: what this browser remembers of my training. Used rarely, said plainly. -->
   <div class="row last data" role="group" aria-labelledby="data-title">
     <p id="data-title" class="about">Esercizi e progressi stanno solo in questo browser.</p>
+    <!-- The three of my data go together: on the sentence's line, or all three on the next. -->
+    <span class="trio">
     <button type="button" class="quiet" onclick={() => void saveData()}><Icon name="download-simple" />Esporta</button>
     <button type="button" class="quiet" onclick={() => picker?.click()}><Icon name="upload-simple" />Importa</button>
     <input
@@ -495,6 +497,7 @@
     <button type="button" class={['quiet', { sure: deleting }]} disabled={clearing} onclick={() => void askDelete()}>
       <Icon name="trash" />{clearing ? 'Cancello…' : deleting ? 'Confermi? Cancella tutto' : 'Cancella tutto'}
     </button>
+    </span>
     <!-- The look, not the data: apart from the three before it. -->
     <button type="button" class="quiet reset" onclick={resetPrefs}>
       <Icon name="arrow-counter-clockwise" />Torna ai valori iniziali
@@ -794,6 +797,15 @@
   }
   .row.data {
     margin-top: -0.5rem;
+  }
+  /* The three go to the next line together; only where even that line is too short for them do they part. */
+  .trio {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1.6rem;
+    min-width: 0;
   }
   /* The last action stands at the far end of the row when there is room for that. */
   .reset {

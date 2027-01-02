@@ -39,10 +39,10 @@ describe('a course', () => {
     expect(lineOf(course('London System').ucis)!.sans.join(' ')).toBe('d4 d5 Nf3 Nf6 Bf4');
   });
 
-  it('the classical answer 1…e5 is a course of its own, found by its side and its line', () => {
+  it('the classical answer 1… e5 is a course of its own, found by its side and its line', () => {
     const open = course('Open Game');
     expect(open.color).toBe('black');
-    expect(open.title).toBe('Risposta classica 1…e5');
+    expect(open.title).toBe('Risposta classica 1… e5');
     expect(open.family.name).toBe("King's Pawn Game");
     expect(courseAt(catalogue, ideas, 'black', ['e2e4', 'e7e5'])?.name).toBe('Open Game');
     // With White the same moves are the family they belong to.

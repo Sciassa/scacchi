@@ -157,7 +157,7 @@ describe('the sentence for an error', () => {
 
           // 2. The better move is the best move of Lichess for the position before. It has a place of its
           //    own beside the board (`betterTitle`): the sentence does not say it a second time.
-          const said = (mine ? /^Meglio \d+(?:\. |…)(\S+)$/ : /^Per lui era meglio \d+(?:\. |…)(\S+)$/).exec(betterTitle(judgment, game.me))![1]!;
+          const said = (mine ? /^Meglio \d+(?:\. |… )(\S+)$/ : /^Per lui era meglio \d+(?:\. |… )(\S+)$/).exec(betterTitle(judgment, game.me))![1]!;
           expect(bare(english(said))).toBe(bare(makeSan(pos, parseUci(entry.best!)!)));
           expect(bare(english(sentence.facts.best))).toBe(bare(english(said)));
           expect(sentence.text).not.toMatch(/Meglio|La migliore era/);
@@ -206,8 +206,8 @@ describe('the sentence for an error', () => {
     expect(sentenceFor(judgment, 'black', { loses: 'una torre' }).text).toBe('Eri in netto vantaggio (+3,5). Ora è in vantaggio l’avversario (−2,2). Così perdi una torre.');
     expect(sentenceFor(judgment, 'white', { loses: 'una torre' }).why).toBe('Così perde una torre.');
     // The better move is the title beside the board, with its number.
-    expect(betterTitle(judgment, 'black')).toBe('Meglio 11…Af5');
-    expect(betterTitle(judgment, 'white')).toBe('Per lui era meglio 11…Af5');
+    expect(betterTitle(judgment, 'black')).toBe('Meglio 11… Af5');
+    expect(betterTitle(judgment, 'white')).toBe('Per lui era meglio 11… Af5');
     expect(betterTitle({ ...judgment, ply: 52, color: 'white' }, 'white')).toBe('Meglio 27. Af5');
     // «Così» is said once.
     const deeper = { ...judgment, color: 'white' as const, before: { cp: -380 }, after: { cp: -620 } };

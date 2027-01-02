@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { againOf, awaitedOf, begun, editionOf, emptyRecord, ENGINE_VERSIONS, entriesOf, recordFor, labelsOf, needsEngine, progressOf, sameMove, sanLine, spotsOf, usable, wideOf, withEngine, wholeGame, ENGINE_VERSION, SECOND_NODES, type EngineRecord } from './record';
+import { FIRST_NODES } from './record';
 import { analyseGame, LABEL_LINES, positionKey, RUN, type Evaluator, type Hooks } from './run';
 import type { Found } from './uci';
 import type { StoredGame } from '../review/game';
@@ -120,6 +121,24 @@ describe('the two passes', () => {
     // The first run is taken first: the line of the advantage starts from the left.
     expect(first.slice(0, 3).map((asked) => spots.findIndex((spot) => spot.fen === asked.fen)).sort((a, b) => a - b)).toEqual([0, 6, 12]);
     expect(seen.at(-1)).toBe(21);
+  });
+
+  it('takes first the runs that hold the positions wanted first, and finds the same', async () => {
+    const spots = spotsOf(QUIET);
+    const plain: { fen: string; nodes: number; engine: number }[] = [];
+    const before = await analyseGame(spots, emptyRecord('abcdefgh', QUIET, 5), script({}, plain).hooks(), { judge: false });
+    const log: { fen: string; nodes: number; engine: number }[] = [];
+    const after = await analyseGame(spots, emptyRecord('abcdefgh', QUIET, 5), script({}, log).hooks(), { judge: false, first: [15, 8, 15] });
+    const order = (entries: typeof log): number[] => entries.filter((entry) => entry.nodes === FIRST_NODES).map((entry) => spots.findIndex((spot) => spot.fen === entry.fen));
+    const runOf = (at: number): number[] => Array.from({ length: RUN }, (_, i) => Math.floor(at / RUN) * RUN + i).filter((i) => i < order(plain).length);
+    // The run of the most wanted position, then the run of the next, then the rest in the order of the game.
+    expect(order(log).slice(0, RUN)).toEqual(runOf(15));
+    expect(order(log).slice(RUN, 2 * RUN)).toEqual(runOf(8));
+    expect(order(log).slice(2 * RUN)).toEqual(order(plain).filter((at) => !runOf(15).includes(at) && !runOf(8).includes(at)));
+    // The same positions, each once, and the same record at the end.
+    expect([...order(log)].sort((a, b) => a - b)).toEqual(order(plain));
+    expect(after.first).toEqual(before.first);
+    expect(after.third).toEqual(before.third);
   });
 
   it('stops the moment it is no longer allowed, closes its engines, and goes on later without asking twice', async () => {
@@ -341,7 +360,7 @@ describe('the labels Lichess does not give', () => {
     const record: EngineRecord = { ...emptyRecord('abcdefgh', SCHOLAR, 0), first, again: [], done: true };
     // Every move is the first choice; the last one mates, and that is said at once.
     expect(awaitedOf(record, spots, 'white')).toEqual([0, 1, 2, 3, 4, 5]);
-    // 1…e5 where the engine would play another quiet move: «Ottima» is its word for good.
+    // 1… e5 where the engine would play another quiet move: «Ottima» is its word for good.
     const other: EngineRecord = { ...record, first: first.map((each, at) => (at === 1 ? found('c7c5') : each)) };
     expect(awaitedOf(other, spots, 'white')).toEqual([0, 2, 3, 4, 5]);
     // A position the engine has not reached: anything may still be said of its move.

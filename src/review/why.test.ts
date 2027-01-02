@@ -4,8 +4,9 @@ import { replay } from '../board/replay';
 import recorded from '../demo/sample/games.json';
 
 import { readGame, type StoredGame } from './game';
-import { judgmentAt, judgments, moments } from './reading';
-import { HOP_MS, insteadLine, playable, REWIND_MS, rewindLength, rewindTimes, rewindTo, SCENE_MAX, sceneOf } from './why';
+import { heavier, judgmentAt, judgments, moments } from './reading';
+import { headlineOf, namedIn } from './summary';
+import { HOP_MS, insteadLine, nextMoment, playable, REWIND_MS, rewindLength, rewindTimes, rewindTo, SCENE_MAX, sceneOf } from './why';
 
 const GAMES = (recorded as unknown as Record<string, unknown>[]).map((raw) => readGame(JSON.parse(JSON.stringify(raw).replaceAll('@me', 'tu')) as Record<string, unknown>, 'tu')!);
 const game = (id: string): StoredGame => GAMES.find((found) => found.id === id)!;
@@ -94,16 +95,53 @@ describe('the line under the better move', () => {
 });
 
 describe('where the rewind stops', () => {
-  it('on my first moment, the one «Primo momento» goes to', () => {
+  it('on the heaviest error the sentence of the summary names; if it names none, on my heaviest error', () => {
+    let named = 0;
     for (const one of GAMES) {
-      const first = moments(one)[0];
       const stop = rewindTo(one);
-      if (first) expect(stop).toEqual({ ply: first.ply, mine: true });
+      const said = namedIn(one);
+      if (said.length > 0) {
+        named++;
+        // The sentence and «Qui.» never speak of different moves.
+        expect(said).toContain(stop!.ply);
+        const among = said.map((ply) => judgmentAt(one, ply)!).sort(heavier);
+        expect(stop!.ply).toBe(among[0]!.ply);
+        expect(stop!.mine).toBe(among[0]!.color === one.me);
+        // And the sentence writes that move, by its number.
+        expect(headlineOf(one)).toMatch(new RegExp(`(?<!\\d)${Math.floor(stop!.ply / 2) + 1}(?!\\d)`));
+        continue;
+      }
+      const worst = [...moments(one)].sort(heavier)[0];
+      if (worst) expect(stop).toEqual({ ply: worst.ply, mine: true });
       else if (stop) {
         expect(stop.mine).toBe(false);
         expect(judgmentAt(one, stop.ply)?.color).not.toBe(one.me);
       }
     }
+    expect(named).toBeGreaterThan(5);
+  });
+
+  it('demo0002: the sentence speaks of moves 27 and 32, and the game goes back to 32', () => {
+    const g = game('demo0002');
+    expect(namedIn(g)).toEqual([52, 62]);
+    expect(rewindTo(g)).toEqual({ ply: 62, mine: true });
+  });
+
+  it('then my other moments in the order of the game, none twice', () => {
+    const plies = [44, 52, 62];
+    const seen = new Set<number>([62]);
+    const walked: number[] = [];
+    for (let at = 62, next = nextMoment(plies, at, (ply) => seen.has(ply)); next !== null; next = nextMoment(plies, at, (ply) => seen.has(ply))) {
+      walked.push(next);
+      seen.add(next);
+      at = next;
+    }
+    expect(walked).toEqual([44, 52]);
+    // Always the first one not seen, wherever one is in the game; never the move one is on.
+    expect(nextMoment(plies, 50, () => false)).toBe(44);
+    expect(nextMoment(plies, 44, () => false)).toBe(52);
+    expect(nextMoment(plies, 70, (ply) => ply === 44)).toBe(52);
+    expect(nextMoment(plies, 52, () => true)).toBeNull();
   });
 
   it('without errors of mine, on the heaviest of the opponent', () => {

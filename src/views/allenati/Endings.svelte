@@ -273,6 +273,12 @@
   nav.games {
     flex: 1 1 0;
     overflow-y: auto;
+    /* Its rows reach a little beyond the text at both sides: the room for that is the list's own, or it would scroll sideways too. */
+    padding-inline: 0.8rem;
+    margin-inline: -0.8rem;
+  }
+  nav.games a {
+    margin-inline: 0;
   }
   .head {
     padding-bottom: var(--s2);

@@ -51,8 +51,8 @@
   import { arrange, asideOf, ASIDE_MOVES, asksFor, knownFirst, type Aside, type Looked } from '../../review/beside';
   import { praiseSentence, sentenceFor, SEVERITY_LABEL, signedEval, standing, stays, wordsFor } from '../../review/sentence';
   import { exerciseOf, summaryOf } from '../../review/summary';
-  import { hasActed, hasRewound, markActed, markRewound } from '../../review/visit';
-  import { betterTitle, insteadLine, REWIND_MS, rewindTimes, rewindTo, sceneOf } from '../../review/why';
+  import { hasActed, hasRewound, hasSeen, markActed, markRewound, markSeen } from '../../review/visit';
+  import { betterTitle, insteadLine, nextMoment, REWIND_MS, rewindTimes, rewindTo, sceneOf } from '../../review/why';
   import { clockText, thinkText, timelineOf, valueAt } from '../../review/timeline';
   import { phaseErrors, puzzlesDone, wordOf } from '../../train/phases.svelte';
   import { errorsOf } from '../../train/run.svelte';
@@ -274,7 +274,24 @@
   const myMove = $derived(game !== null && ply >= 0 && colorAt(ply) === game.me);
   /** Stockfish has not finished with the move on the board, and what it finds may change its word: no word yet. */
   const looking = $derived(ply >= 0 && (told === null || told === 'book' || told === 'excellent' || told === 'good') && awaitedAt(ply));
-  const upcoming = $derived(key.find((moment) => moment.ply > ply));
+  /** The move the game goes back to, and «Vai alla mossa decisiva» leads to: the heaviest error the summary speaks of. */
+  const decisive = $derived(game && whole ? rewindTo(game) : null);
+  /** Counts the moments seen in this visit (they are remembered in a module: the screen can be taken away and put back). */
+  let seenCount = $state(0);
+  $effect(() => {
+    if (!game || ply < 0 || !key.some((moment) => moment.ply === ply) || hasSeen(game.id, ply)) return;
+    markSeen(game.id, ply);
+    untrack(() => (seenCount += 1));
+  });
+  /** Where the main action leads: from the summary to the decisive move, then to my other moments in the order of the game, none twice. */
+  const upcoming = $derived.by(() => {
+    void seenCount;
+    if (!game) return undefined;
+    if (ply < 0) return decisive ? { ply: decisive.ply } : undefined;
+    const id = game.id;
+    const next = nextMoment(key.map((moment) => moment.ply), ply, (at) => hasSeen(id, at));
+    return next === null ? undefined : { ply: next };
+  });
 
   /* ---------- the board and the light ---------- */
   let stopLight = (): void => {};
@@ -1295,7 +1312,7 @@
         {#if work?.stage === 'failed' && ply < 0}
           <Retry main name="engine" onclick={() => base && analyse(base)} />
         {:else if upcoming}
-          <button type="button" class="b primary main" onclick={() => go(upcoming.ply)}>{ply < 0 ? (key.length === 1 ? 'Vai al momento' : 'Primo momento') : 'Prossimo momento'}</button>
+          <button type="button" class="b primary main" onclick={() => go(upcoming.ply)}>{ply < 0 ? 'Vai alla mossa decisiva' : 'Prossimo momento'}</button>
         {:else if ply < 0}
           <button type="button" class="b primary main" onclick={() => go(0)}>Scorri la partita</button>
         {:else if toTrain > 0 && allowed('puzzles')}
@@ -1363,7 +1380,7 @@
         How it went, phase by phase. The columns are there from the start,
         and fill when the analysis is whole: nothing moves when it does. An
         error of a column is a way to its move; they are the moments
-        «Primo momento» walks through.
+        the main action walks through.
       -->
       <h3>Com’è andata, fase per fase</h3>
       <div class={['phases', { one: recap.phases.length === 1 }]} data-whole={whole} data-settled={settled} {@attach more}>
@@ -1482,12 +1499,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 0.2rem;
-    margin: -0.2rem -0.5rem 0;
+    /* Nothing of it sticks out of the words: they scroll, and what sticks out sideways would give them a bar along the bottom. */
+    margin: -0.2rem 0 0;
     font-size: 1.12rem;
   }
   .punish button {
     min-height: 2.2rem;
-    padding: 0 0.5rem;
+    padding: 0 0.5rem 0 0;
     border-radius: 0.5rem;
     color: var(--soft);
     font-weight: 540;

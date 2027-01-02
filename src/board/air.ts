@@ -12,7 +12,7 @@
  *                  wide, soft one that moves away as it rises
  *   out of focus   a copy of the board blurred once, whose opacity changes;
  *                  while it covers the board, the board itself is not drawn
- *   thickness      the rim of the board, and in the copy a thread under every piece
+ *   thickness      in the copy of the board, a thread under every piece
  *
  * All of it is removed when the flight ends or is stopped: at rest the board
  * weighs what it always did.
@@ -490,13 +490,10 @@ export function takeOff(stage: fx.Stage, pieces: HTMLElement, spec: Takeoff): Ai
 
   const air = el('div', 'cb-air');
   air.style.setProperty('--box', `${BOX}cqw`);
-  // On the plane of the board: its rim, which shows when it leans back, the board out of focus, the shadows.
+  // On the plane of the board: the board out of focus and the shadows. The board has no edge of its own: it is a flat thing that leans.
   const plane = el('div', 'cb-rig');
-  const rim = el('i', 'cb-rim');
-  plane.append(rim);
   air.append(plane);
   go(plane, viewFrames);
-  go(rim, sampled(times, ms, (i) => ({ opacity: r(Math.min(1, Math.max(0, view[i]!.pitch) / 3)) })));
 
   // While the board is wholly out of focus its copy stands in for it: the board itself is not drawn.
   let covered: boolean[] | null = null;

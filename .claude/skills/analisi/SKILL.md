@@ -116,10 +116,10 @@ Le etichette stanno sulla partita (`labels`: semimossa → `Praise`, con la seco
 
 All'apertura di una partita analizzata non si parte dalla mossa 1 ma dal riepilogo. Le regole stanno in `src/review/summary.ts`, scritte prima e provate da `summary.test.ts` su tutte le partite d'esempio: nessuna frase generata.
 
-- **A sinistra:** risultato, avversario, precisione mia e sua, **una frase che riassume** (`headlineOf`), «Primo momento».
+- **A sinistra:** risultato, avversario, precisione mia e sua, **una frase che riassume** (`headlineOf`), «Vai alla mossa decisiva».
 - **A destra, «Com'è andata, fase per fase»:** Apertura, Mediogioco, Finale (`division`; se manca, una colonna sola). Per ognuna: le mosse che comprende e la precisione; **cosa ho fatto bene**, al massimo due punti; **cosa ho sbagliato**, al massimo tre punti, i più pesanti, e un clic porta a quella mossa; **un solo esercizio**.
 - Fase non raggiunta: «non ci siete arrivati». Fase senza errori: lo dice («Nessun errore in questa fase.»), e non inventa un difetto.
-- **I momenti** (`moments`, al massimo tre: i miei errori più pesanti, per giudizio e poi per punti persi) sono tra i punti sbagliati delle colonne, e «Primo momento» li percorre.
+- **I momenti** (`moments`, al massimo tre: i miei errori più pesanti, per giudizio e poi per punti persi) sono tra i punti sbagliati delle colonne, e l'azione principale li percorre: dal riepilogo «Vai alla mossa decisiva» (l'errore più pesante tra quelli che la frase nomina, lo stesso di «Qui.»), poi «Prossimo momento» per gli altri in ordine di partita, mai uno già visto.
 - Le colonne ci sono da subito, con i nomi e le mosse; la precisione arriva a prima passata finita; i punti e gli esercizi arrivano **tutti insieme quando il motore non ha più niente da aggiungere** (`settled`): un'etichetta o un esercizio arrivati dopo sposterebbero ciò che si sta leggendo. Intanto una riga dice che Stockfish sta finendo.
 
 Frasi delle colonne, ognuna con la sua regola: «Le prime 7 mosse sono tutte buone.» (almeno 3), «Hai seguito la teoria fino alla mossa 5.» (almeno 2 mosse mie da manuale), «12 mosse su 18 ottime o buone.» (almeno due terzi), «Una mossa Geniale: 25. Axg6.», «Hai trasformato il vantaggio in vittoria.» (solo se ero oltre +3 e mai più sotto +1,5), «27. Dd3: eri in netto vantaggio, dopo era in vantaggio l'avversario.», «Hai mancato un'occasione alla mossa 31 (Txd5).» (solo se l'avversario aveva sbagliato di almeno 10 punti e la mia risposta ne ha restituiti almeno 10).
@@ -174,7 +174,7 @@ Se il conto non è netto, la frase non c'è (per esempio subito dopo una cattura
 
 Su un errore la schermata dice tre cose, una per posto, e **nessuna due volte**.
 
-**A sinistra: cos'è successo.** Il giudizio, la mossa, la frase («Eri in netto vantaggio (+3,5). Ora è in vantaggio l'avversario (−2,2). Così perdi un alfiere per un pedone.»). La mossa migliore **non** sta nella frase: sta a destra. Sotto, piccole, le mosse che puniscono («27…hxg6  28. Dxg6+»): si accendono mentre la scena va, e un clic mostra quella posizione sulla scacchiera grande (un altro clic, o Esc, riporta alla mossa).
+**A sinistra: cos'è successo.** Il giudizio, la mossa, la frase («Eri in netto vantaggio (+3,5). Ora è in vantaggio l'avversario (−2,2). Così perdi un alfiere per un pedone.»). La mossa migliore **non** sta nella frase: sta a destra. Sotto, piccole, le mosse che puniscono («27… hxg6  28. Dxg6+»): si accendono mentre la scena va, e un clic mostra quella posizione sulla scacchiera grande (un altro clic, o Esc, riporta alla mossa).
 
 **Al centro: cosa mi costa.** La scacchiera grande recita ciò che accade (`sceneOf` in `src/review/why.ts`, con test): la risposta del motore (`reply`) finché la conseguenza di `consequenceOf` è compiuta, al massimo quattro semimosse (`SCENE_MAX`), con un volo basso e il colpo del colore del giudizio; poi i pezzi tornano dov'erano. Se il materiale non cambia in modo certo: solo le prime due semimosse (`SCENE_PLAIN`), con il movimento normale, senza voli e senza frasi in più. La posizione «vera» non cambia mai: indirizzo, linea della partita e mossa restano quelli.
 - Prima l'effetto dell'errore, poi la scena. Parte da sola **una volta per mossa** nella visita (`review/visit.ts`), solo per Errore ed Errore grave: un'imprecisione recita solo con il pulsante.
@@ -182,7 +182,7 @@ Su un errore la schermata dice tre cose, una per posto, e **nessuna due volte**.
 - **«Rivedi il perché»** rifà la scena; Esc o una mossa la fermano e rimettono la posizione vera.
 - Per un errore dell'avversario la scena è come lo punisco io.
 
-**A destra: cosa dovevo giocare.** Titolo **«Meglio 27. Af5»** (`betterTitle`; per l'avversario «Per lui era meglio 11…Af5»), sotto una riga ricavata dagli stessi fatti (`insteadLine`: «L'alfiere è salvo e resti a +3,5.»; se nulla è certo solo il valore, «Resti a −0,8.»). Poi la seconda scacchiera con la mossa giusta già giocata, i comandi e le mosse della linea (la `variation` di Lichess, o la linea di Stockfish).
+**A destra: cosa dovevo giocare.** Titolo **«Meglio 27. Af5»** (`betterTitle`; per l'avversario «Per lui era meglio 11… Af5»), sotto una riga ricavata dagli stessi fatti (`insteadLine`: «L'alfiere è salvo e resti a +3,5.»; se nulla è certo solo il valore, «Resti a −0,8.»). Poi la seconda scacchiera con la mossa giusta già giocata, i comandi e le mosse della linea (la `variation` di Lichess, o la linea di Stockfish).
 - Mentre il centro recita la destra è attenuata e ferma. Finita la scena si accende e **allora** la mossa giusta si gioca, una volta, con un volo basso. **Mai due cose in movimento insieme.** Senza scena è accesa subito.
 - A 21:9 la scacchiera prende l'altezza che c'è (circa 600 px a 2560×1080) e le mosse stanno in colonna alla sua destra; a 16:9 è larga quanto la colonna, con comandi e mosse sotto. In una finestra bassa cede la scacchiera, poi le mosse scorrono: i comandi restano sempre in vista.
 
@@ -190,10 +190,10 @@ Negli altri momenti la destra resta com'è: le fasi nel riepilogo, le linee acca
 
 ## La partita che torna indietro
 
-Rivedi si apre sull'**ultima posizione**. Se i giudizi ci sono già, dopo un momento i testi ai lati sfumano e la partita si riavvolge: i pezzi tornano indietro una mossa dopo l'altra (`Board.back`), la scacchiera un po' inclinata (`Board.lean`), il cursore che corre sulla linea della partita, la luce verde quando ero avanti io e rossa quando lo era l'avversario (`lead` in `ui/light.ts`). Si ferma sulla posizione **prima** del primo momento (`rewindTo`: lo stesso di «Primo momento»), la mossa vola e cade, e a sinistra compare, in grande, **«Qui.»**. Poi tornano i testi del riepilogo e la scacchiera resta su quella mossa.
+Rivedi si apre sull'**ultima posizione**. Se i giudizi ci sono già, dopo un momento i testi ai lati sfumano e la partita si riavvolge: i pezzi tornano indietro una mossa dopo l'altra (`Board.back`), la scacchiera un po' inclinata (`Board.lean`), il cursore che corre sulla linea della partita, la luce verde quando ero avanti io e rossa quando lo era l'avversario (`lead` in `ui/light.ts`). Si ferma sulla posizione **prima** della mossa decisiva (`rewindTo`: l'errore più pesante tra quelli che la frase del riepilogo nomina, o il mio più pesante se non ne nomina; la stessa mossa di «Vai alla mossa decisiva»), la mossa vola e cade, e a sinistra compare, in grande, **«Qui.»**. Poi tornano i testi del riepilogo e la scacchiera resta su quella mossa.
 
 - Il riavvolgimento dura al massimo 2,4 secondi (`REWIND_MS`; `rewindTimes` rallenta verso la fine), circa 6 in tutto.
-- Un clic o un tasto saltano alla fine; «Primo momento» funziona anche durante. Un tasto premuto prima che qualcosa si muova lo annulla e fa ciò che fa.
+- Un clic o un tasto saltano alla fine; «Vai alla mossa decisiva» funziona anche durante. Un tasto premuto prima che qualcosa si muova lo annulla e fa ciò che fa.
 - Una volta sola per partita nella visita: riaprendola si trova lo stato finale.
 - Solo se i giudizi ci sono già quando apro. Se Stockfish sta ancora lavorando resta la posizione finale, e quando finisce **non si muove niente da solo**.
 - Nessun mio errore: si ferma sull'errore più pesante dell'avversario, con la luce verde. Nemmeno quello: resta la posizione finale.

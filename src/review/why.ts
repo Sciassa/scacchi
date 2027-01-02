@@ -11,6 +11,7 @@ import type { Color, StoredGame } from './game';
 import { consequenceOf, swingAlong } from './material';
 import { heavier, judgments, moments, seenBy, type Judgment } from './reading';
 import { signedEval, standing } from './sentence';
+import { namedIn } from './summary';
 
 /** A scene never plays more than this many half-moves of the answer. */
 export const SCENE_MAX = 4;
@@ -64,7 +65,7 @@ export function sceneOf(fenBefore: string, played: string, fen: string, reply: r
 const SAVED: Readonly<Record<string, string>> = { queen: 'La donna è salva', rook: 'La torre è salva', bishop: 'L’alfiere è salvo', knight: 'Il cavallo è salvo', pawn: 'Il pedone è salvo' };
 const SAVES: Readonly<Record<string, string>> = { queen: 'Salvava la donna', rook: 'Salvava la torre', bishop: 'Salvava l’alfiere', knight: 'Salvava il cavallo', pawn: 'Salvava il pedone' };
 
-/** «Meglio 27. Af5» for a move of mine; «Per lui era meglio 14…Cf6» for one of the opponent. */
+/** «Meglio 27. Af5» for a move of mine; «Per lui era meglio 14… Cf6» for one of the opponent. */
 export function betterTitle(judgment: Judgment, me: Color): string {
   const move = `${moveNumber(judgment.ply + 1)}${toItalian(judgment.bestSan)}`;
   return judgment.color === me ? `Meglio ${move}` : `Per lui era meglio ${move}`;
@@ -108,17 +109,31 @@ export function insteadLine(judgment: Judgment, me: Color, fenBefore: string, re
 }
 
 /**
- * Where the rewind of a game stops: my first moment (the one «Primo momento»
- * goes to); without errors of mine, the heaviest error of the opponent; null
- * when neither made one.
+ * Where the rewind of a game stops, and «Vai alla mossa decisiva» leads: if
+ * the sentence of the summary names errors, the heaviest of those (so the two
+ * never speak of different moves); otherwise my heaviest error; without errors
+ * of mine, the heaviest of the opponent; null when neither made one.
  */
 export function rewindTo(game: StoredGame): { ply: number; mine: boolean } | null {
-  const first = moments(game)[0];
-  if (first) return { ply: first.ply, mine: true };
-  const theirs = judgments(game).filter((judgment) => judgment.color !== game.me);
+  const all = judgments(game);
+  const named = namedIn(game);
+  const said = all.filter((judgment) => named.includes(judgment.ply)).sort(heavier)[0];
+  if (said) return { ply: said.ply, mine: said.color === game.me };
+  const worst = [...moments(game)].sort(heavier)[0];
+  if (worst) return { ply: worst.ply, mine: true };
+  const theirs = all.filter((judgment) => judgment.color !== game.me);
   const errors = theirs.filter((judgment) => judgment.severity !== 'inacc');
-  const worst = [...(errors.length > 0 ? errors : theirs)].sort(heavier)[0];
-  return worst ? { ply: worst.ply, mine: false } : null;
+  const other = [...(errors.length > 0 ? errors : theirs)].sort(heavier)[0];
+  return other ? { ply: other.ply, mine: false } : null;
+}
+
+/**
+ * The moment «Prossimo momento» leads to: the first of my moments, in the
+ * order of the game, that has not been seen in this visit and is not the one
+ * on the board. Null when all have been seen.
+ */
+export function nextMoment(plies: readonly number[], at: number, seen: (ply: number) => boolean): number | null {
+  return plies.find((ply) => ply !== at && !seen(ply)) ?? null;
 }
 
 /** The longest a rewind takes, at the normal pace. */
