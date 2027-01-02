@@ -417,7 +417,7 @@ await group('The session of today, in order', async () => {
   await settles(() => posted().flatMap((entry) => entry.solutions).length >= 10, 8000);
   const solutions = posted().flatMap((entry) => entry.solutions);
   check('shown, not solved: the puzzles are told to Lichess as not won, and not rated', solutions.length === 10 && solutions.every((s) => s.win === false && s.rated === false), JSON.stringify(solutions).slice(0, 200));
-  check('one request at a time', fake.overlaps === 0 && fake.together <= 1);
+  check('one request at a time', fake.overlaps === 0 && fake.together <= 1, `${fake.overlaps} ${fake.whichTogether.join(' | ')}`.slice(0, 300));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 

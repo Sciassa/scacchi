@@ -214,7 +214,7 @@ export interface Body {
   readonly poses: readonly Pose[];
   /** Its shadow on the board. A piece that has been hit has none. */
   readonly casts?: readonly Cast[];
-  /** A piece that has been hit: fewer layers, and no light on it. */
+  /** A piece that has been hit: no light crosses it. */
   readonly plain?: boolean;
 }
 
@@ -279,7 +279,8 @@ function build(go: Go, lend: Lend, spec: Takeoff, body: Body, viewFrames: Keyfra
     if (!now || !next) return now ? Math.abs(now.angle) : next ? Math.abs(next.angle) : -1;
     return now.back !== next.back ? 90 : Math.max(Math.abs(now.angle), Math.abs(next.angle));
   });
-  const half = spare >= 3 || !!body.plain;
+  // A piece that has been hit gets all its layers too: with half of them its edge showed as steps while it rolled.
+  const half = spare >= 3;
 
   // Its cross-sections first, in a space of their own: they are never in front of the piece.
   if (solid) {
