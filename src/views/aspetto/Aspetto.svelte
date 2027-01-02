@@ -19,18 +19,20 @@
   import { KINDS, LABELLED_KINDS, type MoveKind } from '../../board/kinds';
   import { motion, type MotionLevel } from '../../board/motion';
   import { PIECE_SET_IDS, PIECE_SETS, pieceUrl, type PieceSetId } from '../../board/pieces';
+  import { CLASSIC, PIECE_PAIRS, pairOf, tintOf, type PiecePair } from '../../board/tint';
   import { playSound } from '../../board/sound';
   import { DEMO_GAME } from '../../demo/game';
   import { replay } from '../../board/replay';
   import { chooseEdition, editionNow, fetchFull, full, FULL_MB, lookForFull } from '../../engine/full.svelte';
   import { LAST, old, setOld } from '../../engine/old.svelte';
   import type { Edition } from '../../engine/record';
-  import { BOARD_THEMES } from '../../store/prefs';
+  import { BOARD_THEMES, lookOf, tintIn } from '../../store/prefs';
   import { DEMO_OWNER, deleteMine, exportMine, importMine } from '../../store/mine.svelte';
   import { prefs, resetPrefs, system } from '../../store/prefs.svelte';
   import { roveRadio } from '../../ui/radio';
   import { inDemo, who } from '../../lichess/who.svelte';
   import { notify } from '../../ui/notice.svelte';
+  import { pace, setSpeed, SPEEDS } from '../../ui/pace.svelte';
   import Icon from '../../ui/Icon.svelte';
   import KindGlyph from '../../ui/KindGlyph.svelte';
   import { showLight } from '../../ui/light.svelte';
@@ -76,6 +78,30 @@
   let orientation: Color = $state('white');
   let stopLight = (): void => {};
 
+  /** The pieces as they are shown now: their colours, and a line around those the squares would hide. */
+  const look = $derived(lookOf(prefs));
+  /** The colours of the pieces: none for «Classico». What is shown is what is used, a tone put right included. */
+  const tint = $derived(tintIn(prefs));
+  const pair = $derived(pairOf(tint)?.id ?? null);
+  const pairAt = $derived(Math.max(0, PIECE_PAIRS.findIndex((p) => p.id === pair)));
+
+  /** The pieces turn over one after another and show the new colours. */
+  function wear(light: string, dark: string, turning: boolean): void {
+    const change = (): void => {
+      prefs.pieceLight = light;
+      prefs.pieceDark = dark;
+    };
+    if (turning && board && (light !== prefs.pieceLight || dark !== prefs.pieceDark)) board.turn(change);
+    else change();
+  }
+  const pickPair = (picked: PiecePair): void => wear(picked.tint?.light ?? '', picked.tint?.dark ?? '', true);
+  /** A colour of my own: it stays a light one, or a dark one, whatever I pick; the other is the one in use. */
+  function pickOwn(side: 'light' | 'dark', value: string): void {
+    const now = tint ?? CLASSIC;
+    const next = side === 'light' ? tintOf(value, now.dark) : tintOf(now.light, value);
+    wear(next.light, next.dark, false);
+  }
+
   // Side by side the samples read as a strip of board: light and dark alternate.
   const boards = $derived(
     BOARD_THEMES.map((theme, i): Sample<string> => {
@@ -83,8 +109,8 @@
       return {
         id: theme.id,
         name: theme.name,
-        top: { color: top, piece: pieceUrl(prefs.pieces, i % 2 === 0 ? 'wk' : 'bn') },
-        bottom: { color: bottom, piece: pieceUrl(prefs.pieces, i % 2 === 0 ? 'bb' : 'wq') },
+        top: { color: top, piece: pieceUrl(prefs.pieces, i % 2 === 0 ? 'wk' : 'bn', look) },
+        bottom: { color: bottom, piece: pieceUrl(prefs.pieces, i % 2 === 0 ? 'bb' : 'wq', look) },
       };
     }),
   );
@@ -94,8 +120,8 @@
       return {
         id,
         name: PIECE_SETS[id].name,
-        top: { color: top, piece: pieceUrl(id, i % 2 === 0 ? 'wn' : 'bk') },
-        bottom: { color: bottom, piece: pieceUrl(id, i % 2 === 0 ? 'bn' : 'wq') },
+        top: { color: top, piece: pieceUrl(id, i % 2 === 0 ? 'wn' : 'bk', look) },
+        bottom: { color: bottom, piece: pieceUrl(id, i % 2 === 0 ? 'bn' : 'wq', look) },
       };
     }),
   );
@@ -218,9 +244,12 @@
   async function saveData(): Promise<void> {
     const made = await exportMine().catch(() => null);
     if (!made) return storageTrouble('preparare il file');
-    const { exercises, openings, clocks } = made;
-    const also = clocks > 0 ? ` e ${count(clocks, 'tempo preferito', 'tempi preferiti')}` : '';
-    notify(exercises + openings === 0 ? `File salvato. Non c’è ancora nessun esercizio${clocks > 0 ? `: dentro ${clocks === 1 ? 'c’è' : 'ci sono'} ${count(clocks, 'tempo preferito', 'tempi preferiti')}` : ': per ora è vuoto'}.` : `File salvato: ${count(exercises, 'esercizio', 'esercizi')}, ${count(openings, 'voce', 'voci')} delle aperture${also}.`);
+    const { exercises, openings, clocks, colours } = made;
+    // What else travels in the file, beside exercises and openings.
+    const extras = [...(clocks > 0 ? [count(clocks, 'tempo preferito', 'tempi preferiti')] : []), ...(colours ? ['i colori dei pezzi'] : [])];
+    const also = extras.length > 0 ? ` e ${extras.join(' e ')}` : '';
+    const inside = extras.length > 0 ? `: dentro ${clocks === 1 || (clocks === 0 && !colours) ? 'c’è' : 'ci sono'} ${extras.join(' e ')}` : ': per ora è vuoto';
+    notify(exercises + openings === 0 ? `File salvato. Non c’è ancora nessun esercizio${inside}.` : `File salvato: ${count(exercises, 'esercizio', 'esercizi')}, ${count(openings, 'voce', 'voci')} delle aperture${also}.`);
   }
 
   async function loadData(input: HTMLInputElement): Promise<void> {
@@ -233,10 +262,11 @@
     if (!result.ok) {
       const here = inDemo() ? 'qui c’è la demo' : `qui ci sono i dati di ${who().username}`;
       notify(result.why === 'unreadable' ? 'Questo file non contiene dati di Scacchi.' : result.owner === DEMO_OWNER ? `Questo file viene dalla demo: ${here}.` : `Questo file è di ${result.owner}: ${here}.`, 7000);
-    } else if (result.exercises + result.openings + result.clocks === 0) {
+    } else if (result.exercises + result.openings + result.clocks === 0 && !result.colours) {
       notify('Niente di nuovo: quello che c’è nel file è già qui.');
     } else {
-      notify(`Presi dal file: ${count(result.exercises, 'esercizio', 'esercizi')}, ${count(result.openings, 'voce', 'voci')} delle aperture${result.clocks > 0 ? ` e ${count(result.clocks, 'tempo preferito', 'tempi preferiti')}` : ''}.`);
+      const extras = [...(result.clocks > 0 ? [count(result.clocks, 'tempo preferito', 'tempi preferiti')] : []), ...(result.colours ? ['i colori dei pezzi'] : [])];
+      notify(`Presi dal file: ${count(result.exercises, 'esercizio', 'esercizi')}, ${count(result.openings, 'voce', 'voci')} delle aperture${extras.length > 0 ? ` e ${extras.join(' e ')}` : ''}.`);
     }
   }
 
@@ -311,10 +341,30 @@
   <div class="block grow">
     <header>
       <h2>Pezzi</h2>
-      <p class="aside soft">
-        <span class="credit">{PIECE_SETS[prefs.pieces].credit}</span>
-        <a class="whole" href={hrefFor('crediti')}>Tutti i crediti</a>
-      </p>
+      <!-- Their colours: six pairs, a light and a dark one each, and a pair of one's own. -->
+      <div class="pairs" role="radiogroup" aria-label="Colori dei pezzi">
+        {#each PIECE_PAIRS as option, i (option.id)}
+          <button
+            type="button"
+            role="radio"
+            class="pair"
+            aria-checked={option.id === pair}
+            aria-label={option.name}
+            title={option.name}
+            tabindex={i === pairAt ? 0 : -1}
+            style:--l={(option.tint ?? CLASSIC).light}
+            style:--d={(option.tint ?? CLASSIC).dark}
+            onclick={() => pickPair(option)}
+            onkeydown={(e) => roveRadio(e, i, PIECE_PAIRS.length, (n) => pickPair(PIECE_PAIRS[n]!))}
+          ></button>
+        {/each}
+      </div>
+      <div class={['own', { on: pair === null }]}>
+        <span>Colori tuoi</span>
+        <label title="Pezzi chiari"><input type="color" aria-label="Pezzi chiari" value={(tint ?? CLASSIC).light} oninput={(e) => pickOwn('light', e.currentTarget.value)} /></label>
+        <label title="Pezzi scuri"><input type="color" aria-label="Pezzi scuri" value={(tint ?? CLASSIC).dark} oninput={(e) => pickOwn('dark', e.currentTarget.value)} /></label>
+      </div>
+      <a class="quiet-link soft" href={hrefFor('crediti')}>Tutti i crediti</a>
     </header>
     <Strip label="Pezzi" items={sets} value={prefs.pieces} onpick={(id) => (prefs.pieces = id)} />
   </div>
@@ -399,19 +449,30 @@
     </div>
   </div>
 
-  <div class="row">
-    <Segmented label="Intensità delle animazioni" options={MOTION} value={prefs.motion} onchange={setMotion} />
-    <!-- Which Stockfish analyses here: the choice, and beside it, in words, what the engine is doing. -->
-    <div class="edition">
-      {#if !full.phone}
-        <Segmented label="Edizione di Stockfish" options={EDITIONS} value={full.choice} onchange={chooseEdition} />
-      {/if}
+  <!--
+    Three choices on one line, each with its name over it: how much things move, how fast what
+    goes by itself goes, and which Stockfish analyses here (its name is the sentence that says
+    what the engine is doing).
+  -->
+  <div class="row choices">
+    <div class="named">
+      <span aria-hidden="true">Animazioni</span>
+      <Segmented label="Intensità delle animazioni" options={MOTION} value={prefs.motion} onchange={setMotion} />
+    </div>
+    <div class="named" title="Il ritmo di ciò che scorre da solo: le mosse di una linea, una partita che si rivede, il perché di un errore.">
+      <span aria-hidden="true">Scorrimento delle mosse</span>
+      <Segmented label="Scorrimento delle mosse" options={SPEEDS} value={pace.speed} onchange={setSpeed} />
+    </div>
+    <div class="named edition">
       <p class="using motor" role="status" data-engine={engineState}>
         {engineSays}
         {#if engineState === 'problem'}<Retry inline name="full" busy={full.loading} onclick={() => void fetchFull()} />{/if}
       </p>
+      {#if !full.phone}
+        <Segmented label="Edizione di Stockfish" options={EDITIONS} value={full.choice} onchange={chooseEdition} />
+      {/if}
     </div>
-    <span title="Quando l’app è ferma Stockfish analizza qui, una alla volta, le ultime {LAST} partite che nessuno ha analizzato. Mai durante una partita."><Switch checked={old.on} onchange={setOld}>Analizza le partite vecchie</Switch></span>
+    <span class="old" title="Quando l’app è ferma Stockfish analizza qui, una alla volta, le ultime {LAST} partite che nessuno ha analizzato. Mai durante una partita."><Switch checked={old.on} onchange={setOld}>Analizza le partite vecchie</Switch></span>
     {#if system.reducedMotion}
       <p class="soft note">Il sistema chiede meno movimento: qui gli effetti restano spenti.</p>
     {/if}
@@ -487,8 +548,33 @@
   p.aside {
     display: block;
   }
-  /* A link is not broken in two. */
-  .aside .whole {
+
+  /* The colours of the pieces: six round samples, half light and half dark, the chosen one inside a ring. */
+  .pairs {
+    display: flex;
+    align-items: center;
+  }
+  .pair {
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    min-height: var(--hit);
+  }
+  .pair::before {
+    content: '';
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 50%;
+    background: linear-gradient(115deg, var(--l) 50%, var(--d) 50%);
+    box-shadow: 0 0 0 2px var(--line);
+  }
+  .pair[aria-checked='true']::before {
+    box-shadow:
+      0 0 0 2px var(--floor),
+      0 0 0 4px var(--ink);
+  }
+  .quiet-link {
+    font-size: var(--small);
     white-space: nowrap;
   }
 
@@ -643,25 +729,44 @@
     align-items: center;
     gap: 0.6rem 2.4rem;
   }
-  /* The engine: its choice, and the sentence that says what it is doing, which is also its label. */
-  .edition {
-    display: flex;
-    flex: 1 1 30rem;
-    align-items: center;
-    gap: 0.9rem;
+  /* The choices stand on one line, their controls level at the bottom whatever their names take. */
+  .row.choices {
+    align-items: end;
+    gap: 0.6rem 1.6rem;
+  }
+  /* A choice with its name over it. */
+  .named {
+    display: grid;
+    gap: 0.3rem;
     min-width: 0;
+  }
+  .named > span,
+  .using {
+    color: var(--soft);
+    font-size: var(--small);
+    line-height: 1.25;
+  }
+  .choices :global(.seg) {
+    width: 17.5rem;
+  }
+  /* The engine: its choice, and over it the sentence that says what it is doing, which is also its label. */
+  .edition {
+    flex: 1 1 13rem;
   }
   .edition :global(.seg) {
-    flex: none;
-    width: 14.5rem;
+    width: 13rem;
   }
   .using {
-    flex: 1 1 12rem;
-    min-width: 0;
     margin: 0;
-    color: var(--soft);
     font-variant-numeric: tabular-nums;
-    line-height: 1.25;
+    text-wrap: balance;
+  }
+  /* The switch is as tall as the controls beside it. */
+  .old {
+    display: flex;
+    align-items: center;
+    min-height: max(44px, 2.6rem);
+    margin-bottom: 0.25rem;
   }
   /* A switch beside a heading keeps its hit area without making the heading taller. */
   header :global(.switch) {
@@ -742,6 +847,30 @@
       min-height: 2.2rem;
       margin-bottom: 0.3rem;
     }
+    /* The three choices share a line, each control a little narrower; the switch goes right under them. */
+    .row.choices {
+      gap: 0 1.1rem;
+    }
+    .old {
+      margin-bottom: 0;
+    }
+    .row.data {
+      margin-top: -0.9rem;
+    }
+    /* The colours of the pieces keep their hit area without making their heading taller than the board's. */
+    .pairs,
+    header .own {
+      margin-block: -0.35rem;
+    }
+    .choices :global(.seg) {
+      width: 14rem;
+    }
+    .edition {
+      flex-basis: 11rem;
+    }
+    .edition :global(.seg) {
+      width: 11rem;
+    }
   }
   /* A zone of middle width: the list of effects in smaller type, so that three columns stay. */
   @container (max-width: 48rem) {
@@ -765,9 +894,15 @@
     p.chosen {
       display: none;
     }
-    /* Two lines of controls instead of three: the intensity beside the coordinates, the engine beside the sounds. */
-    .row :global(.seg) {
-      width: 17.5rem;
+    /* Two choices to a line here, each as wide as its half. */
+    .row.choices {
+      row-gap: 0.5rem;
+    }
+    .named {
+      flex: 1 1 14rem;
+    }
+    .choices :global(.seg) {
+      width: 100%;
     }
     .sound {
       gap: 0.9rem;
@@ -778,9 +913,6 @@
   }
   /* Beside another window: the essential, closer together. */
   @container (max-width: 34rem) {
-    .credit {
-      display: none;
-    }
     /* Two columns while there is room, then one; a long name may take two lines. */
     .effects {
       grid-template-columns: repeat(auto-fit, minmax(10.6rem, 1fr));
@@ -798,24 +930,15 @@
     .row.last {
       margin-top: -0.3rem;
     }
-    /* The two choices share a line: the sentence under them says which one is the engine's. */
+    /* The choices share a line while two fit, each as wide as its part of it. */
     .row {
       column-gap: 0.8rem;
     }
-    .row > :global(.seg) {
-      flex: 3 1 14rem;
-      width: auto;
+    .named {
+      flex: 1 1 12rem;
     }
-    /* Here the sentence takes a line of its own, under the two choices. */
-    .edition {
-      display: contents;
-    }
-    .edition :global(.seg) {
-      flex: 2 1 10.5rem;
-      width: auto;
-    }
-    .using {
-      flex: 1 1 100%;
+    .choices :global(.seg) {
+      width: 100%;
     }
     /* A long sentence of the engine takes its lines from the samples, not from the screen. */
     .aspetto :global(.strip .tiles) {

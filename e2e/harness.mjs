@@ -229,8 +229,16 @@ export async function pickClock(page, id) {
   await page.getByLabel('Minuti', { exact: true }).fill(String(minutes));
   await page.getByLabel('Secondi per mossa', { exact: true }).fill(String(seconds));
 }
-/** The clock chosen in Gioca, whichever list shows it. */
-export const chosenClock = (page) => page.evaluate(() => document.querySelector('.clocks .chosen .pick strong')?.textContent ?? '');
+/**
+ * The clock chosen in Gioca: the one lit, which is one only, whichever list shows it (a mode, the
+ * favourites, the row of «Scegli tu»). While its two fields are open nothing is lit: the screen says it in `data-chosen`.
+ */
+export const chosenClock = (page) =>
+  page.evaluate(() => {
+    const lit = [...document.querySelectorAll('.clocks [role=radio][aria-checked=true] strong')].map((el) => el.textContent.trim());
+    if (lit.length > 1) return `lit ${lit.length} times: ${lit.join(' ')}`;
+    return lit[0] ?? document.querySelector('.clocks .more .mine b')?.textContent.trim() ?? document.querySelector('.clocks')?.dataset.chosen ?? '';
+  });
 
 export async function clickMove(page, from, to) {
   const a = await point(page, from);

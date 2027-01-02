@@ -25,7 +25,7 @@ Le sette sezioni:
 | **Aperture** | Cosa giochi, come lo impari, cos'altro esiste: tre aperture ti bastano, e ognuna si impara in cinque passi. |
 | **Osserva** | Le trasmissioni dei tornei, con tutte le scacchiere di un turno insieme. |
 | **Analisi** | Una scacchiera libera: muovi i pezzi di tutti e due, incolli una posizione o una partita, e Stockfish la guarda con te. Chiusa durante una partita. |
-| **Aspetto** | Scacchiera, pezzi, effetti, suoni, e i tuoi dati. |
+| **Aspetto** | Scacchiera, pezzi e i loro colori, effetti, velocità con cui scorrono le mosse, suoni, e i tuoi dati. |
 
 ![Il riepilogo di una partita: com'è andata, fase per fase](docs/immagini/riepilogo.png)
 

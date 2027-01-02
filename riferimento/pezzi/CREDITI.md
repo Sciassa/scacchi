@@ -11,3 +11,5 @@
 I file provengono dalla repository di Lichess (https://github.com/lichess-org/lila), che elenca le licenze in `COPYING.md`. Fa eccezione `novecento`, che non viene da Lichess: è stata disegnata per questo progetto.
 
 Nomi dei file: colore (`w`, `b`) e pezzo (`k q r b n p`).
+
+L'app può mostrare ogni serie con i colori scelti in Aspetto («Colori dei pezzi»): i file in queste cartelle restano come sono, e i colori si adattano nel browser (`src/board/tint.ts`). Nei crediti dell'app lo si dice: «con colori adattati».

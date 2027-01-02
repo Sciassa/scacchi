@@ -284,8 +284,8 @@ await group('A game with the analysis of Lichess', async () => {
   check('help: nothing moves to make room for it', lineBox.y === lineAfter.y && lineBox.height === lineAfter.height && lineBox.height > 12, JSON.stringify([lineBox, lineAfter]));
   await page.mouse.move(4, 4);
   check('help: the pointer away, the line is empty again', await settles(async () => (await helpSeen()).length === 0));
-  // The last stop before the three buttons: the speed of the game's controls.
-  await page.getByRole('group', { name: 'Le mosse della partita' }).getByRole('radio', { checked: true }).focus();
+  // The last stop before the three buttons: the last of the game's controls.
+  await page.getByRole('group', { name: 'Le mosse della partita' }).getByRole('button').last().focus();
   for (const [name, text] of HELP) {
     await page.keyboard.press('Tab');
     const focused = await page.evaluate(() => document.activeElement?.textContent.trim());

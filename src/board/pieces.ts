@@ -1,10 +1,13 @@
 /**
  * Piece sets. The SVG files live in riferimento/pezzi, with their credits;
- * the build inlines them, so a board never paints without its pieces.
+ * the build carries their text, so a board never paints without its pieces,
+ * and a picture can be given in the colours chosen (`tint.ts`).
  */
+import { recolour, withRim, type PieceTint, type Rims } from './tint';
+
 const files = import.meta.glob<string>('../../riferimento/pezzi/*/*.svg', {
   eager: true,
-  query: '?url',
+  query: '?raw',
   import: 'default',
 });
 
@@ -19,8 +22,6 @@ export interface PieceSet {
   readonly name: string;
   readonly author: string;
   readonly license: string;
-  /** One-line credit shown under the picker. */
-  readonly credit: string;
   readonly source?: string;
 }
 
@@ -30,28 +31,24 @@ export const PIECE_SETS: Readonly<Record<PieceSetId, PieceSet>> = {
     name: 'Merida',
     author: 'Armando Hernández Marroquín',
     license: 'GPL v2 o successiva',
-    credit: 'Pezzi Merida di Armando Hernández Marroquín, licenza GPL v2 o successiva, con colori adattati.',
   },
   novecento: {
     id: 'novecento',
     name: 'Novecento',
     author: 'Disegnati per questo progetto',
     license: 'CC0',
-    credit: 'Pezzi Novecento, disegnati per questo progetto e liberi da vincoli (CC0).',
   },
   cburnett: {
     id: 'cburnett',
     name: 'Cburnett',
     author: 'Colin M.L. Burnett',
     license: 'GPL v2 o successiva',
-    credit: 'Pezzi di Colin M.L. Burnett, licenza GPL v2 o successiva.',
   },
   kosal: {
     id: 'kosal',
     name: 'Kosal',
     author: 'Philatype',
     license: 'CC BY 4.0',
-    credit: 'Pezzi Kosal di Philatype, licenza CC BY 4.0.',
     source: 'https://github.com/philatype/kosal',
   },
   chessnut: {
@@ -59,18 +56,63 @@ export const PIECE_SETS: Readonly<Record<PieceSetId, PieceSet>> = {
     name: 'Chessnut',
     author: 'Alexis Luengas',
     license: 'Apache 2.0',
-    credit: 'Pezzi Chessnut di Alexis Luengas, licenza Apache 2.0.',
     source: 'https://github.com/LexLuengas/chessnut-pieces',
   },
 };
 
-export function pieceUrl(set: PieceSetId, code: PieceCode): string {
-  const url = files[`../../riferimento/pezzi/${set}/${code}.svg`];
-  if (!url) throw new Error(`Missing piece image: ${set}/${code}`);
+/** The drawing of a piece as it is in the repository. */
+export function pieceSource(set: PieceSetId, code: PieceCode): string {
+  const svg = files[`../../riferimento/pezzi/${set}/${code}.svg`];
+  if (!svg) throw new Error(`Missing piece image: ${set}/${code}`);
+  return svg;
+}
+
+/** How the pieces are shown: in which colours, and with a line around which of them. */
+export interface PieceLook {
+  /** `null`: as they were drawn. */
+  readonly tint: PieceTint | null;
+  readonly rims: Rims;
+}
+export const PLAIN_LOOK: PieceLook = { tint: null, rims: { white: null, black: null } };
+
+let look: PieceLook = PLAIN_LOOK;
+const keyOf = (l: PieceLook): string => `${l.tint?.light ?? ''}/${l.tint?.dark ?? ''}/${l.rims.white ?? ''}/${l.rims.black ?? ''}`;
+/** The pictures of the look in use, made once each. */
+let made = new Map<string, string>();
+
+/** The drawing of a piece as a look shows it. Pure. */
+export function pieceSvg(set: PieceSetId, code: PieceCode, shown: PieceLook): string {
+  const white = code[0] === 'w';
+  const source = pieceSource(set, code);
+  const coloured = shown.tint ? recolour(source, white, shown.tint) : source;
+  const rim = white ? shown.rims.white : shown.rims.black;
+  return rim ? withRim(coloured, rim) : coloured;
+}
+
+/** The picture of a piece, as an address a style or an image can use: in the look in use, or in the one given. */
+export function pieceUrl(set: PieceSetId, code: PieceCode, shown: PieceLook = look): string {
+  const key = `${set}/${code}`;
+  if (shown !== look && keyOf(shown) !== keyOf(look)) return `data:image/svg+xml,${encodeURIComponent(pieceSvg(set, code, shown))}`;
+  let url = made.get(key);
+  if (!url) made.set(key, (url = `data:image/svg+xml,${encodeURIComponent(pieceSvg(set, code, look))}`));
   return url;
 }
 
+/** Changes the look the pictures are given in. True if it is another one. */
+export function setPieceLook(next: PieceLook): boolean {
+  if (keyOf(next) === keyOf(look)) return false;
+  look = next;
+  made = new Map();
+  return true;
+}
+
+/** The look in use, as a word: what was made for one look is not kept for another. */
+export const lookKey = (): string => keyOf(look);
+/** What the outline of the pieces depends on, and so their shadows: the set and the lines around them, not the colours. */
+export const outlineKey = (set: PieceSetId): string => `${set}/${look.rims.white ?? ''}/${look.rims.black ?? ''}`;
+
 let sheet: HTMLStyleElement | null = null;
+let shaded: { of: string; pictures: Partial<Record<PieceCode, string>> } = { of: '', pictures: {} };
 /** The set the boards are painted with now. */
 let painted: PieceSetId = 'merida';
 
@@ -83,9 +125,13 @@ export const paintedUrl = (code: PieceCode): string => pieceUrl(painted, code);
  * (`shade.ts`). Rules, not variables: a picture is tens of thousands of
  * characters, and a variable that long is read again every time the style of
  * a piece is worked out, which while a piece is dragged is every frame.
+ * `given`: the shadows just made for this set.
  */
-export function paintPieces(set: PieceSetId, shades: Partial<Record<PieceCode, string>> = {}): void {
+export function paintPieces(set: PieceSetId, given?: Partial<Record<PieceCode, string>>): void {
   painted = set;
+  // The shadows made for these outlines stay when only the colours change.
+  if (given) shaded = { of: outlineKey(set), pictures: given };
+  const shades = shaded.of === outlineKey(set) ? shaded.pictures : {};
   if (typeof document === 'undefined') return;
   if (!sheet) {
     sheet = document.createElement('style');
@@ -96,6 +142,21 @@ export function paintPieces(set: PieceSetId, shades: Partial<Record<PieceCode, s
     const shade = shades[code];
     return `.cb-pc.${code},.cb-cast.${code}{background-image:url("${pieceUrl(set, code)}")${shade ? `,url("${shade}")` : ''}}`;
   }).join('\n');
+}
+
+/**
+ * Keeps the pictures as they are now for the pieces marked `cb-was`, while
+ * the rest take the new ones: a board turns its pieces one by one and takes
+ * the mark off each as it shows its other face. Returns what forgets them.
+ */
+export function keepPainted(): () => void {
+  if (typeof document === 'undefined' || !sheet) return () => {};
+  const was = document.createElement('style');
+  was.id = 'cb-set-was';
+  was.textContent = sheet.textContent.replaceAll('.cb-pc.', '.cb-pc.cb-was.').replaceAll('.cb-cast.', '.cb-cast.cb-was.');
+  document.getElementById('cb-set-was')?.remove();
+  document.head.append(was);
+  return () => was.remove();
 }
 
 /**

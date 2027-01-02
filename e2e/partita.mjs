@@ -1268,6 +1268,37 @@ await group('Fair play: nothing helps during a game', async () => {
   await context.close();
 });
 
+await group('Before a game: what goes wrong lately, never during a search or with the state unknown', async () => {
+  const { context, page, seen } = await start();
+  const line = page.locator('.zone.right .lately');
+  const gone = () => settles(async () => (await line.count()) === 0, 6000);
+  // The games of the account arrive by themselves after the access: the sentence is read from them.
+  check('with my games judged: one sentence above the action, and a link to Allenati', (await settles(() => line.isVisible(), 30_000)) && /^Ultimamente [^0-9%]+\.$/.test((await line.locator('.flaw').innerText()).trim()) && /^#\/(allenati|aperture)/.test((await line.locator('a').getAttribute('href')) ?? ''), await line.innerText().catch(() => 'no line'));
+  const engines = () => page.workers().filter((worker) => /stockfish/.test(worker.url())).length;
+  check('no engine was needed to say it', engines() === 0);
+
+  await seekButton(page).click();
+  await settles(() => fake.seeks.size === 1, 6000);
+  check('while an opponent is looked for it is not there', await gone());
+  await page.getByRole('button', { name: 'Annulla' }).click();
+  check('the search called off: it is back', await settles(() => line.isVisible(), 8000));
+
+  // Without the stream of events what goes on is not known: the strict rule holds.
+  await context.setOffline(true);
+  fake.cut('event');
+  check('state unknown (no network): it is not there', await gone());
+  await context.setOffline(false);
+  check('state known again: it is back', await settles(() => line.isVisible(), 20_000));
+
+  // A game, started here: the screen is the game's, and when it ends the line has not come back over it.
+  const g = await paired(page, { color: 'white' });
+  check('during a game there is no such line anywhere', (await page.locator('.lately').count()) === 0);
+  fake.opponent(g.id).resign();
+  await settles(async () => (await page.locator('.result').count()) === 1, 6000);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
 await group('Two tabs during a game', async () => {
   const first = await start();
   const g = await paired(first.page, { color: 'white' });
@@ -1692,7 +1723,7 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
   const back = () => settles(() => mainButton(page).isVisible(), 6000);
   const me = { ...fake.account };
 
-  check('a favourite says its mode, and the choice says my rating in it', (await flat('.favourites')).includes('10+0 Rapid') && (await flat('.chosen .pick')) === '10+0 Rapid · 1512' && (await flat('.mode[data-speed="Rapid"] h3')).endsWith('1512'), `${await flat('.favourites')} | ${await flat('.chosen .pick')}`);
+  check('a favourite says its mode, and the choice says my rating in it', (await flat('.favourites')).includes('10+0 Rapid') && (await chosenClock(page)) === '10+0' && (await flat('.mode[data-speed="Rapid"] h3')).endsWith('1512'), `${await flat('.favourites')} | ${await flat('.mode[data-speed="Rapid"] h3')}`);
 
   // Blitz: never a stranger, from an app that is not Lichess.
   await pickClock(page, '3+2');
@@ -1758,7 +1789,7 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
 
   // A clock of my own: any minutes and seconds Lichess takes.
   await pickClock(page, '20+10');
-  check('my own clock: while I write it says the mode, with my rating, and what it means', await settles(async () => (await flat('.chosen .pick')) === '20+10 Classical · 1480?' && (await flat('.chosen .words')) === '20 minuti a testa, più 10 secondi a ogni mossa.'), await flat('.chosen').catch(() => ''));
+  check('my own clock: while I write it says the mode, with my rating, and what it means', await settles(async () => /^Classical\s*,\s*il tuo punteggio\s*1480\?$/.test(await flat('.mode.here[data-speed] h3')) && (await flat('.chosen .words')) === '20 minuti a testa, più 10 secondi a ogni mossa.'), `${await flat('.mode.here[data-speed] h3').catch(() => '')} | ${await flat('.chosen').catch(() => '')}`);
   check('my own clock: its mode is the one lit', (await page.locator('.clocks .mode.here[data-speed]').getAttribute('data-speed')) === 'Classical');
   check('20+10 is slow enough for a stranger', await settles(async () => (await checked(random)) && (await seekButton(page).isEnabled())));
   await seekButton(page).click();
@@ -1800,7 +1831,7 @@ await group('Every clock: Blitz, a clock of my own, Bullet, favourites', async (
   // Bullet: never. Reached through «Scegli tu», the action is off and says why.
   const before = asked();
   await pickClock(page, '2+1');
-  check('a Bullet: named as I write it', await settles(async () => (await flat('.chosen .pick')) === '2+1 Bullet'), await flat('.chosen .pick').catch(() => ''));
+  check('a Bullet: said in words as I write it, and no mode is lit for it', await settles(async () => (await flat('.chosen .words')) === '2 minuti a testa, più 1 secondo a ogni mossa.' && (await page.locator('.clocks .mode.here[data-speed]').count()) === 0), await flat('.chosen .words').catch(() => ''));
   check('a Bullet: the action is off and says why', (await mainButton(page).isDisabled()) && (await says(page, 'Lichess non permette il Bullet dalle altre app: scegli un tempo da 3+0 in su.')));
   await computer.click();
   check('a Bullet: off against the computer too', await mainButton(page).isDisabled());

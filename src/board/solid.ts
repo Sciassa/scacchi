@@ -297,10 +297,11 @@ export function solidNow(url: string, white?: boolean): Solid | undefined {
 /** A copy of a picture worked out here: each place that shows it needs a canvas of its own. */
 /** Forgets what was worked out for every picture but these: a set that is no longer shown takes no room. */
 export function keepOnly(urls: ReadonlySet<string>): void {
-  for (const url of [...solids.keys(), ...smalls.keys()]) {
+  for (const url of [...solids.keys(), ...smalls.keys(), ...pictures.keys()]) {
     if (urls.has(url)) continue;
     solids.delete(url);
     smalls.delete(url);
+    pictures.delete(url);
   }
 }
 
