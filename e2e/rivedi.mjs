@@ -712,6 +712,53 @@ await group('A game opens on its last position and goes back to where it turned'
   await calm.context.close();
 });
 
+await group('A flight cut short in Rivedi: keys held down, and another section', async () => {
+  const { page, seen, context } = await openPage(browser);
+  // A game I won by mate: its last move takes the piece off the board.
+  const id = 'demo0012';
+  const fenOf = () => page.evaluate(() => window.banco.fen);
+  const flying = () => page.locator('.stage .cb-air, .stage .cb.cb-aloft, .stage .cb-haze, .stage .cb-ghost').count();
+  const sameBoard = (a, b) => a.split(' ').slice(0, 2).join(' ') === b.split(' ').slice(0, 2).join(' ');
+  const pos = Chess.default();
+  const fens = raw(id)
+    .moves.split(' ')
+    .map((san) => (pos.play(parseSan(pos, san)), makeFen(pos.toSetup())));
+  const last = fens.length - 1;
+  await page.goto(`${BASE}?demo&banco#/aspetto`);
+  await page.waitForSelector('.stage .cb-pc');
+  await sleep(500);
+  const preview = await fenOf();
+  await openRivedi(page);
+  await settles(async () => (await rows(page).count()) > 5, 8000);
+  /** The move before the mate, at rest; then the mate, until its piece is in the air. */
+  const takeOff = async () => {
+    await openGame(page, id, last);
+    await settles(async () => (await plyOf(page)) === last - 1 && (await review(page, id).getAttribute('data-centre')) === 'quiet', 8000);
+    await page.keyboard.press('ArrowRight');
+    return (await settles(async () => (await flying()) > 0, 2000)) && (await plyOf(page)) === last;
+  };
+
+  check('the mating move takes its piece off the board', await takeOff(), `${await plyOf(page)} ${await flying()}`);
+  // The key kept down: every repeat puts a position, none waits for the flight.
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.down('ArrowLeft');
+    await sleep(35);
+  }
+  await page.keyboard.up('ArrowLeft');
+  const reached = await plyOf(page);
+  check('← held while the piece is in the air: the game goes back at once', reached <= last - 6, String(reached));
+  check('…the board shows the move reached, and nothing of the flight is left', await settles(async () => sameBoard(await fenOf(), fens[await plyOf(page)]) && (await flying()) === 0, 3000), `${await fenOf()} / ${fens[await plyOf(page)]} / ${await flying()}`);
+
+  check('in the air again', await takeOff(), `${await plyOf(page)} ${await flying()}`);
+  await sleep(250);
+  await page.keyboard.press('7');
+  check('another section while the piece is in the air: the address changes at once', await settles(async () => (await hash(page)) === '#/aspetto', 2000), await hash(page));
+  await sleep(1500);
+  check('…Aspetto has its own board, upright, with nothing of the flight on it', (await fenOf()) === preview && (await flying()) === 0 && (await page.locator('.stage .cb.cb-leant').count()) === 0, `${await fenOf()} / ${await flying()}`);
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+  await context.close();
+});
+
 await group('Rivedi in the demo, without an account', async () => {
   const { page, seen, context } = await openPage(browser);
   await page.goto(`${BASE}?demo#/rivedi`);

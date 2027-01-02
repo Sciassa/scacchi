@@ -60,6 +60,8 @@ Misurato sulle 34 partite d'esempio (`sentence.test.ts`): con le soglie di Liche
 
 Un'analisi del motore porta `by: 'stockfish'` sulla partita e sugli esercizi che ne nascono, e finché la prima passata non è completa `partial: true`. Un giudizio che sto guardando non cambia sotto gli occhi quando la seconda passata lo rifinisce (`held` in `views/rivedi/Game.svelte`).
 
+**Un giudizio si dà una volta sola.** Finché il motore non ha finito con una mossa che può ancora guadagnare un'etichetta (non raggiunta, prima scelta del motore, o da tre linee: `awaitedOf` in `src/engine/record.ts`), a sinistra non si scrive «Ottima» o «Buona» ma «Stockfish sta ancora guardando questa mossa.», con la posizione dalle cifre che ci sono già. Quando l'etichetta arriva si mostra lì, subito; se non arriva, la mossa prende la sua parola in quel momento. A motore fermo, fallito o non permesso non si aspetta nulla.
+
 ## Da Lichess
 
 `GET /api/games/user/{me}` e `POST /api/games/export/_ids` con `evals=true&clocks=true&accuracy=true&opening=true&division=true`, in JSON. **Solo percorsi `/api/`**: fuori da lì la richiesta preliminare del browser riceve 404 (skill `lichess-api`).

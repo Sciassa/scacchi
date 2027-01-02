@@ -22,7 +22,7 @@ import { onDatabaseChange, recall, remember, table } from '../store/db';
 import { book, clearDesk, dirty, jobs, type Job, type Stage } from './desk';
 import { closeEngines, engines, openEngine } from './pool';
 import { editionNow, fetchFull, full, lookForFull } from './full.svelte';
-import { editionOf, emptyRecord, ENGINE_VERSION, firstOver, needsEngine, progressOf, recordFor, spotsOf, usable, withEngine, type Edition, type EngineRecord, type Spot } from './record';
+import { awaitedOf, editionOf, emptyRecord, ENGINE_VERSION, firstOver, needsEngine, progressOf, recordFor, spotsOf, usable, withEngine, type Edition, type EngineRecord, type Spot } from './record';
 import { analyseGame, positionKey, type Hooks } from './run';
 import type { Found } from './uci';
 
@@ -93,6 +93,21 @@ export function withAnalysis(game: StoredGame): StoredGame {
   if (!view || !job) return game;
   return withEngine(game, job.record);
 }
+
+/**
+ * The moves of a game of which the engine may still say something more
+ * (`awaitedOf`), while it is at work on it or about to be; none when it has
+ * finished, has failed, or may not work now: then what the numbers say is
+ * all there is. Reads `engine.jobs`, so a `$derived` follows it.
+ */
+export function awaiting(id: string): readonly number[] {
+  const view = engine.jobs[id];
+  const job = jobs.get(id);
+  if (!view || !job || view.stage === 'done' || view.stage === 'failed') return NONE;
+  if (view.stage === 'waiting' && !allowed('engine')) return NONE;
+  return awaitedOf(job.record, job.spots, job.side);
+}
+const NONE: readonly number[] = [];
 
 /**
  * What the engine found in the position after the move `ply` of a game it

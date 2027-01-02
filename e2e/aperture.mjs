@@ -697,6 +697,8 @@ await group('The card of an opening, one level below', async () => {
   check('«Tutte le varianti» opens the card', await settles(async () => (await hash(page)) === '#/aperture/scheda/e2e4-c7c5' && (await card(page).getAttribute('data-family').catch(() => '')) === 'Sicilian Defense', 9000), await hash(page));
   check('…with one way back: to the steps of the opening', (await sheet(page).locator('[data-up]').count()) === 1 && (await sheet(page).locator('[data-up]').innerText()).includes('Difesa Siciliana'), await sheet(page).locator('[data-up]').innerText());
   check('the card says which side studies it', (await card(page).getAttribute('data-side')) === 'black');
+  const english = (await card(page).locator('.vars a').allInnerTexts()).filter((name) => /\b(Variation|Attack|Defense|Gambit|Line|System|Countergambit|Accepted|Declined|Closed|Open|Modern)\b/.test(name.split('\n')[0]));
+  check('every variation is said in Italian: no chess word of its name is left in English', english.length === 0, english.slice(0, 5).join(' | '));
   check('the variations are all there to scroll', (await card(page).locator('.vars a').count()) > 5 && /Varianti\s+\d+/.test(await card(page).locator('.lines').innerText()), `${await card(page).locator('.vars a').count()} ${(await card(page).locator('.lines').innerText()).slice(0, 200)}`);
   await to(page, `#/aperture/scheda/${NAJDORF}`);
   check('a variation has its own card, with its moves', (await settles(async () => (await sheet(page).getAttribute('data-card')) === NAJDORF, 6000)) && (await card(page).innerText()).includes('Variante Najdorf') && (await card(page).locator('.mv button').count()) === 10, (await card(page).innerText()).slice(0, 200));
@@ -1085,6 +1087,14 @@ await group('Sizes', async () => {
     await look('course, the trial', 'aperture-impara-prova');
     await explore(page);
     await look('explore', 'aperture-esplora');
+    // On a laptop the boards are smaller, so that more than two stand side by side.
+    if (w === 1366 || w === 1536) {
+      const across = await exploring(page).locator('.grid').evaluate((el) => {
+        const tiles = [...el.querySelectorAll('.tile')].map((tile) => tile.getBoundingClientRect());
+        return tiles.filter((box) => Math.abs(box.top - tiles[0].top) < 2).length;
+      });
+      check(`explore ${w}×${h}: at least three boards side by side`, across >= 3, String(across));
+    }
     // Scrolling the boards moves nothing but the list: no animation of anything else starts.
     await exploring(page).locator('.grid').evaluate((el) => el.scrollBy(0, 600));
     await sleep(200);

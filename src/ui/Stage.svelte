@@ -77,6 +77,10 @@
     border-radius: calc(var(--bs) * 0.0068);
     box-shadow: 0 0 0 1px #ffffff14;
   }
+  /* While a piece flies the board leans out of its place: the hairline around that place would stay behind, alone. */
+  .stage:has(:global(.cb-aloft))::before {
+    opacity: 0;
+  }
   /*
    * The shadow the board casts: drawn once, it travels with the board. It lies under the zones:
    * cast from the board itself it fell on whatever stood beside it, and shaded the first file

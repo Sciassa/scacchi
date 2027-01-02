@@ -37,7 +37,7 @@
   import { LichessError } from '../../lichess/http.svelte';
   import { leadInWords, materialAt } from '../../play/material';
   import { endingOf, verdict } from '../../play/outcome';
-  import { analyse, engine, needsAnalysis, needsEngine, replyTo, withAnalysis } from '../../engine/analysis.svelte';
+  import { analyse, awaiting, engine, needsAnalysis, needsEngine, replyTo, withAnalysis } from '../../engine/analysis.svelte';
   import { opinionOf, probe } from '../../engine/probe';
   import { sanLine, wholeGame } from '../../engine/record';
   import type { Found } from '../../engine/uci';
@@ -165,7 +165,16 @@
    * had when it was reached, and the summary the numbers it first showed,
    * until the player moves on.
    */
-  let held: { at: number; entry?: Entry; whole?: StoredGame; praise?: Praise | null } | null = null;
+  let held: { at: number; entry?: Entry; whole?: StoredGame; praise?: Praise | 'awaited' | null } | null = null;
+  /**
+   * The moves of which Stockfish may still say more than the numbers do
+   * (Geniale, Grande mossa, La migliore): until it has, their word is not
+   * given, so that it is given once.
+   */
+  const pending = $derived(base && needsEngine(base) ? awaiting(id) : []);
+  /** The engine is about to be asked for this game (it is, as soon as the game is read): every move is still to be looked at. */
+  const unasked = $derived(base !== null && needsEngine(base) && work === undefined && allowed('engine'));
+  const awaitedAt = (at: number): boolean => unasked || pending.includes(at);
   const sameEntry = (a: Entry, b: Entry): boolean => a.cp === b.cp && a.mate === b.mate && a.judgment === b.judgment && a.best === b.best;
   const game = $derived.by((): StoredGame | null => {
     const now = latest;
@@ -188,10 +197,11 @@
         shown = { ...shown, analysis };
       }
     }
-    // The same for a label: one that arrives while its move is on the board waits for the next visit.
+    // The same for a label: one that arrives while its move is on the board waits for the next visit,
+    // unless the move was said to be still looked at: then this is its word, given now for the first time.
     const praise = now.labels?.[at] ?? null;
-    if (held.praise === undefined) held.praise = praise;
-    if (praise && !held.praise) {
+    if (held.praise === undefined) held.praise = praise ?? (awaitedAt(at) ? 'awaited' : null);
+    if (praise && held.praise === null) {
       const labels = { ...now.labels };
       delete labels[at];
       shown = { ...shown, labels };
@@ -262,6 +272,8 @@
   /** A label Lichess does not give: always the engine's, and its sentence says so. */
   const praise = $derived(game && (told === 'brilliant' || told === 'great') ? (game.labels?.[ply] ?? null) : null);
   const myMove = $derived(game !== null && ply >= 0 && colorAt(ply) === game.me);
+  /** Stockfish has not finished with the move on the board, and what it finds may change its word: no word yet. */
+  const looking = $derived(ply >= 0 && (told === null || told === 'book' || told === 'excellent' || told === 'good') && awaitedAt(ply));
   const upcoming = $derived(key.find((moment) => moment.ply > ply));
 
   /* ---------- the board and the light ---------- */
@@ -1002,6 +1014,8 @@
     const before = standBefore(game, ply);
     const after = valueAt(game, ply);
     if (praise) return [praiseSentence(praise, game.sans[ply] ?? ''), wordsFor(null, myMove, game.me, before, after)].filter(Boolean).join(' ');
+    // Ottima or Buona would be taken back if the engine finds more in the move: the numbers are said, the word waits.
+    if (looking) return ['Stockfish sta ancora guardando questa mossa.', wordsFor(null, myMove, game.me, before, after)].filter(Boolean).join(' ');
     // A little better was there: said only when somebody named it.
     const better = told === 'good' ? betterAt(game, ply)?.line[0] : undefined;
     return wordsFor(told, myMove, game.me, before, after, { better, opening: game.opening?.name });
@@ -1243,7 +1257,7 @@
             </div>
           {/if}
         {:else if words}
-          <p class={['say', { best: told === 'best' }]} data-verdict={told}>{#if told === 'best'}<KindGlyph kind="best" />{/if}<span>{words}</span></p>
+          <p class={['say', { best: told === 'best' }]} data-verdict={looking ? 'awaited' : told}>{#if told === 'best'}<KindGlyph kind="best" />{/if}<span>{words}</span></p>
         {/if}
         {#if facts.length > 0 || lead}
           <div class="facts">

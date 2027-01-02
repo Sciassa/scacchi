@@ -257,6 +257,33 @@ export function wideOf(record: EngineRecord, spots: readonly Spot[], side: Color
 }
 
 /**
+ * The moves of which the engine may still say something more (Geniale,
+ * Grande mossa, La migliore) than what the numbers say now: until the
+ * labels are given, a screen says of these that the engine is looking, and
+ * not a word it would have to take back. They are the moves it has not
+ * reached yet, its first choices, and those worth three lines. None once
+ * the labels are there: then every move has its word for good.
+ */
+export function awaitedOf(record: EngineRecord, spots: readonly Spot[], side: Color | null): number[] {
+  if (record.labelled) return [];
+  const awaited: number[] = [];
+  for (let ply = 0; ply + 1 < spots.length; ply++) {
+    const from = spots[ply]!;
+    if (!from.played || spots[ply + 1]!.end === 'mate') continue;
+    const before = seen(record, ply, true);
+    if (!before) {
+      awaited.push(ply);
+      continue;
+    }
+    const after = evalAt(record, spots, ply + 1, true);
+    const lost = after ? chancesLost(before.eval, after, from.turn) : null;
+    const move = { fen: from.fen, played: from.played, turn: from.turn, previous: previousOf(spots, ply) };
+    if (isFirst({ ...move, before }) || worthThreeLines(move, before.best, lost, side)) awaited.push(ply);
+  }
+  return awaited;
+}
+
+/**
  * The positive labels of a game, by move (from 0), each with what is needed
  * to say why. `judged` says which moves already carry a judgment, of Lichess
  * or of its rules: those get none. Grande mossa and Geniale are given once

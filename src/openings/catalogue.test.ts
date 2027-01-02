@@ -54,11 +54,16 @@ describe('the catalogue', () => {
   it('finds by name, in Italian or in English, with or without accents', () => {
     expect(names('najdorf')).toEqual(['Sicilian Defense']);
     expect(names('siciliana')).toContain('Sicilian Defense');
-    expect(names('spagnola')).toEqual(['Ruy Lopez']);
+    // The family first; then the families that have a «Variante Spagnola» of their own.
+    expect(names('spagnola')[0]).toBe('Ruy Lopez');
+    expect(names('spagnola')).toContain('Four Knights Game');
     expect(names('ruy lopez')).toEqual(['Ruy Lopez']);
     expect(names('reti')).toContain('Réti Opening');
     expect(names('grunfeld')).toContain('Grünfeld Defense');
     expect(names('variante del dragone')).toContain('Sicilian Defense');
+    // A variation said in Italian is still found by the name Lichess gives it, and by its own.
+    expect(names('two pawns attack')).toContain('Alekhine Defense');
+    expect(names('attacco dei due pedoni')).toContain('Alekhine Defense');
     expect(names('zzzz')).toEqual([]);
     const hit = find(catalogue, { query: 'najdorf' })[0]!;
     expect(hit.narrowed).toBe(true);
