@@ -612,14 +612,46 @@
     white-space: nowrap;
   }
 
-  @container (max-width: 40rem) {
+  /*
+   * A laptop: the zone is narrow and low. More boards, smaller, and what
+   * stands over them on fewer lines: the two rows of filters become one, and
+   * the name of the first is not written: its choices say it by themselves,
+   * and who does not see hears it from the group.
+   */
+  @container (max-width: 48rem) {
+    .grid {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.6rem), 1fr));
+      gap: var(--s4) var(--s3);
+    }
+    .label {
+      display: none;
+    }
+    .filters {
+      gap: var(--s2) var(--s3);
+    }
+    .firsts,
+    .toggles {
+      gap: 0.35rem;
+    }
+    .firsts button,
+    .chip {
+      padding: 0 0.8rem;
+    }
+    .search,
+    .search input {
+      min-height: 3rem;
+      height: 3rem;
+    }
+    .nm {
+      font-size: 1rem;
+    }
+  }
+  /* A phone, or beside another window: the title over the search. */
+  @container (max-width: 30rem) {
     .top {
       flex-direction: column;
       align-items: stretch;
       gap: var(--s2);
-    }
-    .label {
-      flex: 1 1 100%;
     }
   }
 </style>

@@ -563,6 +563,38 @@ await group('The labels Lichess does not give: Geniale in Rivedi, and the judgme
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 });
 
+await group('A move Stockfish has not finished with: it says so, and its word is given once', async () => {
+  const { page, seen } = await start();
+  // Everything said of the move on the board, in order, as the page shows it: no word may be taken back.
+  await page.evaluate(() => {
+    window.__said = [];
+    setInterval(() => {
+      const large = document.querySelector('.zone.left.review .judged h2')?.textContent?.trim();
+      const small = document.querySelector('.zone.left.review .say')?.getAttribute('data-verdict');
+      const now = large || small || '';
+      if (now && window.__said.at(-1) !== now) window.__said.push(now);
+    }, 30);
+  });
+  // Straight to 25. Axg6 of a game Lichess analysed: the engine starts now, and has not seen the move.
+  await to(page, `#/rivedi/${LABELS}/49`);
+  check('the move is on the board, and the engine has just begun', (await settles(() => review(page, LABELS).isVisible(), 8000)) && (await settles(async () => (await page.locator('.zone.left.review').getAttribute('data-ply')) === '48', 4000)));
+  check('it says that Stockfish is still looking at it, and not «Ottima»', (await settles(async () => /Stockfish sta ancora guardando questa mossa\./.test(await words(page)), 6000)) && !/Ottima|Buona|La migliore/.test(await words(page)), await words(page));
+  check('the numbers of Lichess are said meanwhile: they do not change', /Analisi di Lichess\./.test(await words(page)), await words(page));
+  await page.screenshot({ path: `${SHOTS}/motore-la-sta-guardando.png` });
+  check('without leaving the move, its word arrives: Geniale', await settles(async () => (await page.locator('.judged h2').innerText().catch(() => '')) === 'Geniale', 180_000), await words(page));
+  const said = await page.evaluate(() => window.__said);
+  check('one word, given once: nothing was said before it and taken back', said.join(' > ') === 'awaited > Geniale', said.join(' > '));
+  check('its sentence is there too', (await words(page)).replace(/\s+/g, ' ').includes('Offre l’Alfiere in g6.'), await words(page));
+
+  // When the engine has finished, every move has its word for good: nothing is «still looked at».
+  await finished(page, LABELS);
+  const kept = await game(page, LABELS);
+  const plain = kept.analysis.findIndex((entry, ply) => ply >= kept.opening.ply && !entry.judgment && !kept.labels[ply] && ply < kept.analysis.length - 1);
+  await to(page, `#/rivedi/${LABELS}/${plain + 1}`);
+  check('a move without a label, after the engine has finished: its word, at once', (await settles(async () => /Ottima|Buona|unica mossa/.test(await words(page)), 4000)) && !/sta ancora guardando/.test(await words(page)), await words(page));
+  check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
+});
+
 await group('After an error: what it costs is acted in the middle, what to play stands at the right; another move; try here', async () => {
   const { page, seen } = await start();
   // With the board in reach (`?banco`), on the move before the error, and with the engine done with this game: its answers are at hand.

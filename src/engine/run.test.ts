@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { againOf, begun, editionOf, emptyRecord, ENGINE_VERSIONS, entriesOf, recordFor, labelsOf, needsEngine, progressOf, sameMove, sanLine, spotsOf, usable, wideOf, withEngine, wholeGame, ENGINE_VERSION, SECOND_NODES, type EngineRecord } from './record';
+import { againOf, awaitedOf, begun, editionOf, emptyRecord, ENGINE_VERSIONS, entriesOf, recordFor, labelsOf, needsEngine, progressOf, sameMove, sanLine, spotsOf, usable, wideOf, withEngine, wholeGame, ENGINE_VERSION, SECOND_NODES, type EngineRecord } from './record';
 import { analyseGame, LABEL_LINES, positionKey, RUN, type Evaluator, type Hooks } from './run';
 import type { Found } from './uci';
 import type { StoredGame } from '../review/game';
@@ -333,6 +333,22 @@ describe('the labels Lichess does not give', () => {
     expect(wideOf(record, spots, 'white')).toEqual([0, 2, 4]);
     expect(wideOf(record, spots, 'black')).toEqual([1, 3, 5]);
     expect(wideOf(record, spots, null)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('says of which moves a word may still come: those not reached, the first choices, those worth three lines', () => {
+    const found = (best: string) => ({ eval: { cp: 20 }, best, line: [best], depth: 1, nodes: 1 });
+    const first = spots.map((spot) => found(spot.played ?? 'a2a3'));
+    const record: EngineRecord = { ...emptyRecord('abcdefgh', SCHOLAR, 0), first, again: [], done: true };
+    // Every move is the first choice; the last one mates, and that is said at once.
+    expect(awaitedOf(record, spots, 'white')).toEqual([0, 1, 2, 3, 4, 5]);
+    // 1…e5 where the engine would play another quiet move: «Ottima» is its word for good.
+    const other: EngineRecord = { ...record, first: first.map((each, at) => (at === 1 ? found('c7c5') : each)) };
+    expect(awaitedOf(other, spots, 'white')).toEqual([0, 2, 3, 4, 5]);
+    // A position the engine has not reached: anything may still be said of its move.
+    const partly: EngineRecord = { ...other, first: other.first.map((each, at) => (at === 1 ? null : each)), done: false };
+    expect(awaitedOf(partly, spots, 'white')).toContain(1);
+    // The labels are given: nothing is awaited any more.
+    expect(awaitedOf({ ...record, labelled: true }, spots, 'white')).toEqual([]);
   });
 
   it('a game Lichess has judged gets no second pass: only the first and the labels', async () => {

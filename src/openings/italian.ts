@@ -2,8 +2,10 @@ import { toItalian } from '../board/notation';
 
 /**
  * The Italian names of the openings. Every family (the part of a Lichess
- * name before the colon) has one; a variation has one only when Italian
- * players really call it so, and otherwise keeps the name Lichess gives it.
+ * name before the colon) has one. A variation has the name Italian players
+ * call it by, where there is one; otherwise its chess words are put into
+ * Italian by their shape («Two Pawns Attack», «Attacco dei Due Pedoni») and
+ * the name of a player, of a place or of an animal stays as Lichess writes it.
  * The English name is always shown beside, and the search finds both.
  */
 
@@ -272,12 +274,335 @@ export function italianOf(name: string): string {
   return variation === '' ? italianFamily(name.slice(0, at).trim()) : `${italianFamily(name.slice(0, at).trim())}: ${italianVariation(variation)}`;
 }
 
-/** The name of a variation, each of its parts in Italian where Italian has a name for it. */
+/**
+ * The parts that a rule would say badly, or that have no chess word to go
+ * by: said as an Italian player would say them.
+ */
+const SAID: Readonly<Record<string, string>> = {
+  'Double Fianchetto': 'Doppio Fianchetto',
+  'Two Knights': 'Due Cavalli',
+  'Three Knights': 'Tre Cavalli',
+  "Queen's Knight": 'Cavallo di Donna',
+  'Sicilian Two Knights': 'Siciliana dei Due Cavalli',
+  'Old Benoni': 'Vecchia Benoni',
+  'Old Sicilian': 'Vecchia Siciliana',
+  'French Benoni': 'Benoni Francese',
+  'Hyperaccelerated Dragon': 'Dragone Iperaccelerato',
+  'Hungarian Dragon': 'Dragone Ungherese',
+  'Chinese Dragon': 'Dragone Cinese',
+  'Berlin Wall': 'Muro di Berlino',
+  'Double Spanish': 'Doppia Spagnola',
+  'Dubov Italian': 'Italiana Dubov',
+  'Döry Indian': 'Indiana Döry',
+  "King's English": 'Inglese di Re',
+  'Delayed Exchange': 'Cambio Ritardato',
+  'Central Exchange': 'Cambio Centrale',
+  Exchange: 'Cambio',
+  Advance: 'Spinta',
+  Hedgehog: 'Riccio',
+  Unpin: 'Schiodatura',
+  'Metger Unpin': 'Schiodatura Metger',
+  'Full Symmetry': 'Simmetria Completa',
+  'Standard Development': 'Sviluppo Normale',
+  'Endgame Offer': 'Offerta del Finale',
+  'Correspondence Refutation': 'Confutazione per Corrispondenza',
+  'Kingside Move Order': 'Ordine di Mosse sull’Ala di Re',
+  'Accelerated Move Order': 'Ordine di Mosse Accelerato',
+  'Anti-Qxd4 Move Order': 'Ordine di Mosse Anti-Qxd4',
+  'Anti-Qxd4 Move Order Accepted': 'Ordine di Mosse Anti-Qxd4 Accettato',
+  'Early b3': 'con b3 anticipata',
+  'Sicilian Invitation': 'Invito alla Siciliana',
+  'Pirc Invitation': 'Invito alla Pirc',
+  'Slav Invitation': 'Invito alla Slava',
+  'Bird Invitation': 'Invito alla Bird',
+  "Queen's Gambit Invitation": 'Invito al Gambetto di Donna',
+  "King's Gambit Reversed": 'Gambetto di Re a Colori Invertiti',
+  "Fool's Mate": 'Matto dell’Imbecille',
+  'Sea-Cadet Mate': 'Matto del Cadetto di Marina',
+  "Blackmar's Second Gambit": 'Secondo Gambetto Blackmar',
+  'Neo-Catalan': 'Neo-Catalana',
+  'Neo-Catalan Declined': 'Neo-Catalana Rifiutata',
+  'Extended Bishop Swap': 'Cambio degli Alfieri Allargato',
+  'Rare Defenses': 'Difese Rare',
+  'Early Deviations': 'Deviazioni Iniziali',
+  'Double Grob': 'Doppio Grob',
+  'Modern Pterodactyl': 'Pterodactyl Moderno',
+  'Accelerated Gurgenidze': 'Gurgenidze Accelerata',
+  'Fully Accepted Variation': 'Variante Pienamente Accettata',
+  'Kling and Horwitz Counterattack': 'Contrattacco Kling e Horwitz',
+  'Poisoned Pawn Accepted': 'Pedone Avvelenato Accettato',
+  'Reversed Closed Sicilian': 'Siciliana Chiusa a Colori Invertiti',
+  'Delayed .. Nc6': 'con .. Nc6 ritardata',
+  'Double-Dutch Gambit': 'Gambetto Doppio Olandese',
+  'Pseudo-Tarrasch Bishop Attack': 'Attacco d’Alfiere Pseudo-Tarrasch',
+  'Queenside Storm Line': 'Linea dell’Assalto sull’Ala di Donna',
+  "King's English Variation": 'Variante Inglese di Re',
+  "Simagin's Lesser Variation": 'Variante Minore Simagin',
+  "Simagin's Improved Variation": 'Variante Simagin Migliorata',
+  'Bouncing Bishop Variation': 'Variante dell’Alfiere che Rimbalza',
+  'Drunken Knight Variation': 'Variante del Cavallo Ubriaco',
+  'Prickly Pawn Pass System': 'Sistema Prickly Pawn Pass',
+  "King's Head Opening": 'Apertura King’s Head',
+  "Beginner's Trap": 'Trappola del Principiante',
+  // Lichess writes it so, to tell it from the other «Spassky System» of the same family.
+  'Spassky System3': 'Sistema Spassky 3',
+};
+
+type Gender = 'm' | 'f' | 'fp';
+
+/** The chess word a part ends with, in Italian, where it goes first: «Variante Najdorf». */
+const HEADS: Readonly<Record<string, readonly [string, Gender]>> = {
+  Variation: ['Variante', 'f'],
+  Variations: ['Varianti', 'fp'],
+  Gambit: ['Gambetto', 'm'],
+  Defense: ['Difesa', 'f'],
+  Attack: ['Attacco', 'm'],
+  Line: ['Linea', 'f'],
+  Sideline: ['Linea Secondaria', 'f'],
+  System: ['Sistema', 'm'],
+  Countergambit: ['Controgambetto', 'm'],
+  Counterattack: ['Contrattacco', 'm'],
+  Formation: ['Formazione', 'f'],
+  Trap: ['Trappola', 'f'],
+  Opening: ['Apertura', 'f'],
+  Game: ['Partita', 'f'],
+  Sacrifice: ['Sacrificio', 'm'],
+  Invitation: ['Invito', 'm'],
+  Transfer: ['Trasposizione', 'f'],
+  Hybrid: ['Ibrido', 'm'],
+  Fianchetto: ['Fianchetto', 'm'],
+  Plan: ['Piano', 'm'],
+  Break: ['Rottura', 'f'],
+  Connection: ['Connessione', 'f'],
+  Extension: ['Estensione', 'f'],
+};
+
+/** What may follow the chess word, or a name by itself: a gambit is accepted, a defence is deferred. */
+const AFTER: Readonly<Record<string, readonly [string, string]>> = {
+  Accepted: ['Accettato', 'Accettata'],
+  Declined: ['Rifiutato', 'Rifiutata'],
+  Deferred: ['Differito', 'Differita'],
+  Reversed: ['a Colori Invertiti', 'a Colori Invertiti'],
+};
+
+/** The adjectives, masculine and feminine: in Italian they follow the name and agree with the chess word. */
+const ADJECTIVES: Readonly<Record<string, readonly [string, string]>> = {
+  Modern: ['Moderno', 'Moderna'],
+  Classical: ['Classico', 'Classica'],
+  Old: ['Antico', 'Antica'],
+  Closed: ['Chiuso', 'Chiusa'],
+  Open: ['Aperto', 'Aperta'],
+  Accelerated: ['Accelerato', 'Accelerata'],
+  Hyperaccelerated: ['Iperaccelerato', 'Iperaccelerata'],
+  Delayed: ['Ritardato', 'Ritardata'],
+  Deferred: ['Differito', 'Differita'],
+  Improved: ['Migliorato', 'Migliorata'],
+  Inverted: ['Invertito', 'Invertita'],
+  Normal: ['Normale', 'Normale'],
+  Central: ['Centrale', 'Centrale'],
+  Symmetrical: ['Simmetrico', 'Simmetrica'],
+  Symmetric: ['Simmetrico', 'Simmetrica'],
+  Traditional: ['Tradizionale', 'Tradizionale'],
+  Double: ['Doppio', 'Doppia'],
+  Western: ['Occidentale', 'Occidentale'],
+  Eastern: ['Orientale', 'Orientale'],
+  Quiet: ['Tranquillo', 'Tranquilla'],
+  Flexible: ['Flessibile', 'Flessibile'],
+  New: ['Nuovo', 'Nuova'],
+  Positional: ['Posizionale', 'Posizionale'],
+  Defensive: ['Difensivo', 'Difensiva'],
+  Original: ['Originale', 'Originale'],
+  Immediate: ['Immediato', 'Immediata'],
+  Orthodox: ['Ortodosso', 'Ortodossa'],
+  Accepted: ['Accettato', 'Accettata'],
+  Declined: ['Rifiutato', 'Rifiutata'],
+  // In Italian the King's Indian is «Est-Indiana» and the Queen's Indian «Ovest-Indiana».
+  "King's Indian": ['Est-Indiano', 'Est-Indiana'],
+  "Queen's Indian": ['Ovest-Indiano', 'Ovest-Indiana'],
+  Russian: ['Russo', 'Russa'],
+  Dutch: ['Olandese', 'Olandese'],
+  Spanish: ['Spagnolo', 'Spagnola'],
+  Polish: ['Polacco', 'Polacca'],
+  Hungarian: ['Ungherese', 'Ungherese'],
+  Norwegian: ['Norvegese', 'Norvegese'],
+  Czech: ['Ceco', 'Ceca'],
+  Swiss: ['Svizzero', 'Svizzera'],
+  Austrian: ['Austriaco', 'Austriaca'],
+  Yugoslav: ['Jugoslavo', 'Jugoslava'],
+  English: ['Inglese', 'Inglese'],
+  French: ['Francese', 'Francese'],
+  Scandinavian: ['Scandinavo', 'Scandinava'],
+  Indian: ['Indiano', 'Indiana'],
+  Italian: ['Italiano', 'Italiana'],
+  German: ['Tedesco', 'Tedesca'],
+  Danish: ['Danese', 'Danese'],
+  Scotch: ['Scozzese', 'Scozzese'],
+  American: ['Americano', 'Americana'],
+  Argentine: ['Argentino', 'Argentina'],
+  Ukrainian: ['Ucraino', 'Ucraina'],
+  Chinese: ['Cinese', 'Cinese'],
+  Mexican: ['Messicano', 'Messicana'],
+  Finnish: ['Finlandese', 'Finlandese'],
+  Romanian: ['Rumeno', 'Rumena'],
+  Portuguese: ['Portoghese', 'Portoghese'],
+  Lithuanian: ['Lituano', 'Lituana'],
+  Baltic: ['Baltico', 'Baltica'],
+  Siberian: ['Siberiano', 'Siberiana'],
+  Icelandic: ['Islandese', 'Islandese'],
+  Valencian: ['Valenciano', 'Valenciana'],
+  Sicilian: ['Siciliano', 'Siciliana'],
+  Catalan: ['Catalano', 'Catalana'],
+  Slav: ['Slavo', 'Slava'],
+  Vienna: ['Viennese', 'Viennese'],
+  Berlin: ['Berlinese', 'Berlinese'],
+};
+
+/** What the chess word is about: it follows it with its preposition, «Attacco dei Due Pedoni». */
+const ABOUT: Readonly<Record<string, string>> = {
+  'Two Pawns': 'dei Due Pedoni',
+  'Three Pawns': 'dei Tre Pedoni',
+  'Four Pawns': 'dei Quattro Pedoni',
+  'Two Knights': 'dei Due Cavalli',
+  'Three Knights': 'dei Tre Cavalli',
+  'Four Knights': 'dei Quattro Cavalli',
+  "King's Knight": 'del Cavallo di Re',
+  "King's Knight's": 'del Cavallo di Re',
+  'Three Pawn': 'dei Tre Pedoni',
+  'Six Pawns': 'dei Sei Pedoni',
+  Knights: 'dei Cavalli',
+  'Pawn Push': 'della Spinta di Pedone',
+  'Pawn Storm': 'dell’Assalto di Pedoni',
+  'Pawn Center': 'del Centro di Pedoni',
+  'Pawn Return': 'del Pedone Restituito',
+  'Pawn Grab': 'della Presa del Pedone',
+  'Bishop Check': 'dello Scacco d’Alfiere',
+  "Knight's Tour": 'del Giro del Cavallo',
+  "Queen's Knight": 'del Cavallo di Donna',
+  "King's Bishop": 'dell’Alfiere di Re',
+  "Queen's Bishop": 'dell’Alfiere di Donna',
+  "King's Pawn": 'del Pedone di Re',
+  "Queen's Pawn": 'del Pedone di Donna',
+  "King's": 'di Re',
+  "Queen's": 'di Donna',
+  "Bishop's": 'd’Alfiere',
+  "Knight's": 'di Cavallo',
+  Wing: 'd’Ala',
+  Center: 'del Centro',
+  Exchange: 'di Cambio',
+  Advance: 'di Spinta',
+  Fianchetto: 'del Fianchetto',
+  Pawn: 'del Pedone',
+  Knight: 'del Cavallo',
+  Bishop: 'dell’Alfiere',
+  Queen: 'della Donna',
+  King: 'del Re',
+  Rook: 'della Torre',
+  Rooks: 'delle Torri',
+  'Poisoned Pawn': 'del Pedone Avvelenato',
+  'Double Pawn': 'di Due Pedoni',
+  Hedgehog: 'del Riccio',
+  Dragon: 'del Dragone',
+  Kingside: 'sull’Ala di Re',
+  Queenside: 'sull’Ala di Donna',
+  Main: 'Principale',
+  Pin: 'dell’Inchiodatura',
+  Retreat: 'della Ritirata',
+  Castling: 'dell’Arrocco',
+  Check: 'dello Scacco',
+  London: 'di Londra',
+  Leningrad: 'di Leningrado',
+  Moscow: 'di Mosca',
+  Paris: 'di Parigi',
+  Meran: 'di Merano',
+  Warsaw: 'di Varsavia',
+  Venice: 'di Venezia',
+  Zurich: 'di Zurigo',
+  Stockholm: 'di Stoccolma',
+  Cologne: 'di Colonia',
+  Lisbon: 'di Lisbona',
+  Brussels: 'di Bruxelles',
+  Edinburgh: 'di Edimburgo',
+};
+
+const agreed = (adjective: readonly [string, string], gender: Gender): string => {
+  const [masculine, feminine] = adjective;
+  if (gender === 'm') return masculine;
+  if (gender === 'f') return feminine;
+  return feminine.endsWith('a') ? `${feminine.slice(0, -1)}e` : feminine.endsWith('e') ? `${feminine.slice(0, -1)}i` : feminine;
+};
+
+/** An adjective, also behind a prefix («Semi-Slav», «Franco-Sicilian»): the prefix stays, the adjective agrees. */
+function adjective(word: string, gender: Gender): string | null {
+  const known = ADJECTIVES[word];
+  if (known) return agreed(known, gender);
+  const at = word.lastIndexOf('-');
+  const last = at < 0 ? undefined : ADJECTIVES[word.slice(at + 1)];
+  return last ? `${word.slice(0, at + 1)}${agreed(last, gender)}` : null;
+}
+
+/**
+ * A part of a name by its shape. English puts the chess word last («Two
+ * Pawns Attack», «Modern Steinitz Defense», «Smith-Morra Gambit Accepted»):
+ * Italian puts it first, then the name, which stays as it is, then the
+ * adjectives, agreed. A part without a chess word is an adjective by itself
+ * («Closed», of the variation), a name said with «Reversed» or «Accepted»,
+ * or a name: that one is returned as it is.
+ */
+function byShape(part: string): string {
+  const words = part.split(' ');
+  let at = -1;
+  for (let i = words.length - 1; i >= 0 && at < 0; i--) if (HEADS[words[i]!]) at = i;
+  const tail = words.slice(at + 1);
+  if (at < 0) {
+    if (words.length === 1) return adjective(part, 'f') ?? part;
+    // «Reversed Grünfeld», «Steinitz Deferred», «Smith-Morra Declined»: a name, and what is said of it.
+    const first = AFTER[words[0]!];
+    const last = AFTER[words.at(-1)!];
+    if (first && words[0] === 'Reversed') return `${byShape(words.slice(1).join(' '))} ${first[0]}`;
+    if (last) return `${byShape(words.slice(0, -1).join(' '))} ${words.at(-1) === 'Deferred' ? last[1] : last[0]}`;
+    return part;
+  }
+  if (tail.some((word) => !AFTER[word])) return part;
+  const [word, gender] = HEADS[words[at]!]!;
+  let head = word;
+  const body = words.slice(0, at);
+  // «Reversed Chigorin Defense»: said at the end, as when English says it last.
+  if (body.length > 1 && body[0] === 'Reversed') tail.push(body.shift()!);
+  const known = (): boolean => ABOUT[body.join(' ')] !== undefined || ADJECTIVES[body.join(' ')] !== undefined;
+  const after: string[] = [];
+  const about: string[] = [];
+  // The adjectives around the name go behind it: «Modern Steinitz Defense», «Difesa Steinitz Moderna».
+  while (body.length > 1 && !known()) {
+    const lead = adjective(body[0]!, gender);
+    if (!lead) break;
+    after.push(lead);
+    body.shift();
+  }
+  while (body.length > 1 && !known()) {
+    const last = body.at(-1)!;
+    // «Kunin Double Gambit» is a double gambit, «Makogonov Exchange Variation» an exchange variation, of that name.
+    if (last === 'Double') head = `${agreed(ADJECTIVES.Double!, gender)} ${head}`;
+    else if (last === 'Exchange' || last === 'Advance' || last === 'Main' || last === 'Fianchetto') about.push(ABOUT[last]!);
+    else {
+      const trail = adjective(last, gender);
+      if (!trail) break;
+      after.push(trail);
+    }
+    body.pop();
+  }
+  const name = body.join(' ');
+  // A player's name with the English possessive is said with «di»: «Bird's Attack», «Attacco di Bird».
+  const plain = body.length === 1 && !ABOUT[name] && name.endsWith("'s") ? `di ${name.slice(0, -2)}` : name;
+  const said = name === '' ? [] : [ABOUT[name] ?? adjective(name, gender) ?? (HEADS[body.at(-1)!] ? byShape(name) : plain)];
+  return [head, ...about, ...said, ...after, ...tail.map((each) => AFTER[each]![gender === 'm' ? 0 : 1])].join(' ');
+}
+
+/** The name of a variation, each of its parts in Italian: by name where Italian has one, otherwise by its shape. */
 export const italianVariation = (variation: string): string =>
   variation
     .split(',')
     .map((part) => part.trim())
-    .map((part) => VARIATIONS[part] ?? movesInItalian(part))
+    .map((part) => movesInItalian(VARIATIONS[part] ?? SAID[part] ?? byShape(part)))
     .join(', ');
 
 /** A move inside a name Lichess gives: a piece letter before a square, never a letter inside a word. */

@@ -100,7 +100,8 @@ export function bodyColour(data: Uint8ClampedArray, white?: boolean): Rgb {
 export function edgeTone(body: Rgb, t: number): Rgb {
   const light = 0.2126 * body[0] + 0.7152 * body[1] + 0.0722 * body[2] > 110;
   const base = light ? blend(body, [96, 82, 40], 0.3) : blend(body, [150, 150, 165], 0.22);
-  return blend(blend(base, BLACK, light ? 0.2 : 0.3), blend(base, WHITE, light ? 0.3 : 0.16), t ** 1.4);
+  // A narrow range: the thickness is a few layers, and with more between their tones they would be told apart, as sheets.
+  return blend(blend(base, BLACK, light ? 0.11 : 0.18), blend(base, WHITE, light ? 0.2 : 0.11), t ** 1.4);
 }
 
 const canvasOf = (width: number, height = width): HTMLCanvasElement => {
