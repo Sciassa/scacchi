@@ -24,7 +24,7 @@ import { hasLabel, KINDS, kindColor, type MoveKind } from './kinds';
 import { planMove, targetsFrom, type Target } from './legal';
 import { amp, motion, scaleBy } from './motion';
 import { speakSan } from './notation';
-import type { PieceCode } from './pieces';
+import { keepPainted, type PieceCode } from './pieces';
 import { playSound } from './sound';
 
 export interface BoardOptions {
@@ -741,6 +741,55 @@ export class Board {
   lean(on: boolean): void {
     this.host.style.setProperty('--lean', `${amp(12)}deg`);
     this.host.classList.toggle('cb-leant', on && !motion.calm);
+  }
+
+  /**
+   * Turns the pieces over, one after another from left to right, `ms` in all:
+   * each shows its new picture when it is edge on. `change` is what gives the
+   * pieces their new pictures; until a piece has turned it keeps the one it
+   * had (`keepPainted`, and the mark `cb-was`). Interrupted, or with the
+   * animations off, every piece simply has the new picture.
+   */
+  turn(change: () => void, ms = 500): void {
+    const nodes = [...this.#at].map(([square, node]) => ({ el: node.el, ...this.cellOf(square) }));
+    if (motion.calm || this.mini || nodes.length === 0) return change();
+    this.stop();
+    const stage = this.#stage;
+    const epoch = stage.epoch;
+    const forget = keepPainted();
+    for (const node of nodes) node.el.classList.add('cb-was');
+    change();
+    const settle = (): void => {
+      for (const node of nodes) node.el.classList.remove('cb-was');
+      forget();
+    };
+    this.#offs.push(settle);
+    // One piece takes a little more than half of the whole; the files follow one another, a rank a touch after the one below.
+    const each = ms * 0.56;
+    let left = nodes.length;
+    for (const node of nodes) {
+      const delay = ((node.col * 8 + (7 - node.row)) / 63) * (ms - each);
+      const away = fx.run(stage, node.el, [{ transform: 'none' }, { transform: 'scaleX(0.04)' }], { duration: each / 2, delay, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)', fill: 'forwards' });
+      void away.finished.then(
+        () => {
+          if (stage.epoch !== epoch) return;
+          node.el.classList.remove('cb-was');
+          const back = fx.run(stage, node.el, [{ transform: 'scaleX(0.04)' }, { transform: 'none' }], { duration: each / 2, easing: 'cubic-bezier(0.1, 0.5, 0.5, 1)' });
+          away.cancel();
+          stage.running.delete(away);
+          void back.finished.then(
+            () => {
+              if (--left === 0 && stage.epoch === epoch) {
+                this.#offs.splice(this.#offs.indexOf(settle), 1);
+                settle();
+              }
+            },
+            () => {},
+          );
+        },
+        () => {},
+      );
+    }
   }
 
   /**

@@ -66,6 +66,18 @@ describe('the file of "I miei dati"', () => {
     expect(readBackup(JSON.stringify(makeBackup('tu', 1, [], emptyShelf(), [])))?.favourites).toEqual([]);
   });
 
+  it('carries the colours chosen for the pieces, and nothing for «Classico»', () => {
+    const backup = makeBackup('tu', 1, [], emptyShelf(), ['10+0'], { light: '#f4e4da', dark: '#5f1a28' });
+    expect(readBackup(JSON.stringify(backup))?.pieces).toEqual({ light: '#f4e4da', dark: '#5f1a28' });
+    expect('pieces' in makeBackup('tu', 1, [], emptyShelf(), ['10+0'], null)).toBe(false);
+    expect(readBackup(JSON.stringify(makeBackup('tu', 1, [], emptyShelf())))?.pieces).toBeUndefined();
+    // A file is never trusted: half a pair is no pair, and a tone that is wrong is put right.
+    expect(readBackup(JSON.stringify({ ...backup, pieces: { light: '#f4e4da' } }))?.pieces).toBeUndefined();
+    expect(readBackup(JSON.stringify({ ...backup, pieces: 'bordeaux' }))?.pieces).toBeUndefined();
+    const wrong = readBackup(JSON.stringify({ ...backup, pieces: { light: '#101010', dark: '#fafafa' } }))?.pieces;
+    expect(wrong && wrong.light !== '#101010' && wrong.dark !== '#fafafa').toBe(true);
+  });
+
   it('a file written before the favourites existed is read as it was', () => {
     const backup = makeBackup('tu', 1, [exercise('a')], emptyShelf());
     expect('favourites' in backup).toBe(false);

@@ -1,16 +1,14 @@
 <script lang="ts">
   /*
    * The one set of controls for anything that goes through moves: back,
-   * play or stop, forward, and how fast. The same everywhere, so the hand
-   * finds it without looking. The speed is one choice for the whole app
+   * play or stop, forward. The same everywhere, so the hand finds it without
+   * looking. How fast things go by themselves is chosen once, in Aspetto
    * (`pace.svelte.ts`).
    *
    * What is controlled says which parts it has: a game being played has no
    * «play», and offers the first and the last position instead.
    */
   import Icon from './Icon.svelte';
-  import { pace, setSpeed, SPEEDS } from './pace.svelte';
-  import { roveRadio } from './radio';
 
   interface Props {
     /** What these controls move, for screen readers: «Linea di Stockfish», «Mosse della partita». */
@@ -32,10 +30,9 @@
   }
 
   let { label, canBack, canForward, onback, onforward, onstart, onend, ontoggle, playing = false, keys = { back: '←', forward: '→', toggle: 'Spazio' }, play = 'Fai scorrere' }: Props = $props();
-  const at = $derived(Math.max(0, SPEEDS.findIndex((s) => s.id === pace.speed)));
 </script>
 
-<div class="transport" role="group" aria-label={label} data-playing={playing} data-speed={pace.speed}>
+<div class="transport" role="group" aria-label={label} data-playing={playing}>
   <div class="steps">
     {#if onstart}
       <button type="button" class="b icon" aria-label="Posizione iniziale" title="Posizione iniziale (↑)" disabled={!canBack} onclick={onstart}><Icon name="caret-line-left" /></button>
@@ -51,22 +48,6 @@
       <button type="button" class="b icon" aria-label="Ultima posizione" title="Ultima posizione (↓)" disabled={!canForward} onclick={onend}><Icon name="caret-line-right" /></button>
     {/if}
   </div>
-  {#if ontoggle}
-    <div class="speed" role="radiogroup" aria-label="Velocità">
-      {#each SPEEDS as speed, i (speed.id)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={speed.id === pace.speed}
-          tabindex={i === at ? 0 : -1}
-          onclick={() => setSpeed(speed.id)}
-          onkeydown={(e) => roveRadio(e, i, SPEEDS.length, (n) => setSpeed(SPEEDS[n]!.id))}
-        >
-          {speed.name}
-        </button>
-      {/each}
-    </div>
-  {/if}
 </div>
 
 <style>
@@ -79,26 +60,5 @@
   .steps {
     display: flex;
     gap: var(--s2);
-  }
-  /* How fast: three words, the chosen one in full ink. Nothing slides: it is a quiet choice. */
-  .speed {
-    display: flex;
-    padding: 0 0.3rem;
-    border-radius: var(--r-control);
-    background: var(--fill);
-  }
-  .speed button {
-    min-height: var(--hit);
-    padding: 0 0.6rem;
-    color: var(--soft);
-    font-size: max(13px, 0.92rem);
-    font-weight: 540;
-  }
-  .speed button:hover {
-    color: var(--ink);
-  }
-  .speed button[aria-checked='true'] {
-    color: var(--ink);
-    font-weight: 720;
   }
 </style>

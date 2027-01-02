@@ -15,6 +15,11 @@
   import { favouritesNow, starClock } from '../../play/favourites.svelte';
   import { AI_LEVELS, controlById, inQuickPool, inWords, MAX_FAVOURITES, MAX_INCREMENT, MAX_MINUTES, MODES, NEAREST_RAPID, opponentFor, OPPONENTS, parseControl, PROPOSED, refusal, SPEEDS, type Opponent, type TimeControl } from '../../play/options';
   import { ownChoices, play, rememberChoices, startDemoGame } from '../../play/session.svelte';
+  import { allowed } from '../../play/assistance.svelte';
+  import { FLAW_SENTENCE, remedyOf } from '../../review/lately';
+  import { lookLately, recent } from '../../review/lately.svelte';
+  import { hrefFor } from '../../ui/route';
+  import { dueOnes, newOnes, training } from '../../train/store.svelte';
   import Icon from '../../ui/Icon.svelte';
   import { more } from '../../ui/more';
   import { light, showLight } from '../../ui/light.svelte';
@@ -72,8 +77,12 @@
       here: control.speed === speed,
     })),
   );
+  /** The clock chosen is one of those a mode proposes: it is lit there, and only there. */
+  const proposed = $derived(Object.values(PROPOSED).some((group) => [...group.main, ...group.faster].some((c) => c.id === control.id)));
   /** A clock of mine, neither proposed nor a favourite: it is shown on the row of «Scegli tu». */
-  const own = $derived(!Object.values(PROPOSED).some((group) => [...group.main, ...group.faster].some((c) => c.id === control.id)) && !starred(control.id));
+  const own = $derived(!proposed && !starred(control.id));
+  /** A favourite is lit only when no mode shows the same clock: what is chosen is marked in one place. */
+  const litFavourite = (id: string): boolean => !proposed && control.id === id;
   /** The two fields are open: only when I ask for them. A clock of mine already chosen is said on their row. */
   let choosing = $state(false);
   // svelte-ignore state_referenced_locally
@@ -144,6 +153,21 @@
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
   };
 
+  /*
+   * One line before playing: what goes wrong most often in my last games, and where to train it.
+   * It is read from the games this browser holds (`review/lately`): no request, no engine. It is
+   * help, so `assistance` decides: with a game, a search or the state unknown it is not there.
+   */
+  $effect(() => {
+    if (allowed('review')) void lookLately();
+  });
+  const advice = $derived.by(() => {
+    const found = recent.flaw;
+    if (!found || guest || waiting || hub.elsewhere || !allowed('review') || !allowed('engine')) return null;
+    const remedy = remedyOf(found.flaw, dueOnes(training.list, training.today).length + newOnes(training.list).length > 0);
+    return { flaw: found.flaw, sentence: FLAW_SENTENCE[found.flaw], text: remedy.text, href: allowed(remedy.needs) ? hrefFor(remedy.section, ...(remedy.rest ? remedy.rest.split('/') : [])) : null };
+  });
+
   function start(): void {
     if (cannot) return;
     if (opponent.id === 'random') seek();
@@ -154,7 +178,7 @@
 
 <section class={['zone left', { waiting }]} aria-labelledby="ask-time" in:zoneIn out:zoneOut>
   <h2 class="ask" id="ask-time">In che modalità?</h2>
-  <div class="clocks" {@attach more}>
+  <div class="clocks" data-chosen={control.id} {@attach more}>
     <div class="list">
       {#if favourites.length > 0}
         <div class="mode favourites here">
@@ -166,8 +190,8 @@
                 type="button"
                 role="radio"
                 class="fav"
-                aria-checked={control.id === option.id}
-                tabindex={control.id === option.id || (i === 0 && !favourites.some((f) => f.id === control.id)) ? 0 : -1}
+                aria-checked={litFavourite(option.id)}
+                tabindex={litFavourite(option.id) || (i === 0 && !favourites.some((f) => litFavourite(f.id))) ? 0 : -1}
                 disabled={waiting}
                 onclick={() => choose(option.id)}
                 onkeydown={(e) => roveRadio(e, i, favourites.length, (n) => choose(favourites[n]!.id))}
@@ -227,17 +251,19 @@
           </div>
         {/if}
       </div>
+      <!--
+        What the clock chosen means, in words, and its star: small, under the list. The figures
+        themselves are said once, where they are lit.
+      -->
+      <div class="chosen">
+        <p class="words" aria-live="polite">{inWords(control)}</p>
+        <button type="button" class="quiet star" aria-pressed={starred(control.id)} aria-label={starName(control)} title={starName(control)} disabled={waiting} onclick={() => star(control.id)}>
+          <Icon name="star" active={starred(control.id)} /><span>{starred(control.id) ? 'Tra i preferiti' : 'Aggiungi ai preferiti'}</span>
+        </button>
+        {#if noRoom}<p class="soft room" role="status">Al massimo {MAX_FAVOURITES} preferiti: per aggiungerne un altro togline uno.</p>{/if}
+      </div>
     </div>
 
-    <!-- The answer, in large type, level with the action on the other side of the board. -->
-    <div class="chosen">
-      <p class="pick" aria-live="polite"><strong class="wide">{control.label}</strong> <span class="what"><b>{control.speed}</b>{real ? rating(control.speed) : ''}</span></p>
-      <p class="words">{inWords(control)}</p>
-      <button type="button" class="quiet star" aria-pressed={starred(control.id)} aria-label={starName(control)} title={starName(control)} disabled={waiting} onclick={() => star(control.id)}>
-        <Icon name="star" active={starred(control.id)} /><span>{starred(control.id) ? 'Tra i preferiti' : 'Aggiungi ai preferiti'}</span>
-      </button>
-      {#if noRoom}<p class="soft room" role="status">Al massimo {MAX_FAVOURITES} preferiti: per aggiungerne un altro togline uno.</p>{/if}
-    </div>
   </div>
 </section>
 
@@ -341,6 +367,13 @@
     {/each}
   {/if}
 
+  {#if advice}
+    <div class="lately" data-flaw={advice.flaw}>
+      <p class="flaw">{advice.sentence}</p>
+      {#if advice.href}<a class="train" href={advice.href}><Icon name="barbell" />{advice.text}</a>{/if}
+    </div>
+  {/if}
+
   <div class="go">
     {#if demo}
       <p class={cannot ? 'problem' : 'soft'} role={cannot ? 'status' : undefined}>{cannot ?? 'Demo, senza account: parte una partita di esempio.'}</p>
@@ -405,7 +438,7 @@
   }
   /*
    * The ways of playing, one under the other like the opponents across the board: a name, what
-   * it is, and every clock it offers. What is chosen is said again at the bottom, very large.
+   * it is, and every clock it offers. What is chosen is lit where it is, once.
    */
   .clocks {
     display: flex;
@@ -436,7 +469,7 @@
     border-top: 1px solid var(--line);
     color: var(--soft);
   }
-  .mode:last-child {
+  .mode.own {
     border-bottom: 1px solid var(--line);
   }
   .mode > :global(.icon) {
@@ -575,46 +608,53 @@
     text-wrap: balance;
   }
 
-  /* What is chosen: the figures as large as the zone allows, then the same thing in words. */
+  /* What the clock chosen means, and its star: one quiet line under the list. */
   .chosen {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    justify-items: start;
-  }
-  .chosen > * {
-    grid-column: 1 / -1;
-  }
-  .pick {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 1.2rem;
-  }
-  .pick strong {
-    font-size: min(5.1rem, (100cqw - 1rem) / 5.6);
-    font-weight: 760;
-    line-height: 1.02;
-    white-space: nowrap;
-  }
-  .what {
-    font-size: 1.25rem;
-  }
-  .what b {
-    font-weight: 640;
+    align-items: center;
+    gap: 0 var(--s3);
+    margin-top: var(--s2);
+    color: var(--soft);
   }
   .words {
-    margin-top: var(--s1);
-    font-size: 1.1rem;
+    font-size: 1rem;
     text-wrap: balance;
-  }
-  .star {
-    margin-top: var(--s1);
   }
   .star[aria-pressed='true'] {
     color: var(--ink);
   }
   .room {
+    grid-column: 1 / -1;
     font-size: var(--small);
+  }
+
+  /* Before playing: what goes wrong lately, as large as the two questions, and where to train it. */
+  .lately {
+    display: grid;
+    justify-items: start;
+    gap: var(--s1);
+    margin-bottom: var(--s4);
+  }
+  .flaw {
+    font-size: clamp(1.25rem, (100cqw - 1rem) / 14, 1.9rem);
+    font-weight: 640;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .train {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: var(--hit);
+    font-size: 1.15rem;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.35em;
+  }
+  .train :global(.icon) {
+    width: 1.35rem;
+    height: 1.35rem;
   }
 
   .who [role='radio'] {
@@ -764,8 +804,8 @@
     text-wrap: balance;
   }
   /*
-   * A low zone: first the air between the parts and the size of the answer; then only the mode I am in
-   * says what it is (the others say it as soon as one of their clocks is chosen), and the answer is a line.
+   * A low zone: first the air between the parts; then only the mode I am in says what it is (the
+   * others say it as soon as one of their clocks is chosen).
    */
   @container clocks (max-height: 52rem) {
     .mode {
@@ -773,9 +813,6 @@
     }
     .times {
       margin-top: 0.1rem;
-    }
-    .pick strong {
-      font-size: min(3.6rem, (100cqw - 1rem) / 5.6);
     }
   }
   /* A narrow zone is a low one sooner: its lines are shorter and there are more of them. */
@@ -795,33 +832,12 @@
     .times .small strong {
       font-size: 1.15rem;
     }
-    .pick strong {
-      font-size: min(2.4rem, (100cqw - 1rem) / 5.6);
-    }
-    .pick {
-      gap: 0 0.8rem;
-    }
-    .words {
+    .chosen {
       margin-top: 0;
-      font-size: 1rem;
     }
-    /* The star goes beside the answer; its words stay for who cannot see it (`aria-label`, `title`). */
-    .chosen .pick {
-      grid-column: 1;
-      align-self: center;
-    }
-    .chosen .star {
-      grid-area: 1 / 2;
-      margin: 0;
-      width: var(--hit);
-      justify-content: center;
-    }
+    /* The star is its icon; its words stay for who cannot see it (`aria-label`, `title`). */
     .chosen .star span {
       display: none;
-    }
-    .chosen .star :global(.icon) {
-      width: 1.35rem;
-      height: 1.35rem;
     }
   }
   /* Lower still: no mode says what it is, the answer in words stays. */

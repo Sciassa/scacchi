@@ -108,6 +108,8 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 
 ### Aspetto
 - Come nel mockup: colori della scacchiera (predefiniti e liberi), set di pezzi, intensità delle animazioni, coordinate, suoni.
+- **Colori dei pezzi:** sei coppie (Classico, Noce, Bordeaux, Notte, Ghiaccio, Ametista) e «Colori tuoi». Sempre una coppia chiara e scura; ogni disegno si ricolora per luminosità, mai riempito di una tinta; Classico è identico ai file.
+- **Scorrimento delle mosse** (lenta, normale, veloce) si sceglie qui e solo qui.
 - **Pezzi:** Merida (predefiniti), Novecento (`riferimento/pezzi/novecento/`, da non ridisegnare), Cburnett, Kosal, Chessnut.
 - **Il pezzo in mano:** la casa di partenza si accende, il pezzo si alza appena premo e resta alzato finché è scelto, disegnato alla sua misura vera e con un'ombra che non costa nulla per fotogramma. Regole nella skill `animazioni`.
 - **Quando lasci un pezzo:** Appoggio, Oscillazione (predefinita) o Rimbalzo. La mossa parte al rilascio, mai a fine animazione; una mossa con un effetto suo tiene il suo effetto. Tempi nella skill `animazioni`.
@@ -142,7 +144,7 @@ L'app deve sembrare fatta da un team che la usa ogni giorno. Prima di consegnare
 ## 5. Interazione
 
 - Ogni sezione risponde a una sola domanda: *cosa faccio adesso?* C'è un'azione principale evidente, le altre sono secondarie.
-- Tutto si fa anche da tastiera. Frecce per le mosse (← → una mossa, ↑ ↓ prima e ultima posizione, uguali in partita, Rivedi, Aperture e Osserva; con Maiusc la seconda scacchiera di Rivedi), spazio per riprodurre o fermare, alla velocità scelta (lenta, normale, veloce), `F` per lo schermo intero, `Ctrl+K` per cercare comandi, sezioni, partite, avversari e aperture, `?` per l'elenco delle scorciatoie.
+- Tutto si fa anche da tastiera. Frecce per le mosse (← → una mossa, ↑ ↓ prima e ultima posizione, uguali in partita, Rivedi, Aperture e Osserva; con Maiusc la seconda scacchiera di Rivedi), spazio per riprodurre o fermare, alla velocità scelta in Aspetto (lenta, normale, veloce), `F` per lo schermo intero, `Ctrl+K` per cercare comandi, sezioni, partite, avversari e aperture, `?` per l'elenco delle scorciatoie.
 - Col tasto destro si disegna su ogni scacchiera grande: trascinando una freccia (a L per il cavallo), con un clic un cerchio, con Maiusc nel secondo colore; lo stesso gesto li toglie, un clic sinistro o una mossa li cancellano. Sono solo miei: non vanno a Lichess e l'app non ne disegna mai.
 - Progetta sempre anche gli stati scomodi: primo avvio, vuoto, caricamento, errore, senza rete, limite di richieste raggiunto. Ogni messaggio dice cosa è successo e cosa posso fare.
 - Risposta immediata al gesto: il pezzo si muove subito, la conferma del server arriva dopo. Se il server rifiuta, il pezzo torna indietro e mi dici perché.

@@ -2,12 +2,12 @@
 import { alphasFor, CREAM, INK } from '../board/arrows';
 import { drop } from '../board/drop';
 import { applyMotionLevel } from '../board/motion';
-import { applyPieceSet } from '../board/pieces';
+import { applyPieceSet, setPieceLook } from '../board/pieces';
 import { applyPieceShadows } from '../board/shade';
 import { setSoundEnabled, setSoundVolume } from '../board/sound';
 import { readableOn, textOnLight } from '../ui/color';
 import { glowFor } from '../ui/light';
-import { DEFAULT_PREFS, parsePrefs, PREFS_KEY, sanitizePrefs, type Prefs } from './prefs';
+import { DEFAULT_PREFS, lookOf, parsePrefs, PREFS_KEY, sanitizePrefs, type Prefs } from './prefs';
 
 function read(): Prefs {
   try {
@@ -71,8 +71,14 @@ export function initPrefs(): void {
       // Interface transitions follow the same switch as the board effects.
       document.documentElement.classList.toggle('calm', system.reducedMotion || prefs.motion === 'spente');
     });
-    $effect(() => applyPieceSet(prefs.pieces));
-    $effect(() => applyPieceShadows(prefs.pieces));
+    let set = '';
+    $effect(() => {
+      // The pictures of the pieces: the set, its colours, and a line around those the squares would hide.
+      const changed = setPieceLook(lookOf(prefs));
+      if (changed || set !== prefs.pieces) applyPieceSet(prefs.pieces);
+      set = prefs.pieces;
+      applyPieceShadows(prefs.pieces);
+    });
     $effect(() => applyMotionLevel(prefs.motion, system.reducedMotion));
     $effect(() => {
       drop.style = prefs.drop;

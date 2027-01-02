@@ -274,12 +274,33 @@ try {
   await pickClock(page, '15+10');
   await chosenStar.click();
   await page.locator('.favourites').getByRole('radio', { name: /^15\+10/ }).waitFor();
-  const digits = await page.evaluate(() => {
-    const size = (el) => parseFloat(getComputedStyle(el).fontSize);
-    const strong = document.querySelector('.clocks .chosen .pick strong');
-    return { big: size(strong), body: size(document.body), stretch: getComputedStyle(strong).fontStretch };
+  // What is chosen is said once: lit under its mode, not among the favourites too, and not again in large type.
+  const lit = await page.evaluate(() => {
+    const on = [...document.querySelectorAll('.clocks [role=radio][aria-checked=true]')];
+    const strong = on[0]?.querySelector('strong');
+    return {
+      where: on.map((el) => el.closest('.mode')?.dataset.speed ?? 'favourites'),
+      times: [...document.querySelectorAll('.clocks *')].filter((el) => el.children.length === 0 && el.textContent.trim() === '15+10' && getComputedStyle(el).opacity !== '0').length,
+      stretch: strong ? getComputedStyle(strong).fontStretch : '',
+      words: document.querySelector('.clocks .chosen .words')?.textContent.trim(),
+      star: document.querySelector('.clocks .chosen .star')?.getAttribute('aria-pressed'),
+    };
   });
-  check('the clock chosen is the largest thing, in wide type', digits.big > digits.body * 4 && digits.stretch === '125%', JSON.stringify(digits));
+  check('a favourite that a mode proposes is lit in one place only, under its mode, in wide type', lit.where.join() === 'Rapid' && lit.times === 2 && lit.stretch === '125%', JSON.stringify(lit));
+  check('what it means and its star stay, small, under the list', lit.words === '15 minuti a testa, più 10 secondi a ogni mossa.' && lit.star === 'true' && (await page.locator('.clocks .chosen .pick').count()) === 0, JSON.stringify(lit));
+  // One line before playing: what goes wrong lately in the games of the example, and where to train it.
+  const lately = page.locator('.zone.right .lately');
+  check('before playing: one sentence on my last games, no number in it', (await settles(() => lately.isVisible(), 8000)) && /^Ultimamente [^0-9%]+\.$/.test((await lately.locator('.flaw').innerText()).trim()), await lately.innerText().catch(() => ''));
+  const above = await page.evaluate(() => {
+    const line = document.querySelector('.zone.right .lately').getBoundingClientRect();
+    const action = document.querySelector('.zone.right .b.main').getBoundingClientRect();
+    return { line: Math.round(line.bottom), action: Math.round(action.top), link: document.querySelector('.zone.right .lately a')?.getAttribute('href') };
+  });
+  check('it stands above the main action, with a link to an exercise of Allenati', above.line <= above.action && /^#\/(allenati|aperture)/.test(above.link ?? ''), JSON.stringify(above));
+  await lately.locator('a').click();
+  check('the link opens that exercise', await settles(async () => (await page.evaluate(() => location.hash)) === above.link && (await page.locator('.zone.left').first().isVisible())), await page.evaluate(() => location.hash));
+  await page.locator('nav a', { hasText: 'Gioca' }).click();
+  await page.getByRole('radiogroup', { name: 'Contro chi?' }).waitFor();
   await page.getByRole('radio', { name: /Computer/ }).click();
   check('the main action says what it does', await settles(() => page.getByRole('button', { name: 'Gioca contro il computer' }).isVisible()));
   await page.getByRole('radio', { name: /Avversario casuale/ }).click();
@@ -453,7 +474,8 @@ try {
   check('Aspetto: everything is on the screen, nothing scrolls', fit.zone && fit.page && fit.last, JSON.stringify(fit));
   check('Aspetto: no title repeating the section, no grey rows of buttons', (await page.locator('main h2').allTextContents()).join('|') === 'Scacchiera|Pezzi|Quando lasci un pezzo|Effetti delle mosse' && (await page.locator('.zone.aspetto .b').count()) === 0);
   const samples = await page.evaluate(() => {
-    const groups = [...document.querySelectorAll('.zone.aspetto [role=radiogroup]')].slice(0, 2);
+    // The two rows of samples: the colours of the pieces, beside their heading, are a choice of another kind.
+    const groups = [...document.querySelectorAll('.zone.aspetto [role=radiogroup]:not(.pairs)')].slice(0, 2);
     const zone = document.querySelector('.zone.aspetto').getBoundingClientRect();
     return groups.map((g) => ({ n: g.querySelectorAll('[role=radio]').length, checked: g.querySelector('[aria-checked=true]')?.textContent.trim(), share: g.getBoundingClientRect().height / zone.height }));
   });
@@ -976,10 +998,15 @@ try {
 
   /* ---------- preferences ---------- */
   const controls = new Set();
-  await page.getByRole('radio', { name: 'Noce' }).click();
+  // A board and a pair of colours for the pieces may share a name: each is asked of its own group.
+  const boardThemes = page.getByRole('radiogroup', { name: 'Scacchiera' });
+  /** The rules that paint the pieces on every board: what a change of colours must change, and Classico must not. */
+  const painted = () => page.evaluate(() => document.querySelector('#cb-set')?.textContent ?? '');
+  const classic = await painted();
+  await boardThemes.getByRole('radio', { name: 'Noce' }).click();
   await sleep(120);
   for (const p of await animatedProps(page)) controls.add(p);
-  check('a click on a sample changes the board at once', await settles(async () => (await boardDark(page)) === '#b58863' && (await page.getByRole('radio', { name: 'Noce', checked: true }).count()) === 1));
+  check('a click on a sample changes the board at once', await settles(async () => (await boardDark(page)) === '#b58863' && (await boardThemes.getByRole('radio', { name: 'Noce', checked: true }).count()) === 1));
   await page.getByRole('radio', { name: 'Kosal' }).click();
   check('and the pieces', await settles(async () => (await stored(page)).pieces === 'kosal' && (await page.getByRole('radio', { name: 'Kosal', checked: true }).count()) === 1));
   // The main action elsewhere follows the board: here the chosen segment does.
@@ -1015,7 +1042,7 @@ try {
   check('with sounds it is back', await settles(() => page.getByRole('slider', { name: 'Volume' }).isEnabled()));
   await page.getByLabel('Case scure').fill('#445566');
   check('colours of one\'s own: the board follows, no sample is chosen', await settles(async () => (await boardDark(page)) === '#445566' && (await page.getByRole('radiogroup', { name: 'Scacchiera' }).getByRole('radio', { checked: true }).count()) === 0));
-  await page.getByRole('radio', { name: 'Noce' }).click();
+  await boardThemes.getByRole('radio', { name: 'Noce' }).click();
   await settles(async () => (await stored(page)).dark === '#b58863');
   const odd = [...controls].filter((p) => !ALLOWED_PROPS.has(p));
   check('samples, segments and switches: only transform and opacity', controls.size > 0 && odd.length === 0, odd.join(', '));
@@ -1029,7 +1056,7 @@ try {
     pieces: JSON.parse(localStorage.getItem('scacchi:aspetto') ?? '{}').pieces,
   }));
   check('preferences survive a reload', look.dark === '#b58863' && look.coords && look.pieces === 'kosal', JSON.stringify(look));
-  check('and the samples show them', await settles(async () => (await page.getByRole('radio', { name: 'Noce', checked: true }).count()) === 1 && (await page.getByRole('radio', { name: 'Kosal', checked: true }).count()) === 1 && (await page.getByRole('switch', { name: 'Coordinate' }).getAttribute('aria-checked')) === 'false'));
+  check('and the samples show them', await settles(async () => (await page.getByRole('radiogroup', { name: 'Scacchiera' }).getByRole('radio', { name: 'Noce', checked: true }).count()) === 1 && (await page.getByRole('radio', { name: 'Kosal', checked: true }).count()) === 1 && (await page.getByRole('switch', { name: 'Coordinate' }).getAttribute('aria-checked')) === 'false'));
 
   // The music link is gone. A browser that still has one saved shows no trace
   // of it, raises no error, and loses the old key at the next change.
@@ -1056,8 +1083,76 @@ try {
   await page.locator('dialog[open] [role=option][aria-selected=true]').filter({ hasText: 'sobrie' }).waitFor();
   await page.keyboard.press('Enter');
   check('Ctrl+K changes a preference', await settles(async () => (await stored(page)).motion === 'sobria' && (await page.getByRole('radio', { name: 'Sobrie', checked: true }).count()) === 1));
+
+  /* ---------- the colours of the pieces ---------- */
+  const pairs = page.getByRole('radiogroup', { name: 'Colori dei pezzi' });
+  const coded = (colour) => encodeURIComponent(colour);
+  /** What is left of a change of colours: pieces marked as turning, the rules kept for the old colours, animations. */
+  const turning = () =>
+    page.evaluate(() => ({
+      was: document.querySelectorAll('.cb-was').length,
+      old: document.querySelectorAll('#cb-set-was').length,
+      moving: document.getAnimations().filter((a) => !(a instanceof CSSTransition) && a.effect?.target?.closest?.('.stage .cb') && a.playState === 'running').length,
+    }));
+  await page.getByRole('radio', { name: 'Piene' }).click();
+  await settles(async () => (await stored(page)).motion === 'piena');
+  check('pieces: six pairs of colours, Classico chosen until another is', (await pairs.getByRole('radio').count()) === 6 && (await pairs.getByRole('radio', { checked: true }).getAttribute('aria-label')) === 'Classico' && (await stored(page)).pieceLight === '' && (await stored(page)).pieceDark === '');
+  // Choosing «Piene» plays a move to show it: the pieces are counted when the board is at rest again.
+  await settles(async () => { const left = await turning(); return left.moving === 0 && (await page.locator('.stage .cb-ghost').count()) === 0; }, 4000);
+  const onBoard = await page.locator('.stage .cb-pieces .cb-pc').count();
+  await pairs.getByRole('radio', { name: 'Bordeaux' }).click();
+  const during = await page.evaluate(async () => {
+    const props = new Set();
+    let most = 0;
+    const until = performance.now() + 700;
+    while (performance.now() < until) {
+      const anims = document.getAnimations().filter((a) => !(a instanceof CSSTransition) && a.effect?.target?.closest?.('.stage .cb'));
+      most = Math.max(most, anims.length);
+      for (const a of anims) for (const frame of a.effect.getKeyframes()) for (const key of Object.keys(frame)) if (!['offset', 'easing', 'composite', 'computedOffset'].includes(key)) props.add(key);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return { props: [...props], most };
+  });
+  check('a pair chosen: every piece turns, one after another, with a transform alone', during.most === onBoard && during.props.join() === 'transform', `${JSON.stringify(during)} of ${onBoard}`);
+  check('and shows the new colours within the second, with nothing left behind', await settles(async () => { const left = await turning(); return left.was === 0 && left.old === 0 && left.moving === 0; }, 2000), JSON.stringify(await turning()));
+  const bordeaux = await painted();
+  check('the pieces wear the pair: its two colours are in every picture, and it is saved', bordeaux !== classic && bordeaux.includes(coded('#f4e4da')) && bordeaux.includes(coded('#5f1a28')) && (await stored(page)).pieceLight === '#f4e4da' && (await stored(page)).pieceDark === '#5f1a28', `${bordeaux.length} ${JSON.stringify(await stored(page))}`);
+  const elsewhere = await page.evaluate((dark) => ({
+    samples: [...document.querySelectorAll('.zone.aspetto .strip img, .zone.aspetto .strip [style*="url("]')].filter((el) => (el.getAttribute('src') ?? el.getAttribute('style') ?? '').includes(dark)).length,
+    loose: getComputedStyle(document.documentElement).getPropertyValue('--pc-bn').includes(dark),
+  }), coded('#5f1a28'));
+  check('and so do the pieces shown off the board: the samples, and those taken in a game', elsewhere.samples > 0 && elsewhere.loose, JSON.stringify(elsewhere));
+  // A change of mind half way: the turn is dropped whole, and the last pair asked for is the one worn.
+  await pairs.getByRole('radio', { name: 'Ghiaccio' }).click();
+  await sleep(120);
+  await pairs.getByRole('radio', { name: 'Ametista' }).click();
+  check('a pair chosen while the pieces turn: the last one is worn, nothing is left half turned', (await settles(async () => { const left = await turning(); return left.was === 0 && left.old === 0 && left.moving === 0; }, 2500)) && (await painted()).includes(coded('#40265c')) && !(await painted()).includes(coded('#2f4650')), JSON.stringify(await turning()));
+  // Colours of my own: any hue, but the light ones stay light and the dark ones dark.
+  await page.getByLabel('Pezzi chiari').fill('#203a6b');
+  const own = await settles(async () => {
+    const saved = await stored(page);
+    return saved.pieceLight !== '#203a6b' && saved.pieceLight !== '#efe6f6' && (await page.getByLabel('Pezzi chiari').inputValue()) === saved.pieceLight && (await pairs.getByRole('radio', { checked: true }).count()) === 0;
+  });
+  const ownLight = (await stored(page)).pieceLight;
+  const luminance = ((hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; })(ownLight);
+  check('colours of my own: a dark blue asked for the light pieces becomes a light blue, and the sample shows the colour used', own && luminance >= 0.55 && parseInt(ownLight.slice(5, 7), 16) > parseInt(ownLight.slice(1, 3), 16), `${ownLight} ${luminance.toFixed(2)}`);
+  // Dark pieces on dark squares of the same hue: a thin line is drawn around them, inside the picture.
+  await pairs.getByRole('radio', { name: 'Notte' }).click();
+  await settles(async () => (await stored(page)).pieceDark === '#1c2c58');
+  check('on this board the dark pieces stand out by themselves: no line around them', !(await painted()).includes('cb-rim'));
+  await boardThemes.getByRole('radio', { name: 'Notte' }).click();
+  check('on a board that would hide them they get a line around, and only they do', await settles(async () => { const sheet = decodeURIComponent(await painted()); return sheet.includes('cb-rim') && (sheet.match(/cb-rim\)/g) ?? []).length === 6; }), String((decodeURIComponent(await painted()).match(/cb-rim\)/g) ?? []).length));
+  await page.screenshot({ path: join(SHOTS, 'aspetto-pezzi-notte.png') });
+  await page.reload();
+  await page.waitForSelector('.stage .cb-pc');
+  check('the colours of the pieces survive a reload', await settles(async () => (await pairs.getByRole('radio', { checked: true }).getAttribute('aria-label')) === 'Notte' && (await painted()).includes(coded('#1c2c58'))));
+  check('one speed for the moves that go by themselves, chosen here and nowhere else', (await page.getByRole('radiogroup', { name: 'Scorrimento delle mosse' }).getByRole('radio').count()) === 3 && (await page.getByRole('radiogroup', { name: 'Scorrimento delle mosse' }).getByRole('radio', { checked: true }).innerText()).trim() === 'Normale');
+  const fitAfter = await fits();
+  check('Aspetto still fits the screen with the colours and the speed in it', fitAfter.zone && fitAfter.page && fitAfter.last, JSON.stringify(fitAfter));
+
   await page.getByRole('button', { name: 'Torna ai valori iniziali' }).click();
   check('back to defaults', await settles(async () => (await boardDark(page)) === '#739552' && (await stored(page)).pieces === 'merida' && (await page.getByRole('radio', { name: 'Piene', checked: true }).count()) === 1 ));
+  check('and the pieces are Classico again, painted exactly as before any colour was chosen', await settles(async () => (await pairs.getByRole('radio', { checked: true }).getAttribute('aria-label')) === 'Classico' && (await stored(page)).pieceLight === '' && (await painted()) === classic), `${(await painted()).length} ${classic.length}`);
 
   /* ---------- the letters and numbers of the board ---------- */
   // No piece of any set covers one, at any size of the board, from either side: every piece is

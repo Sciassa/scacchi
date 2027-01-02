@@ -708,7 +708,7 @@ await group('The line on the second board, at my pace', async () => {
   // Beside an error: the better move, played once; the rest of its line goes at my pace.
   await finished(page, LABELS, 180_000);
   check('beside an error the better move is played once, and then nothing goes on by itself', (await settles(async () => (await page.locator('.zone.left.review').getAttribute('data-centre')) === 'quiet' && (await state()).shown === 1 && !(await state()).playing, 30_000)) && (await sleep(2600), same({ id: 'best', shown: 1, playing: false }, await state())), JSON.stringify(await state().catch(() => null)));
-  check('under the small board: back, play, forward, and how fast', (await controls.getByRole('button', { name: 'Fai scorrere la linea' }).isVisible()) && (await controls.getByRole('button', { name: 'Mossa precedente' }).isVisible()) && (await controls.getByRole('button', { name: 'Mossa successiva' }).isVisible()) && (await controls.getByRole('radio').allInnerTexts()).join(' ') === 'Lenta Normale Veloce');
+  check('under the small board: back, play, forward; how fast is not chosen here', (await controls.getByRole('button', { name: 'Fai scorrere la linea' }).isVisible()) && (await controls.getByRole('button', { name: 'Mossa precedente' }).isVisible()) && (await controls.getByRole('button', { name: 'Mossa successiva' }).isVisible()) && (await controls.getByRole('radio').count()) === 0 && (await page.locator('.transport [role=radiogroup]').count()) === 0);
   await controls.getByRole('button', { name: 'Fai scorrere la linea' }).click();
   check('asked to, the line plays on', (await settles(async () => (await state()).playing)) && (await reaches(3)), JSON.stringify(await state()));
   await controls.getByRole('button', { name: 'Pausa' }).click();
@@ -766,14 +766,23 @@ await group('The line on the second board, at my pace', async () => {
   await page.keyboard.press('Shift+Space');
   check("Spazio alone is the game's: it did not start it", (await page.locator('.zone.left.review .transport').getAttribute('data-playing')) === 'false' && (await ply()) === 48);
 
-  // The speed is one for the whole app, and it is remembered.
-  await controls.getByRole('radio', { name: 'Veloce' }).click();
-  check('the speed chosen here is the one of the game too', (await page.locator('.zone.left.review .transport').getAttribute('data-speed')) === 'veloce' && (await page.evaluate(() => localStorage.getItem('scacchi:ritmo'))) === 'veloce');
+  // How fast things go by themselves is one choice for the whole app: it is made in Aspetto, and remembered.
+  const paceTo = async (name) => {
+    const back = await page.evaluate(() => location.hash);
+    await page.evaluate(() => (location.hash = '#/aspetto'));
+    const choice = page.getByRole('radiogroup', { name: 'Scorrimento delle mosse' });
+    await choice.getByRole('radio', { name, exact: true }).click();
+    const chosen = await settles(async () => (await choice.getByRole('radio', { checked: true }).innerText()) === name);
+    await page.evaluate((hash) => (location.hash = hash), back);
+    await settles(() => review(page, LABELS).isVisible(), 8000);
+    return chosen;
+  };
+  check('«Scorrimento delle mosse» is in Aspetto, and what is chosen there is kept', (await paceTo('Veloce')) && (await page.evaluate(() => localStorage.getItem('scacchi:ritmo'))) === 'veloce');
   const t0 = Date.now();
   await pick(names[1]);
   await reaches(3, 6000);
   const fast = Date.now() - t0;
-  await controls.getByRole('radio', { name: 'Lenta' }).click();
+  await paceTo('Lenta');
   const t1 = Date.now();
   await pick(names[0]);
   await reaches(3, 12_000);
@@ -781,7 +790,8 @@ await group('The line on the second board, at my pace', async () => {
   check('fast is about four times quicker than slow', slow > fast * 2.4 && fast < 2400, `${fast} ms, ${slow} ms`);
   await page.reload();
   await settles(() => review(page, LABELS).isVisible(), 8000);
-  check('the speed is remembered', await settles(async () => (await page.locator('.zone.left.review .transport').getAttribute('data-speed')) === 'lenta'));
+  await page.evaluate(() => (location.hash = '#/aspetto'));
+  check('the speed is remembered', await settles(async () => (await page.getByRole('radiogroup', { name: 'Scorrimento delle mosse' }).getByRole('radio', { checked: true }).innerText()) === 'Lenta'));
   await page.evaluate(() => localStorage.removeItem('scacchi:ritmo'));
   check('no errors in the console', problems(seen).length === 0, problems(seen).join(' | '));
 

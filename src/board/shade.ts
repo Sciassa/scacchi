@@ -7,7 +7,7 @@
  * piece (a rule written by `paintPieces`): from then on a shadow costs what a
  * background costs, and moves with its piece on the compositor.
  */
-import { paintPieces, PIECE_CODES, pieceUrl, type PieceCode, type PieceSetId } from './pieces';
+import { lookKey, outlineKey, paintPieces, PIECE_CODES, pieceUrl, type PieceCode, type PieceSetId } from './pieces';
 import { warm } from './air';
 import { keepOnly, picture } from './solid';
 
@@ -38,25 +38,38 @@ async function shadeOf(url: string): Promise<string> {
   return canvas.toDataURL('image/png');
 }
 
-let wanted: PieceSetId | null = null;
+let wanted = '';
+let dressed = '';
+let warming: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Gives the pieces of a set their shadows. Until they are ready (an instant,
  * once per set) the pieces simply have none; `data-shades` on the root says
- * which set has them.
+ * which set has them. A shadow follows the outline of a piece, not its
+ * colours: when only the colours change, the shadows stay.
  */
 export function applyPieceShadows(set: PieceSetId, root: HTMLElement = document.documentElement): void {
-  if (typeof Image === 'undefined' || wanted === set) return;
-  wanted = set;
+  if (typeof Image === 'undefined') return;
+  const whole = `${set}/${lookKey()}`;
+  if (dressed !== whole) {
+    dressed = whole;
+    // What a flight of these pieces is made of, worked out while nothing else goes on; what was made for the
+    // pictures before is forgotten. Not at every step of a colour being picked: when it has settled.
+    clearTimeout(warming);
+    warming = setTimeout(() => {
+      keepOnly(new Set(PIECE_CODES.map((code) => pieceUrl(set, code))));
+      warm(PIECE_CODES);
+    }, 350);
+  }
+  const outline = outlineKey(set);
+  if (wanted === outline) return;
+  wanted = outline;
   delete root.dataset.shades;
   void Promise.all(PIECE_CODES.map(async (code): Promise<[PieceCode, string]> => [code, await shadeOf(pieceUrl(set, code))])).then(
     (shades) => {
-      if (wanted !== set) return;
+      if (wanted !== outline) return;
       paintPieces(set, Object.fromEntries(shades.filter(([, shade]) => shade)));
       root.dataset.shades = set;
-      // What a flight of these pieces is made of, worked out while nothing else goes on; the set before is forgotten.
-      keepOnly(new Set(PIECE_CODES.map((code) => pieceUrl(set, code))));
-      warm(PIECE_CODES);
     },
     () => {
       // A browser that cannot draw them: the pieces stay without a shadow.

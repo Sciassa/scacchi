@@ -71,7 +71,7 @@ await group('Login, refusal, logout, expired token', async () => {
     JSON.stringify(asked));
   check('login: back where the user was, with nothing of the login in the address', page.url() === `${BASE}#/gioca`, page.url());
   check('login: the name is the one of the account', (await page.locator('nav .account').innerText()).trim() === 'Tester');
-  check('login: the Rapid rating stands beside the chosen time', await says(page, 'Rapid · 1512'));
+  check('login: the Rapid rating stands beside the mode of the chosen time', await settles(async () => /^Rapid\s*, il tuo punteggio\s*1512$/.test((await page.locator('.clocks .mode.here[data-speed="Rapid"] h3').innerText()).trim())), await page.locator('.clocks .mode.here h3').innerText().catch(() => ''));
   const saved = JSON.parse(await stored(page));
   check('login: a long token is kept, in this browser only', saved.token.length > 512 && fake.tokens.has(saved.token));
   check('login: the problem of the refusal is gone', !(await page.locator('.problem').count()));

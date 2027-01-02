@@ -9,8 +9,11 @@
  * calendar of the shelf (a line is its moves, so nothing else is needed).
  *
  * The favourite clocks of Gioca came later and did not need a new version:
- * a file without them is a file of before, and brings none.
+ * a file without them is a file of before, and brings none. The same for
+ * the colours of the pieces: they are in the file only when a pair was
+ * chosen, and «Classico» is their absence.
  */
+import { tintOf, type PieceTint } from '../board/tint';
 import { emptyShelf, readShelf, type Shelf } from '../openings/shelf';
 import { sanitizeFavourites } from '../play/options';
 import type { Exercise } from '../train/exercises';
@@ -31,10 +34,30 @@ export interface Backup {
   readonly shelf: Shelf;
   /** My favourite clocks, "10+0": four at most. Missing in a file written before they existed. */
   readonly favourites?: readonly string[];
+  /** The colours chosen for the pieces. Missing for «Classico», and in a file written before they existed. */
+  readonly pieces?: PieceTint;
 }
 
-export function makeBackup(owner: string, at: number, exercises: readonly Exercise[], shelf: Shelf, favourites?: readonly string[]): Backup {
-  return { kind: BACKUP_KIND, version: BACKUP_VERSION, owner, at, exercises: [...exercises], shelf: readShelf(JSON.parse(JSON.stringify(shelf))), ...(favourites ? { favourites: sanitizeFavourites(favourites) } : {}) };
+const HEX = /^#[0-9a-f]{6}$/i;
+/** A pair of colours as a file states it, put right the way the preferences do; nothing if it is not one. */
+function tintFrom(raw: unknown): PieceTint | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { light, dark } = raw as Record<string, unknown>;
+  return typeof light === 'string' && typeof dark === 'string' && HEX.test(light) && HEX.test(dark) ? tintOf(light, dark) : null;
+}
+
+export function makeBackup(owner: string, at: number, exercises: readonly Exercise[], shelf: Shelf, favourites?: readonly string[], pieces?: PieceTint | null): Backup {
+  const tint = tintFrom(pieces);
+  return {
+    kind: BACKUP_KIND,
+    version: BACKUP_VERSION,
+    owner,
+    at,
+    exercises: [...exercises],
+    shelf: readShelf(JSON.parse(JSON.stringify(shelf))),
+    ...(favourites ? { favourites: sanitizeFavourites(favourites) } : {}),
+    ...(tint ? { pieces: tint } : {}),
+  };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -95,6 +118,7 @@ export function readBackup(text: string): Backup | null {
     exercises,
     shelf,
     ...(Array.isArray(raw.favourites) ? { favourites: sanitizeFavourites(raw.favourites) } : {}),
+    ...(tintFrom(raw.pieces) ? { pieces: tintFrom(raw.pieces)! } : {}),
   };
 }
 

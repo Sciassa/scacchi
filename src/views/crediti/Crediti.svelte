@@ -58,6 +58,9 @@
     };
   });
 
+  /** The drawings are never changed: the colours chosen in Aspetto are put on them by the app, and the licences ask to say so. */
+  const ADAPTED = 'Con altri colori scelti in Aspetto: colori adattati, forme invariate.';
+
   $effect(() => showLight({ type: 'ambient' }));
   // Nothing can be played here: the board only keeps the place company.
   $effect(() => stage.board?.host.setAttribute('aria-label', 'Scacchiera'));
@@ -80,9 +83,12 @@
     </div>
   </header>
 
-  {#snippet table(title: string, rows: readonly Credit[])}
+  {#snippet table(title: string, rows: readonly Credit[], after = '')}
     <div class="group">
-      <h3>{title}</h3>
+      <div class="head">
+        <h3>{title}</h3>
+        {#if after}<p class="soft after">{after}</p>{/if}
+      </div>
       <ul>
         {#each rows as row (row.what)}
           <li>
@@ -99,7 +105,7 @@
   {/snippet}
 
   <div class="groups">
-    {@render table('Pezzi', PIECES)}
+    {@render table('Pezzi', PIECES, ADAPTED)}
     {@render table('Software, carattere e icone', SOFTWARE)}
   </div>
 
@@ -169,6 +175,17 @@
   }
   .what {
     font-weight: 620;
+  }
+  /* What is true of the whole list, said once beside its name. */
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1.2rem;
+  }
+  .after {
+    margin: 0 0 0.7rem;
+    font-size: var(--small);
   }
   .text {
     max-width: 96ch;
