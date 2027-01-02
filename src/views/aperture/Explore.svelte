@@ -415,6 +415,8 @@
     gap: var(--s5);
   }
   .big {
+    /* The title keeps its width: in a tight row it is the search that gives way. */
+    flex: none;
     font-size: clamp(1.7rem, 1.5vw, 2.2rem);
     font-weight: 720;
     font-stretch: 118%;
