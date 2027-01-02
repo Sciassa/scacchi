@@ -98,7 +98,7 @@ Il cuore del progetto. Si apre su **la sessione di oggi**: circa dieci minuti, a
 
 ### Aperture
 - **Tre vie** (21:9): sulla stessa posizione, tre colonne affiancate: io, i giocatori del mio livello, i maestri. Le stesse mosse stanno sulla stessa riga. «Ti stacchi qui» salta alla prima mossa che io gioco spesso e i maestri quasi mai.
-- **Le tue aperture:** tre posti (col Bianco, col Nero contro 1. e4, col Nero contro 1. d4) e una sola azione principale, il prossimo passo. Un'apertura si impara in cinque passi brevi (l'idea, le prime mosse, se lui risponde diverso, l'errore tipico, una partita di prova contro Stockfish nel browser); un passo senza contenuto vero non c'è.
+- **Le tue aperture:** tre posti (col Bianco, col Nero contro 1. e4, col Nero contro 1. d4) e una sola azione principale, il prossimo passo. Un'apertura si impara in cinque passi brevi (l'idea, le prime mosse, se lui risponde diversamente, l'errore tipico, una partita di prova contro Stockfish nel browser); un passo senza contenuto vero non c'è.
 - **Esplora:** le 3.865 aperture con nome di Lichess in 149 famiglie, una scacchiera per famiglia, da cercare per nome, codice ECO, mosse o posizione; preferite, stato e gruppi miei sotto «Le mie»; la scheda con le mie partite e le varianti. I testi sono fissi, scritti a mano con la fonte, per chi gioca da un mese. Gli Studi di Lichess non si usano più.
 
 ### Osserva

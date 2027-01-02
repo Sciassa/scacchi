@@ -100,7 +100,7 @@ describe('the ideas of the openings', () => {
         // The number and the side are the ones of the position; the letters are the Italian ones.
         const number = Math.floor(before.length / 2) + 1;
         const written = toItalian(cited.san).replace('O-O-O', '0-0-0').replace('O-O', '0-0');
-        const said = before.length % 2 === 0 ? `${number}. ${written}` : `${number}…${written}`;
+        const said = before.length % 2 === 0 ? `${number}. ${written}` : `${number}… ${written}`;
         expect(plain(cited.say), `${name}: ${cited.say}`).toBe(plain(said));
       }
     }

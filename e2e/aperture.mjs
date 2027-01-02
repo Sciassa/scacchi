@@ -372,7 +372,7 @@ await group('Le tue aperture: three places, one thing to do', async () => {
   const starters = await entry(page).locator('[data-starter]').evaluateAll((list) => list.map((el) => `${el.closest('[data-slot]').dataset.slot}:${el.dataset.starter}`));
   check('each empty place proposes the openings to begin with', starters.join(' | ') === ["white:Italian Game", "white:London System", "white:Queen's Gambit", "e4:Caro-Kann Defense", "e4:Scandinavian Defense", "e4:Open Game", "d4:Queen's Gambit Declined", "d4:Slav Defense"].join(' | '), starters.join(' | '));
   check('…each with a name in Italian and a sentence', (await entry(page).locator('[data-starter="Italian Game"]').innerText()).startsWith('Partita Italiana') && (await entry(page).locator('[data-starter] .words .soft').count()) === 8, await entry(page).locator('[data-starter="Italian Game"]').innerText());
-  check('1…e5 is proposed as one opening, under its own name', (await entry(page).locator('[data-starter="Open Game"] .words b').innerText()) === 'Risposta classica 1…e5');
+  check('1… e5 is proposed as one opening, under its own name', (await entry(page).locator('[data-starter="Open Game"] .words b').innerText()) === 'Risposta classica 1… e5');
   check('«Vedi tutte le risposte» is there for the Black places', (await entry(page).getByRole('link', { name: 'Vedi tutte le risposte' }).count()) === 2 && (await entry(page).getByRole('link', { name: 'Vedi tutte le aperture' }).count()) === 1);
   check('nothing pops up to explain: no dialog, no guide', (await page.locator('dialog[open], [role=dialog], [role=tooltip]').count()) === 0);
   check('at most one main action on the whole screen', (await entry(page).locator('.b.primary').count()) <= 1, String(await entry(page).locator('.b.primary').count()));
@@ -464,7 +464,7 @@ await group('Learning an opening, one step at a time', async () => {
   // 4. The mistake: here it is mine to avoid. I watch it, then I play the right move.
   await studying(page).getByRole('link', { name: /^Avanti: / }).click();
   check('step 4: the mistake to avoid, shown', await settles(async () => (await hash(page)) === `#/aperture/impara/bianco/${ITALIAN}/errore` && (await studyIs(page, 'phase')) === 'watch', 12000), `${await hash(page)} ${await studyIs(page, 'phase').catch(() => '')}`);
-  check('…with the words of its source, and the punishment on the board to scroll', (await says(page, 'Dopo 3…Cd4 il pedone e5 sembra regalato, ma è una trappola.')) && (await studyIs(page, 'line')).startsWith('e2e4-e7e5-g1f3-b8c6-f1c4-c6d4-f3e5-d8g5'), await studyIs(page, 'line'));
+  check('…with the words of its source, and the punishment on the board to scroll', (await says(page, 'Dopo 3… Cd4 il pedone e5 sembra regalato, ma è una trappola.')) && (await studyIs(page, 'line')).startsWith('e2e4-e7e5-g1f3-b8c6-f1c4-c6d4-f3e5-d8g5'), await studyIs(page, 'line'));
   await page.screenshot({ path: `${SHOTS}/aperture-impara-errore.png` });
   await studying(page).getByRole('button', { name: 'Tocca a me: gioca la mossa giusta' }).click();
   check('…then it is mine to play, without falling for it', await settles(async () => (await hash(page)) === `#/aperture/impara/bianco/${ITALIAN}/errore/giusta` && (await studyIs(page, 'phase')) === 'play', 9000), await hash(page));

@@ -17,6 +17,8 @@ import { play, type Game } from '../play/session.svelte';
 import { setEnricher, storedGame, storeGame } from '../review/archive.svelte';
 import type { StoredGame } from '../review/game';
 import { fromLive } from '../review/local';
+import { moments } from '../review/reading';
+import { rewindTo } from '../review/why';
 import { onDatabaseChange, recall, remember, table } from '../store/db';
 
 import { book, clearDesk, dirty, jobs, type Job, type Stage } from './desk';
@@ -124,6 +126,16 @@ export const needsAnalysis = (game: StoredGame): boolean => game.analysis === un
 export { needsEngine };
 
 /**
+ * In a game Lichess has judged the moments are known before the engine starts:
+ * the positions after them (how the other side answers, the scene of «Rivedi
+ * il perché») are looked at first, from the move the game goes back to.
+ */
+function urgentOf(game: StoredGame, count: number): number[] {
+  const plies = [rewindTo(game)?.ply, ...moments(game).map((moment) => moment.ply)];
+  return [...new Set(plies.filter((ply): ply is number => ply !== undefined).map((ply) => ply + 1))].filter((at) => at < count);
+}
+
+/**
  * Asks for the analysis of a finished game. Asking twice is the same as
  * asking once; a game asked for from the screen goes before the ones
  * analysed in the background.
@@ -146,7 +158,7 @@ export function analyse(game: StoredGame, background = false): void {
     return;
   }
   const judge = game.analysis === undefined || game.by === 'stockfish';
-  const job: Job = { id: game.id, sans: game.sans, spots, record: emptyRecord(game.id, game.sans, Date.now()), judge, side: game.me, background, yield: false, stage: 'waiting' };
+  const job: Job = { id: game.id, sans: game.sans, spots, record: emptyRecord(game.id, game.sans, Date.now()), judge, side: game.me, first: judge ? [] : urgentOf(game, spots.length), background, yield: false, stage: 'waiting' };
   jobs.set(game.id, job);
   publish(job, true);
   const mine = epoch;
@@ -212,7 +224,7 @@ export async function pump(): Promise<void> {
   const store = await records();
   let record = job.record;
   try {
-    record = await analyseGame(job.spots, job.record, hooksOf(job, edition, mine, store), { judge: job.judge, side: job.side });
+    record = await analyseGame(job.spots, job.record, hooksOf(job, edition, mine, store), { judge: job.judge, side: job.side, first: job.first });
   } catch {
     // An engine that breaks is an analysis that stops: it is said below.
   }

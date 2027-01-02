@@ -29,6 +29,8 @@ export interface Job {
   readonly judge: boolean;
   /** The side of who reviews: where Grande mossa is looked for. */
   readonly side: Color;
+  /** Positions to look at before the others: the answers to my moments, from the decisive one (`run.ts`, `first`). */
+  readonly first: readonly number[];
   background: boolean;
   /** Something more urgent is waiting: stop at the next position. */
   yield: boolean;

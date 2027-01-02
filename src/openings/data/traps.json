@@ -301,21 +301,21 @@
    "loss": 2.2,
    "slack": 0.3,
    "said": "non confermato (e5 perde 2,2 punti, non 10).",
-   "say": "Il pedone f6 difende male la casa e5. Dopo 2. d4, se giochi 2…e5 il Bianco cambia con 3. dxe5 e, dopo 3…fxe5, dà scacco con 4. Dh5+. Se pari con 4…g6, la donna prende in e5 con 5. Dxe5+: è scacco e insieme attacca la torre in h8, che è persa."
+   "say": "Il pedone f6 difende male la casa e5. Dopo 2. d4, se giochi 2… e5 il Bianco cambia con 3. dxe5 e, dopo 3… fxe5, dà scacco con 4. Dh5+. Se pari con 4… g6, la donna prende in e5 con 5. Dxe5+: è scacco e insieme attacca la torre in h8, che è persa."
   },
   "Benko Gambit": {
    "key": "d4 Nf6 c4 c5 d5 b5 e4 Nxe4 Qf3 | Nf6 | d6 Nc6 cxb5 Bb7 bxc6 | ",
    "loss": 22.8,
    "slack": 6.3,
    "said": "non confermato (nella punizione d6 restituisce 6,3 punti).",
-   "say": "Se il Bianco offre un pedone con 4. e4 e il tuo cavallo lo prende, dopo 5. Df3 non riportarlo indietro con 5…Cf6. Con 6. d6 il pedone avanza e scopre la donna, che attacca la torre in a8: per salvarla finisci con un cavallo in meno."
+   "say": "Se il Bianco offre un pedone con 4. e4 e il tuo cavallo lo prende, dopo 5. Df3 non riportarlo indietro con 5… Cf6. Con 6. d6 il pedone avanza e scopre la donna, che attacca la torre in a8: per salvarla finisci con un cavallo in meno."
   },
   "Benko Gambit Declined": {
    "key": "d4 Nf6 c4 c5 d5 b5 b3 bxc4 bxc4 g6 Bb2 Bg7 | Nc3 | Na6 a3 Rb8 Rb1 Rxb2 Rxb2 Nxd5 | ",
    "loss": 7.4,
    "slack": 0,
    "said": "non confermato (Nc3 perde 7,4 punti, non 10).",
-   "say": "Difendere il pedone con 4. b3 indebolisce la diagonale lunga, dove arriva l’alfiere nero in g7. Lì 7. Cc3 è un errore: dopo 7…Ca6, 8. a3, 8…Tb8 e 9. Tb1 il Nero gioca 9…Txb2 e, quando il Bianco riprende, 10…Cxd5. Ora minaccia di prendere il cavallo con scacco e poi la torre."
+   "say": "Difendere il pedone con 4. b3 indebolisce la diagonale lunga, dove arriva l’alfiere nero in g7. Lì 7. Cc3 è un errore: dopo 7… Ca6, 8. a3, 8… Tb8 e 9. Tb1 il Nero gioca 9… Txb2 e, quando il Bianco riprende, 10… Cxd5. Ora minaccia di prendere il cavallo con scacco e poi la torre."
   },
   "Benoni Defense": {
    "key": "d4 Nf6 c4 c5 | dxc5 | e6 | d5",
@@ -323,14 +323,14 @@
    "slack": 0,
    "right": -0.1,
    "said": "non confermato (dxc5 perde 5,9 punti, non 10).",
-   "say": "Prendere con 3. dxc5 non guadagna un pedone. Il Nero risponde 3…e6, apre la strada all’alfiere e si riprende il pedone in c5: così ha tolto di mezzo un prezioso pedone centrale del Bianco. Meglio avanzare con 3. d5."
+   "say": "Prendere con 3. dxc5 non guadagna un pedone. Il Nero risponde 3… e6, apre la strada all’alfiere e si riprende il pedone in c5: così ha tolto di mezzo un prezioso pedone centrale del Bianco. Meglio avanzare con 3. d5."
   },
   "Bogo-Indian Defense": {
    "key": "d4 Nf6 c4 e6 Nf3 Bb4+ Bd2 Bxd2+ Qxd2 b6 g3 Bb7 Bg2 O-O Nc3 Ne4 Qc2 | Nxc3 | Ng5 Ne4 Bxe4 Bxe4 Qxe4 Qxg5 Qxa8 | ",
    "loss": 2.9,
    "slack": 2.3,
    "said": "non confermato (Nxc3 perde 2,9 punti, non 10).",
-   "say": "Dopo 9. Dc2, se il Nero prende con 9…Cxc3 il Bianco non riprende: gioca 10. Cg5 e minaccia insieme il matto in h7 e l’alfiere in b7. Il Nero perde la qualità (una torre in cambio di un pezzo minore), anche se ottiene qualcosa in cambio."
+   "say": "Dopo 9. Dc2, se il Nero prende con 9… Cxc3 il Bianco non riprende: gioca 10. Cg5 e minaccia insieme il matto in h7 e l’alfiere in b7. Il Nero perde la qualità (una torre in cambio di un pezzo minore), anche se ottiene qualcosa in cambio."
   },
   "Center Game": {
    "key": "e4 e5 d4 | d6 | dxe5 dxe5 Qxd8+ | exd4",
@@ -338,7 +338,7 @@
    "slack": 2.6,
    "right": 1.1,
    "said": "non confermato (d6 perde 6,8 punti, non 10).",
-   "say": "Difendere il pedone con 2…d6 non è l’ideale. Il Bianco prende lo stesso, 3. dxe5, e dopo 3…dxe5 cambia le donne con 4. Dxd8+. Deve riprendere il re: il Nero non potrà più arroccare (mettere il re al sicuro). Meglio 2…exd4."
+   "say": "Difendere il pedone con 2… d6 non è l’ideale. Il Bianco prende lo stesso, 3. dxe5, e dopo 3… dxe5 cambia le donne con 4. Dxd8+. Deve riprendere il re: il Nero non potrà più arroccare (mettere il re al sicuro). Meglio 2… exd4."
   },
   "Elephant Gambit": {
    "key": "e4 e5 Nf3 d5 exd5 | Qxd5 | Nc3 | e4",
@@ -346,7 +346,7 @@
    "slack": 0,
    "right": -0.2,
    "said": "non confermato (Qxd5 perde 0 punti, non 10).",
-   "say": "Dopo 3. exd5 viene voglia di riprendere subito il pedone con la donna. Ma su 3…Dxd5 il Bianco porta fuori il cavallo con 4. Cc3 e la attacca: la donna deve muoversi di nuovo e il Bianco porta fuori i pezzi più in fretta. Il piano è 3…e4."
+   "say": "Dopo 3. exd5 viene voglia di riprendere subito il pedone con la donna. Ma su 3… Dxd5 il Bianco porta fuori il cavallo con 4. Cc3 e la attacca: la donna deve muoversi di nuovo e il Bianco porta fuori i pezzi più in fretta. Il piano è 3… e4."
   },
   "Four Knights Game": {
    "key": "e4 e5 Nf3 Nc6 Nc3 Nf6 | Bc4 | Nxe4 Nxe4 d5 | Bb5",
@@ -354,7 +354,7 @@
    "slack": 0,
    "right": -0.3,
    "said": "non confermato (Bc4 perde 1,1 punti, non 10).",
-   "say": "L’alfiere in c4 sembra naturale, ma dopo 4. Ac4 il Nero prende con 4…Cxe4. Se riprendi con 5. Cxe4, il pedone 5…d5 attacca insieme cavallo e alfiere: il Nero recupera il pezzo e comanda al centro. La mossa principale è 4. Ab5."
+   "say": "L’alfiere in c4 sembra naturale, ma dopo 4. Ac4 il Nero prende con 4… Cxe4. Se riprendi con 5. Cxe4, il pedone 5… d5 attacca insieme cavallo e alfiere: il Nero recupera il pezzo e comanda al centro. La mossa principale è 4. Ab5."
   },
   "Indian Defense": {
    "key": "d4 Nf6 | e4 | Nxe4 | c4",
@@ -362,7 +362,7 @@
    "slack": 0.9,
    "right": 0.6,
    "said": "non confermato (e4 perde 8,6 punti, non 10).",
-   "say": "Vuoi due pedoni al centro, ma 2. e4 subito regala un pedone: il cavallo lo prende con 2…Cxe4. La spinta in e4 va preparata prima; la mossa più giocata è 2. c4."
+   "say": "Vuoi due pedoni al centro, ma 2. e4 subito regala un pedone: il cavallo lo prende con 2… Cxe4. La spinta in e4 va preparata prima; la mossa più giocata è 2. c4."
   },
   "Lion Defense": {
    "key": "e4 d6 d4 Nf6 Nc3 Nbd7 f4 e5 Nf3 | Be7 | fxe5 dxe5 dxe5 | exd4",
@@ -370,7 +370,7 @@
    "slack": 0,
    "right": -0.4,
    "said": "non confermato (Be7 perde 6,8 punti, non 10).",
-   "say": "Dopo 4. f4 e 4…e5 il Bianco gioca 5. Cf3. Ora il Nero deve prendere con 5…exd4. Se invece porta fuori l’alfiere con 5…Ae7, il Bianco cambia due volte in e5: 6. fxe5, 6…dxe5 e 7. dxe5. Il Nero resta con un pedone in meno."
+   "say": "Dopo 4. f4 e 4… e5 il Bianco gioca 5. Cf3. Ora il Nero deve prendere con 5… exd4. Se invece porta fuori l’alfiere con 5… Ae7, il Bianco cambia due volte in e5: 6. fxe5, 6… dxe5 e 7. dxe5. Il Nero resta con un pedone in meno."
   },
   "Paleface Attack": {
    "key": "d4 Nf6 f3 d5 e4 dxe4 | fxe4 | Nxe4 | Nc3",
@@ -378,14 +378,14 @@
    "slack": 0,
    "right": 0.5,
    "said": "non confermato (fxe4 perde 0,7 punti, non 10).",
-   "say": "Dopo 2…d5, se spingi lo stesso 3. e4 e il Nero prende, non riprendere con 4. fxe4: il pedone non è difeso abbastanza, 4…Cxe4 lo cattura e il Nero resta con un pedone in più. L’idea solita è 4. Cc3, che porta fuori un pezzo."
+   "say": "Dopo 2… d5, se spingi lo stesso 3. e4 e il Nero prende, non riprendere con 4. fxe4: il pedone non è difeso abbastanza, 4… Cxe4 lo cattura e il Nero resta con un pedone in più. L’idea solita è 4. Cc3, che porta fuori un pezzo."
   },
   "Queen's Gambit Accepted": {
    "key": "d4 d5 c4 dxc4 e3 | b5 | a4 c6 axb5 cxb5 Qf3 Nc6 Qxc6+ | ",
    "loss": 7.9,
    "slack": 1.1,
    "said": "non confermato (b5 perde 7,9 punti, non 10).",
-   "say": "Dopo 3. e3 difendere il pedone con 3…b5 costa caro. Il Bianco attacca con 4. a4 e, dopo 4…c6 5. axb5, riprendere con 5…cxb5 apre la diagonale lunga: 6. Df3 punta alla torre in a8 e, se la copri con 6…Cc6, 7. Dxc6+ vince un pezzo."
+   "say": "Dopo 3. e3 difendere il pedone con 3… b5 costa caro. Il Bianco attacca con 4. a4 e, dopo 4… c6 5. axb5, riprendere con 5… cxb5 apre la diagonale lunga: 6. Df3 punta alla torre in a8 e, se la copri con 6… Cc6, 7. Dxc6+ vince un pezzo."
   },
   "Queen's Indian Defense": {
    "key": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+ | Nbd2 | Bc3 Rb1 Bb7 | Bd2",
@@ -393,7 +393,7 @@
    "slack": 0.3,
    "right": 0.5,
    "said": "non confermato (Nbd2 perde 7,2 punti, non 10).",
-   "say": "Dopo 4…Aa6, 5. b3 e lo scacco 5…Ab4+ non coprire con il cavallo: 6. Cbd2 perde materiale. Il Nero entra con 6…Ac3 e, dopo 7. Tb1, gioca 7…Ab7 con la minaccia di portare l’alfiere in e4. La mossa giusta è 6. Ad2."
+   "say": "Dopo 4… Aa6, 5. b3 e lo scacco 5… Ab4+ non coprire con il cavallo: 6. Cbd2 perde materiale. Il Nero entra con 6… Ac3 e, dopo 7. Tb1, gioca 7… Ab7 con la minaccia di portare l’alfiere in e4. La mossa giusta è 6. Ad2."
   },
   "Ruy Lopez": {
    "key": "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 | Nxe5 | Qd4 Nf3 Qxe4+ | O-O",
@@ -401,14 +401,14 @@
    "slack": 0.4,
    "right": -0.7,
    "said": "non confermato (Nxe5 perde 4,2 punti, non 10).",
-   "say": "Dopo il cambio in c6 il pedone e5 sembra gratis, ma 5. Cxe5 non guadagna nulla: 5…Dd4 attacca insieme il cavallo e il pedone e4, e il Nero si riprende il pedone. Prima bisogna difendere e4, per esempio con 5. 0-0."
+   "say": "Dopo il cambio in c6 il pedone e5 sembra gratis, ma 5. Cxe5 non guadagna nulla: 5… Dd4 attacca insieme il cavallo e il pedone e4, e il Nero si riprende il pedone. Prima bisogna difendere e4, per esempio con 5. 0-0."
   },
   "Réti Opening": {
    "key": "Nf3 d5 c4 dxc4 e3 | b5 | a4 | ",
    "loss": 3.2,
    "slack": 0.1,
    "said": "non confermato (b5 perde 3,2 punti, non 10).",
-   "say": "Dopo 2…dxc4 e 3. e3 il Nero non deve difendere il pedone preso con 3…b5: il Bianco risponde 4. a4 e ottiene una posizione migliore. Quel pedone non si riesce a tenere, ed è meglio non provarci."
+   "say": "Dopo 2… dxc4 e 3. e3 il Nero non deve difendere il pedone preso con 3… b5: il Bianco risponde 4. a4 e ottiene una posizione migliore. Quel pedone non si riesce a tenere, ed è meglio non provarci."
   },
   "Scandinavian Defense": {
    "key": "e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2 | Qg6 | Nf3 Qxg2 Rg1 Qh3 d4 | g6",
@@ -416,7 +416,7 @@
    "slack": 0.5,
    "right": -0.1,
    "said": "non confermato (Qg6 perde 5 punti, non 10).",
-   "say": "Dopo 3…De6+ e 4. Ae2 il Nero va a caccia di un pedone: 4…Dg6, poi 5. Cf3 e 5…Dxg2. Ha un pedone in più, ma il Bianco ha molti più pezzi in gioco, e questo vale più del pedone. Meglio 4…g6."
+   "say": "Dopo 3… De6+ e 4. Ae2 il Nero va a caccia di un pedone: 4… Dg6, poi 5. Cf3 e 5… Dxg2. Ha un pedone in più, ma il Bianco ha molti più pezzi in gioco, e questo vale più del pedone. Meglio 4… g6."
   },
   "Slav Defense": {
    "key": "d4 d5 c4 c6 Nf3 | Bf5 | cxd5 cxd5 Qb3 | Nf6",
@@ -424,7 +424,7 @@
    "slack": 1.3,
    "right": 0.3,
    "said": "non confermato (Bf5 perde 5,9 punti, non 10).",
-   "say": "Dopo 3. Cf3 non far uscire subito l’alfiere con 3…Af5. Il Bianco cambia i pedoni in d5 e gioca 5. Db3: la donna attacca il pedone b7. Per non perderlo, l’alfiere deve tornare a casa con 5…Ac8. La risposta più giocata è 3…Cf6."
+   "say": "Dopo 3. Cf3 non far uscire subito l’alfiere con 3… Af5. Il Bianco cambia i pedoni in d5 e gioca 5. Db3: la donna attacca il pedone b7. Per non perderlo, l’alfiere deve tornare a casa con 5… Ac8. La risposta più giocata è 3… Cf6."
   },
   "Three Knights Opening": {
    "key": "e4 e5 Nf3 Nc6 Nc3 | Bc5 | Nxe5 Nxe5 d4 | Nf6",
@@ -432,7 +432,7 @@
    "slack": 0.2,
    "right": -0.5,
    "said": "non confermato (Bc5 perde 4,9 punti, non 10).",
-   "say": "Portare fuori l’alfiere con 3…Ac5 è un piccolo errore. Il Bianco prende il pedone con 4. Cxe5 e, dopo 4…Cxe5, spinge 5. d4: il pedone attacca insieme cavallo e alfiere. Il Bianco riprende il pezzo: il materiale resta pari, ma il Nero non ha più il suo pedone in e5, al centro."
+   "say": "Portare fuori l’alfiere con 3… Ac5 è un piccolo errore. Il Bianco prende il pedone con 4. Cxe5 e, dopo 4… Cxe5, spinge 5. d4: il pedone attacca insieme cavallo e alfiere. Il Bianco riprende il pezzo: il materiale resta pari, ma il Nero non ha più il suo pedone in e5, al centro."
   },
   "Vienna Game": {
    "key": "e4 e5 Nc3 Nf6 f4 | exf4 | e5 | d5",
@@ -440,7 +440,7 @@
    "slack": 1.1,
    "right": -1,
    "said": "non confermato (exf4 perde 8 punti, non 10).",
-   "say": "Dopo 3. f4 il Nero non deve prendere il pedone. Su 3…exf4 il Bianco spinge 4. e5: il cavallo in f6 è attaccato e l’unica casa libera è quella di partenza, g8. Il Nero resta indietro e il Bianco rafforza il centro. La mossa giusta è 3…d5."
+   "say": "Dopo 3. f4 il Nero non deve prendere il pedone. Su 3… exf4 il Bianco spinge 4. e5: il cavallo in f6 è attaccato e l’unica casa libera è quella di partenza, g8. Il Nero resta indietro e il Bianco rafforza il centro. La mossa giusta è 3… d5."
   }
  }
 }

@@ -322,16 +322,17 @@ function atTheEnd(game: StoredGame): { text: string; cp: number } | null {
  *    ahead from some move to the end;
  * 5. a draw: nobody ever beyond a slight advantage, or who was, and when.
  */
-export function headlineOf(game: StoredGame): string {
-  if (!game.analysis) return '';
+function headline(game: StoredGame): Headline {
+  const say = (text: string, named: readonly Judgment[] = []): Headline => ({ text, named: named.map((judgment) => judgment.ply) });
+  if (!game.analysis) return say('');
   const end = atTheEnd(game);
   const lost = game.winner !== undefined && game.winner !== game.me;
   const won = game.winner === game.me;
   if (game.status === 'outoftime' && game.winner) {
-    if (!end) return lost ? 'Hai perso per il tempo.' : 'Hai vinto per il tempo.';
-    return lost ? `Hai perso per il tempo: sulla scacchiera ${end.text}.` : `Hai vinto per il tempo: sulla scacchiera ${end.text}.`;
+    if (!end) return say(lost ? 'Hai perso per il tempo.' : 'Hai vinto per il tempo.');
+    return say(lost ? `Hai perso per il tempo: sulla scacchiera ${end.text}.` : `Hai vinto per il tempo: sulla scacchiera ${end.text}.`);
   }
-  if (game.status === 'resign' && lost && end && end.cp > LOSING) return `Hai abbandonato quando ${end.text}.`;
+  if (game.status === 'resign' && lost && end && end.cp > LOSING) return say(`Hai abbandonato quando ${end.text}.`);
 
   if (won || lost) {
     const loser: Color = lost ? game.me : game.me === 'white' ? 'black' : 'white';
@@ -341,25 +342,25 @@ export function headlineOf(game: StoredGame): string {
       const slipped = decisive(game, loser, KEPT, 50);
       if (slipped.length === 1 && turned.length <= 1) {
         const was = standing(seenBy(slipped[0]!.before, game.me))!;
-        return `Alla mossa ${moveOf(slipped[0]!.ply)} ${was.kind === 'mating' ? 'avevi matto' : `eri in ${inWords(was)}`}, poi la partita ti è sfuggita.`;
+        return say(`Alla mossa ${moveOf(slipped[0]!.ply)} ${was.kind === 'mating' ? 'avevi matto' : `eri in ${inWords(was)}`}, poi la partita ti è sfuggita.`, slipped);
       }
       if (slipped.length > 1) {
         const shown = slipped.length > 3 ? [...slipped].sort((a, b) => b.lost - a.lost).slice(0, 3).sort((a, b) => a.ply - b.ply) : slipped;
         const clear = shown.every((judgment) => cpOf(seenBy(judgment.before, game.me)!) >= WINNING);
         const times = `La partita ti è sfuggita ${count(slipped.length)} volte`;
-        return slipped.length > 3 ? `${times}: le più pesanti ${atMoves(shown.map((judgment) => judgment.ply))}.` : `${times}: ${atMoves(shown.map((judgment) => judgment.ply))} eri in ${clear ? 'netto ' : ''}vantaggio.`;
+        return say(slipped.length > 3 ? `${times}: le più pesanti ${atMoves(shown.map((judgment) => judgment.ply))}.` : `${times}: ${atMoves(shown.map((judgment) => judgment.ply))} eri in ${clear ? 'netto ' : ''}vantaggio.`, shown);
       }
-      if (turned.length === 1) return `Partita decisa da un errore: ${labelOf(game, turned[0]!.ply)}.`;
+      if (turned.length === 1) return say(`Partita decisa da un errore: ${labelOf(game, turned[0]!.ply)}.`, turned);
       if (turned.length > 1) {
         const shown = turned.length > 3 ? [...turned].sort((a, b) => b.lost - a.lost).slice(0, 3).sort((a, b) => a.ply - b.ply) : turned;
         const named = list(shown.map((judgment) => labelOf(game, judgment.ply)));
-        return turned.length > 3 ? `Partita decisa da più errori: i più pesanti sono ${named}.` : `Partita decisa da ${count(turned.length)} errori: ${named}.`;
+        return say(turned.length > 3 ? `Partita decisa da più errori: i più pesanti sono ${named}.` : `Partita decisa da ${count(turned.length)} errori: ${named}.`, shown);
       }
-    } else if (turned.length === 1) return `Partita decisa da un errore dell’avversario ${atMoves([turned[0]!.ply])}.`;
+    } else if (turned.length === 1) return say(`Partita decisa da un errore dell’avversario ${atMoves([turned[0]!.ply])}.`, turned);
     else if (turned.length > 1) {
       const shown = turned.length > 3 ? [...turned].sort((a, b) => b.lost - a.lost).slice(0, 3).sort((a, b) => a.ply - b.ply) : turned;
       const where = atMoves(shown.map((judgment) => judgment.ply));
-      return turned.length > 3 ? `Partita decisa dagli errori dell’avversario: i più pesanti ${where}.` : `Partita decisa dagli errori dell’avversario: ${where}.`;
+      return say(turned.length > 3 ? `Partita decisa dagli errori dell’avversario: i più pesanti ${where}.` : `Partita decisa dagli errori dell’avversario: ${where}.`, shown);
     }
     // Nobody threw it away: was it one way from some move on?
     const winner: Color = won ? game.me : loser === 'white' ? 'black' : 'white';
@@ -373,8 +374,8 @@ export function headlineOf(game: StoredGame): string {
       if (cp < KEPT) since = -1;
       else if (since < 0) since = ply;
     }
-    if (never && since >= 0) return won ? `Partita dominata: dalla mossa ${moveOf(since)} il vantaggio è sempre stato tuo.` : `Partita in salita: dalla mossa ${moveOf(since)} il vantaggio è sempre stato dell’avversario.`;
-    return '';
+    if (never && since >= 0) return say(won ? `Partita dominata: dalla mossa ${moveOf(since)} il vantaggio è sempre stato tuo.` : `Partita in salita: dalla mossa ${moveOf(since)} il vantaggio è sempre stato dell’avversario.`);
+    return say('');
   }
 
   // Nobody won.
@@ -387,8 +388,17 @@ export function headlineOf(game: StoredGame): string {
     if (cp > best.cp) best = { cp, ply };
     if (cp < worst.cp) worst = { cp, ply };
   }
-  if (best.cp < KEPT && worst.cp > -KEPT) return 'Partita equilibrata: nessuno dei due è mai andato oltre un leggero vantaggio.';
-  if (best.cp >= WINNING && best.cp >= -worst.cp) return `Patta, ma alla mossa ${moveOf(best.ply)} eri in netto vantaggio.`;
-  if (worst.cp <= -WINNING) return `Patta: alla mossa ${moveOf(worst.ply)} eri in netto svantaggio.`;
-  return 'Partita combattuta, finita in parità.';
+  if (best.cp < KEPT && worst.cp > -KEPT) return say('Partita equilibrata: nessuno dei due è mai andato oltre un leggero vantaggio.');
+  if (best.cp >= WINNING && best.cp >= -worst.cp) return say(`Patta, ma alla mossa ${moveOf(best.ply)} eri in netto vantaggio.`);
+  if (worst.cp <= -WINNING) return say(`Patta: alla mossa ${moveOf(worst.ply)} eri in netto svantaggio.`);
+  return say('Partita combattuta, finita in parità.');
 }
+
+/** The sentence of the summary, and the errors it names (their plies): where the game goes back to is one of them. */
+interface Headline {
+  text: string;
+  named: number[];
+}
+export const headlineOf = (game: StoredGame): string => headline(game).text;
+/** The plies of the errors the sentence of the summary names: none when it names no error. */
+export const namedIn = (game: StoredGame): number[] => headline(game).named;

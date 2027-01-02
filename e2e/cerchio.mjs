@@ -160,7 +160,7 @@ await group('I play, I review, I train, I play again', async () => {
   await to(page, `#/rivedi/${id}`);
   await settles(() => page.locator(`[data-review="${id}"][data-ready="true"]`).isVisible(), 9000);
   const main = page.locator('.zone.left.review .actions .main');
-  for (let i = 0; i < 6 && /momento/.test(await main.innerText()); i++) {
+  for (let i = 0; i < 6 && /momento|mossa decisiva/.test(await main.innerText()); i++) {
     const before = await page.locator('.zone.left.review').getAttribute('data-ply');
     await main.click();
     await settles(async () => (await page.locator('.zone.left.review').getAttribute('data-ply')) !== before);

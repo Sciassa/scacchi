@@ -59,8 +59,8 @@ async function start(options = {}) {
 const rewindOf = (page) => page.locator('.zone.left.review').getAttribute('data-rewind');
 const shownOf = (page) => page.locator('.zone.left.review').getAttribute('data-shown').then(Number);
 const rewound = (page, ms = 14_000) => settles(async () => (await rewindOf(page)) === 'no', ms);
-/** The n-th move of a game as it is written: «27. Af5», «27…Af5». */
-const numbered = (ply, san) => `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '. ' : '…'}${san}`;
+/** The n-th move of a game as it is written: «27. Af5», «27… Af5». */
+const numbered = (ply, san) => `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '. ' : '… '}${san}`;
 
 /**
  * Opens a game from its address and waits for it. A game that opens on its
@@ -161,14 +161,14 @@ await group('A game with the analysis of Lichess', async () => {
   const visited = [];
   for (let i = 0; i < 4; i++) {
     const label = (await main(page).innerText()).trim();
-    if (!/momento/i.test(label)) break;
+    if (!/momento|mossa decisiva/i.test(label)) break;
     const before = await plyOf(page);
     await main(page).click();
     await settles(async () => (await plyOf(page)) !== before);
     visited.push(await plyOf(page));
   }
-  check('moments: the game had gone back to the first of them', turnedOn === visited[0], `${turnedOn} / ${visited[0]}`);
-  check('moments: three at most, each one an error of mine by the scale of the app, in the order of the game', visited.length > 0 && visited.length <= 3 && visited.every((ply) => mine(ply) && grade(ply)) && visited.every((ply, i) => i === 0 || ply > visited[i - 1]), visited.join(' '));
+  check('moments: the game had gone back to the decisive one, where the main action leads first', turnedOn === visited[0], `${turnedOn} / ${visited[0]}`);
+  check('moments: three at most, each one an error of mine by the scale of the app; after the decisive one the others in the order of the game, none twice', visited.length > 0 && visited.length <= 3 && visited.every((ply) => mine(ply) && grade(ply)) && new Set(visited).size === visited.length && visited.slice(1).every((ply, i, rest) => i === 0 || ply > rest[i - 1]), visited.join(' '));
   const top = Math.max(...myErrors.map((error) => RANK[grade(error.ply)]));
   check('moments: the heaviest errors are among them', visited.some((ply) => RANK[grade(ply)] === top), `${visited.map(grade).join(' ')} / ${top}`);
   check('moments: they are errors the columns show, each a way to its move', visited.every((ply) => momentsShown.includes(ply)), `${visited.join(' ')} / ${momentsShown.join(' ')}`);
@@ -414,7 +414,7 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   const summary = await words(page);
   const columns = await beside(page);
   check('first pass over: accuracy and one sentence; the phases by Stockfish', /La tua precisione/.test(summary) && /Stockfish/.test(columns) && !/Lichess/.test((summary + columns).replace(game.opening.name, '')), `${summary} ${columns}`.replace(/\n/g, ' | '));
-  check('first pass over: the main action leads to the first moment, or through the game', /momento|Scorri la partita/.test(await main(page).innerText()), await main(page).innerText());
+  check('first pass over: the main action leads to the first moment, or through the game', /momento|mossa decisiva|Scorri la partita/.test(await main(page).innerText()), await main(page).innerText());
   // The judgments came while the game was open: nothing moves by itself, the board stays on the last position.
   check('the judgments came while I was looking: nothing went back by itself', (await rewindOf(page)) === 'no' && (await shownOf(page)) === plies - 1, `${await rewindOf(page)} ${await shownOf(page)} / ${plies - 1}`);
   check('the line covers the whole game', (await lineEnd(page)) > 1000 * (1 - 1.6 / plies), String(await lineEnd(page)));
@@ -422,10 +422,10 @@ await group('A game without analysis: the engine analyses it here; the analysis 
   check('the judged moves are on the line', marks > 0, String(marks));
 
   // A judged move says whose judgment it is.
-  if (/momento/.test(await main(page).innerText())) {
+  if (/momento|mossa decisiva/.test(await main(page).innerText())) {
     await main(page).click();
     check('a moment: whose judgment it is, Stockfish and never Lichess', (await settles(async () => /Analisi di Stockfish, in questo browser\./.test(await words(page)))) && !/Lichess/.test(await words(page)) && !/Meglio/.test(await words(page)), await words(page));
-    check('a moment: the better move of Stockfish is the title of the right side, over its board', await settles(async () => /^Meglio \d+(\. |…)\S+$/.test((await page.locator('.zone.right.review [data-better]').innerText().catch(() => '')).trim()) && (await page.locator('.zone.right.review .line .cb').count()) === 1), await page.locator('.zone.right.review').innerText());
+    check('a moment: the better move of Stockfish is the title of the right side, over its board', await settles(async () => /^Meglio \d+(\. |… )\S+$/.test((await page.locator('.zone.right.review [data-better]').innerText().catch(() => '')).trim()) && (await page.locator('.zone.right.review .line .cb').count()) === 1), await page.locator('.zone.right.review').innerText());
   }
 
   // The second pass and the labels end in silence, and then no engine is left. Between two passes there is
@@ -624,6 +624,7 @@ await group('A game opens on its last position and goes back to where it turned'
   check('then: the words go, the moves are taken back, the move it turned on flies and falls, «Qui.»', order.join(' ') === 'wait back fly here' || order.join(' ') === 'back fly here', order.join(' '));
   const back = seenStates.filter((state) => state.rewind === 'back');
   const stop = await shownOf(page);
+  check('it turns on the heaviest error the sentence of the summary names: move 32, not the first in time', stop === 62 && /alla mossa 27 e alla 32/.test(await words(page)) && (await main(page).innerText()).trim() === 'Vai alla mossa decisiva', `${stop} ${(await main(page).innerText()).trim()} ${(await words(page)).replace(/\n/g, ' ').slice(0, 160)}`);
   check('the moves are taken back one by one, from the last to the move before the one it turned on', back.length > 8 && back.every((state, i) => i === 0 || state.shown <= back[i - 1].shown) && back[0].shown === last && back.at(-1).shown === stop - 1, `${back[0]?.shown} … ${back.at(-1)?.shown} / ${stop}`);
   const backFor = back.find((state) => state.shown === stop - 1).at - back.find((state) => state.shown < last).at;
   check(`taking them back takes 2,4 seconds at most (${Math.round(backFor)} ms), and all of it about six (${took} ms)`, backFor <= 2400 + 250 && took < 9000, `${Math.round(backFor)} ${took}`);
@@ -637,7 +638,16 @@ await group('A game opens on its last position and goes back to where it turned'
   check('the line of the game points at that move', (await page.locator('.strip').innerText()).includes(numbered(stop, italian(raw(id).moves.split(' ')[stop]))), (await page.locator('.strip').innerText()).replace(/\n/g, ' ').slice(-80));
   check('nothing temporary is left', await settles(async () => (await temporary()) === 0, 4000), String(await temporary()));
   await main(page).click();
-  check('it had stopped where «Primo momento» leads', await settles(async () => (await plyOf(page)) === stop), `${await plyOf(page)} / ${stop}`);
+  check('it had stopped where «Vai alla mossa decisiva» leads', await settles(async () => (await plyOf(page)) === stop), `${await plyOf(page)} / ${stop}`);
+  // Then the other moments in the order of the game, none twice: 23, 27, and after them no moment is left to go to.
+  const walked = [];
+  for (let i = 0; i < 4 && (await main(page).innerText()).trim() === 'Prossimo momento'; i++) {
+    const from = await plyOf(page);
+    await main(page).click();
+    await settles(async () => (await plyOf(page)) !== from);
+    walked.push(await plyOf(page));
+  }
+  check('then «Prossimo momento» goes through the other moments in the order of the game, and never back to one already seen', walked.length > 0 && !walked.includes(stop) && new Set(walked).size === walked.length && walked.every((ply, i) => i === 0 || ply > walked[i - 1]) && !/momento/.test(await main(page).innerText()), `${walked.join(' ')} / ${(await main(page).innerText()).trim()}`);
 
   // Once in a visit: opened again, it is found where it turned.
   await page.evaluate(() => (location.hash = '#/rivedi'));
@@ -666,11 +676,11 @@ await group('A game opens on its last position and goes back to where it turned'
   await page.mouse.click(quiet.x + quiet.width / 2, quiet.y + quiet.height / 2);
   check('a click takes it to its end, and presses nothing it could not see', (await settles(async () => (await rewindOf(page)) === 'no', 600)) && (await plyOf(page)) === -1 && sameBoard(await fenOf(), fens[stop]) && (await page.locator('.words .value').count()) === 0, `${await rewindOf(page)} ${await plyOf(page)}`);
 
-  // «Primo momento» answers while the game goes back.
+  // «Vai alla mossa decisiva» answers while the game goes back.
   await fresh(id);
   check('(it goes back)', await halfWay(), await rewindOf(page));
   await main(page).click();
-  check('«Primo momento» works while it goes back', (await settles(async () => (await plyOf(page)) === stop && (await rewindOf(page)) === 'no', 1500)) && sameBoard(await fenOf(), fens[stop]), `${await plyOf(page)} ${await rewindOf(page)}`);
+  check('«Vai alla mossa decisiva» works while it goes back', (await settles(async () => (await plyOf(page)) === stop && (await rewindOf(page)) === 'no', 1500)) && sameBoard(await fenOf(), fens[stop]), `${await plyOf(page)} ${await rewindOf(page)}`);
   check('and the board is not left leaning', await settles(async () => (await temporary()) === 0, 2000), String(await temporary()));
 
   // The address of a move: that move, and nothing goes back.

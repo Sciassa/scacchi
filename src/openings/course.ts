@@ -6,7 +6,7 @@
  *
  * A course is a family of the catalogue, learned from the side that chooses
  * it, on the line that stands for it; a few are named here by hand (the
- * classical answer 1…e5 is not one family of the catalogue). Three of them
+ * classical answer 1… e5 is not one family of the catalogue). Three of them
  * have a place of their own at the entrance: one with White, one against
  * 1. e4, one against 1. d4.
  */
@@ -50,7 +50,7 @@ export interface Course {
 /**
  * The line a course is learned on, where it is not the one that stands for
  * the family in the catalogue. The London System of the catalogue is the
- * set-up against a king's fianchetto; who starts meets it against 1…d5.
+ * set-up against a king's fianchetto; who starts meets it against 1… d5.
  */
 export const COURSE_LINE: Readonly<Record<string, readonly string[]>> = {
   'London System': ['d2d4', 'd7d5', 'g1f3', 'g8f6', 'c1f4'],
@@ -162,7 +162,7 @@ export function answersOf(catalogue: Catalogue, course: Pick<Course, 'color' | '
 export const STEP_NAME: Readonly<Record<StepId, string>> = {
   idea: 'L’idea',
   moves: 'Gioca le prime mosse',
-  replies: 'Se lui risponde diverso',
+  replies: 'Se lui risponde diversamente',
   trap: 'L’errore da punire',
   try: 'Provala',
 };
@@ -249,8 +249,8 @@ export function learnedInCourse(catalogue: Catalogue, ideas: Ideas | null, shelf
 
 /* ---------- in words ---------- */
 
-/** A move as it is read: "3. Ac4", "3…Cf6". `ply` counts from 0. */
-export const moveSaid = (san: string, ply: number): string => `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '. ' : '…'}${toItalian(san)}`;
+/** A move as it is read: "3. Ac4", "3… Cf6". `ply` counts from 0. */
+export const moveSaid = (san: string, ply: number): string => `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '. ' : '… '}${toItalian(san)}`;
 
 /** My moves of a line, one after the other: "1. e4, 2. Cf3, 3. Ac4". */
 export const myMovesSaid = (sans: readonly string[], color: Color): string =>

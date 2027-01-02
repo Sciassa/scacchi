@@ -21,7 +21,7 @@ const read = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
 const write = (name, value) => writeFileSync(new URL(name, DATA), typeof value === 'string' ? value : `${JSON.stringify(value, null, 1)}\n`);
 
 /** The courses that are not one family of the catalogue: their line and where their variations are. */
-const OWN = { 'Open Game': { title: 'Risposta classica 1…e5', ucis: ['e2e4', 'e7e5'], family: "King's Pawn Game" } };
+const OWN = { 'Open Game': { title: 'Risposta classica 1… e5', ucis: ['e2e4', 'e7e5'], family: "King's Pawn Game" } };
 
 const catalogue = read('catalogue.json');
 const most = new Map();
