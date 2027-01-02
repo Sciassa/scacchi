@@ -210,6 +210,19 @@ describe('the blow', () => {
     expect(Math.abs(after.roll)).toBeGreaterThan(30);
     expect(thrown.at(-1)!.alpha).toBe(0);
   });
+
+  it('keeps a piece that was taken facing whoever watches: it rolls and turns on its own axis, and leans no other way', () => {
+    for (const cut of ['full', 'short', 'low'] as const) {
+      const f = flight({ role: 'rook', from: { col: 6, row: 4 }, to: { col: 7, row: 4 }, cut, frame: WIDE });
+      const thrown = flung(f.times, f.impact, f.view, { col: 7, row: 4 }, 1, 0);
+      const seen = thrown.map((pose, i) => ({ pose, view: f.view[i]!, t: f.times[i]! })).filter(({ pose, t }) => pose.alpha > 0 && t >= f.impact + 100);
+      expect(seen.length).toBeGreaterThan(5);
+      for (const { pose, view } of seen) {
+        expect(pose.pitch).toBeCloseTo(-view.pitch, 6);
+        expect(pose.face).toBeCloseTo(-view.turn, 6);
+      }
+    }
+  });
 });
 
 describe('the mate', () => {

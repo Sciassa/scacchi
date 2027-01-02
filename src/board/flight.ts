@@ -460,13 +460,16 @@ export function flung(times: readonly number[], impact: number, view: readonly V
     const e = 1 - (1 - clamp(u / 0.9)) ** 2;
     const z = Math.sin(Math.PI * clamp(u / 0.95)) * 2.3 * force + 0.15;
     const v = view[i]!;
-    const up = clamp(z / 1.58);
+    // Off its square it faces whoever watches, whatever the board is doing, and turns only in ways its
+    // thickness can show: rolling flat before the eye, and about its own axis. Leaning any other way
+    // its layers would come apart like sheets of paper.
+    const free = smooth(u, 0, 0.1);
     return {
       x: at.col + wayX * e,
       y: at.row + wayY * e,
       z,
-      face: -v.turn * up,
-      pitch: -v.pitch * 0.8 * up - 20 * e,
+      face: -v.turn * free,
+      pitch: -v.pitch * free,
       roll: side * 250 * e,
       yaw: side * 170 * u,
       scale: 1,
